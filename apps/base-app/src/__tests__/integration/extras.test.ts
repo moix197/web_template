@@ -56,6 +56,20 @@ describe("sold on a repair", () => {
         expect(await stored("inspections")).toHaveLength(3);
     });
 
+    it.each([2, 6])("%i plans sold at the same instant are all kept and create what one includes", async (people) => {
+        const answers = await Promise.all(Array.from({ length: people }, () => sell("applied_plans", repair._id)));
+        expect(answers.map(({ status }) => status)).toEqual(Array(people).fill(200));
+        expect(await stored("applied_plans")).toHaveLength(people);
+        expect(await stored("inspections")).toHaveLength(3);
+    });
+
+    it("a first plan on each of two repairs at the same instant creates both", async () => {
+        const other = await shop.add("repairs", { seqId: 2, tenantId: shop.tenantId, title: "Red van", status: "active" });
+        await Promise.all([sell("applied_plans", repair._id), sell("applied_plans", other._id)]);
+        expect(await stored("inspections", { scopeId: repair._id })).toHaveLength(3);
+        expect(await stored("inspections", { scopeId: other._id })).toHaveLength(3);
+    });
+
     it("an expense and an add-on keep the amounts of the catalog", async () => {
         expect((await sell("applied_expenses", repair._id)).status).toBe(200);
         expect((await sell("applied_addons", repair._id)).status).toBe(200);

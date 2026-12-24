@@ -48,6 +48,7 @@ const InvoiceSchema = new Schema(
         transactions: [{ type: Types.ObjectId, ref: "Transaction" }],
         notes: { type: String, default: "" },
         meta: { type: Schema.Types.Mixed, default: {} },
+        captureClaim: { type: Schema.Types.Mixed, default: undefined },
     },
     { timestamps: true },
 );

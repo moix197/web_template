@@ -191,6 +191,9 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
 
         const existingInvoice = existingInvoices?.[0];
         if (existingInvoice) {
+            // Reused even without a session (deleted 30 minutes after checkout):
+            // an item has one invoice, so a second one could not be created.
+            invoiceIdToUse = existingInvoice._id.toString();
             const existingCheckoutSessions = await getDataFromDb<CheckoutSessionRow>({
                 category: "checkoutSessions",
                 data: {
@@ -232,9 +235,6 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
                         };
                     }
                 }
-
-                // All sessions were expired/invalid - reuse invoice for new order
-                invoiceIdToUse = existingInvoice._id.toString();
             }
         }
     }

@@ -1,7 +1,7 @@
 /**
  * Unit tests for MercadoPagoProvider.parseWebhookEvent (Phase 5).
  *
- * All MP API GET calls (PreApproval.get, Payment.get) are mocked via vi.mock
+ * All MP API GET calls (PreApproval.get, Payment.get, Invoice.get) are mocked via vi.mock
  * so no live network call is made. Fixture data matches the expected MP v2
  * API response shapes derived from the SDK types.
  *
@@ -17,6 +17,7 @@ import { MercadoPagoProvider } from "../providers/mercadopago";
 
 const mockPreApprovalGet = vi.fn();
 const mockPaymentGet = vi.fn();
+const mockChargeGet = vi.fn();
 
 vi.mock("mercadopago", () => {
     // Constructible classes (not arrow functions) so `new` works correctly.
@@ -38,6 +39,10 @@ vi.mock("mercadopago", () => {
     class MockPayment {
         get = mockPaymentGet;
     }
+    // The SDK calls a subscription charge (/authorized_payments/{id}) an invoice.
+    class MockInvoice {
+        get = mockChargeGet;
+    }
     class MockPreference {
         create = vi.fn();
     }
@@ -46,6 +51,7 @@ vi.mock("mercadopago", () => {
         PreApproval: MockPreApproval,
         PreApprovalPlan: MockPreApprovalPlan,
         Payment: MockPayment,
+        Invoice: MockInvoice,
         Preference: MockPreference,
     };
 });
@@ -68,6 +74,24 @@ function makeProvider(): MercadoPagoProvider {
         SYSTEM_TENANT_ID,
         "sandbox"
     );
+}
+
+const CHARGE_ID = "6114264375";
+const chargeBody = { type: "subscription_authorized_payment", data: { id: CHARGE_ID } };
+
+/** GET /authorized_payments/{id}: a charge whose payment has `paymentStatus`. */
+function makeCharge(paymentStatus: string, overrides: Record<string, unknown> = {}) {
+    return {
+        id: CHARGE_ID,
+        status: "processed",
+        preapproval_id: PREAPPROVAL_ID,
+        transaction_amount: "1500.00",
+        currency_id: "ARS",
+        external_reference: EXTERNAL_REFERENCE,
+        last_modified: "2026-01-01T00:00:00.000-03:00",
+        payment: { id: PAYMENT_ID_NUM, status: paymentStatus, status_detail: "" },
+        ...overrides,
+    };
 }
 
 function makeDeps() {
@@ -184,39 +208,42 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
     });
 
     describe("subscription_authorized_payment → subscription.payment_completed", () => {
-        it("returns payment_completed with amount, currency, and payment id as providerEventId", async () => {
-            const provider = makeProvider();
+        it("reads the charge (not a payment) and returns its amount, currency and payment id", async () => {
+            mockChargeGet.mockResolvedValueOnce(makeCharge("approved"));
 
-            // Mock Payment.get returning the payment details
-            mockPaymentGet.mockResolvedValueOnce({
-                id: PAYMENT_ID_NUM,
-                status: "approved",
-                transaction_amount: 1500.0,
-                currency_id: "ARS",
-                external_reference: EXTERNAL_REFERENCE,
-                api_response: { status: 200, headers: [] },
-            });
+            const event = await makeProvider().parseWebhookEvent({}, chargeBody, makeDeps());
 
-            const body = {
-                type: "subscription_authorized_payment",
-                data: { id: String(PAYMENT_ID_NUM) },
+            expect(event).toEqual(expect.objectContaining({
+                type: "subscription.payment_completed",
+                tenantId: SYSTEM_TENANT_ID,
+                referenceTenantId: SYSTEM_TENANT_ID,
+                subscriptionId: SUBSCRIPTION_MONGO_ID,
+                captureId: PAYMENT_ID_STR,
+                amount: 1500,
+                currency: "ARS",
+            }));
+            expect(mockChargeGet).toHaveBeenCalledWith(expect.objectContaining({ id: CHARGE_ID }));
+            expect(mockPaymentGet).not.toHaveBeenCalled();
+        });
+
+        it("a paid charge keeps one key when it is modified again; each failed attempt has its own", async () => {
+            const keyOf = async (status: string, last_modified: string) => {
+                mockChargeGet.mockResolvedValueOnce(makeCharge(status, { last_modified }));
+                return (await makeProvider().parseWebhookEvent({}, chargeBody, makeDeps())).providerEventId;
             };
+            expect(await keyOf("approved", "A")).toBe(await keyOf("approved", "B"));
+            expect(await keyOf("rejected", "A")).not.toBe(await keyOf("rejected", "B"));
+            expect(await keyOf("approved", "A")).not.toBe(await keyOf("refunded", "A"));
+        });
 
-            const event = await provider.parseWebhookEvent({}, body, makeDeps());
-
-            expect(event.type).toBe("subscription.payment_completed");
-            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            // providerEventId = payment's id (stringified) — stable across retries
-            expect(event.providerEventId?.startsWith(`${PAYMENT_ID_STR}:`)).toBe(true);
-            expect(event.captureId).toBe(PAYMENT_ID_STR);
-            expect(event.amount).toBe(1500.0);
-            expect(event.currency).toBe("ARS");
-            expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
-
-            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
-            expect(mockPaymentGet).toHaveBeenCalledWith(
-                expect.objectContaining({ id: String(PAYMENT_ID_NUM) })
-            );
+        it.each([
+            ["another system's reference", 23546246234],
+            ["no reference", undefined],
+        ])("%s: linked by the subscription id of the charge", async (_label, external_reference) => {
+            mockChargeGet.mockResolvedValueOnce(makeCharge("approved", { external_reference }));
+            const event = await makeProvider().parseWebhookEvent({}, chargeBody, makeDeps());
+            expect(event.providerSubscriptionId).toBe(PREAPPROVAL_ID);
+            expect(event.subscriptionId).toBeUndefined();
         });
     });
 
@@ -263,15 +290,8 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             ["charged_back", "payment.reversed"],
         ])("a %s recurring charge maps to %s against that charge", async (status, type) => {
             const provider = makeProvider();
-            mockPaymentGet.mockResolvedValueOnce({
-                id: PAYMENT_ID_NUM,
-                status,
-                transaction_amount: 1500.0,
-                currency_id: "ARS",
-                external_reference: EXTERNAL_REFERENCE,
-                api_response: { status: 200, headers: [] },
-            });
-            const body = { type: "subscription_authorized_payment", data: { id: String(PAYMENT_ID_NUM) } };
+            mockChargeGet.mockResolvedValueOnce(makeCharge(status));
+            const body = chargeBody;
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
             expect(event).toEqual(expect.objectContaining({ type, captureId: PAYMENT_ID_STR }));
         });
@@ -308,15 +328,8 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
         it.each(["pending", "in_process"])("a %s recurring charge is ignored (neither completed nor failed)", async (status) => {
             const provider = makeProvider();
-            mockPaymentGet.mockResolvedValueOnce({
-                id: PAYMENT_ID_NUM,
-                status,
-                transaction_amount: 1500.0,
-                currency_id: "ARS",
-                external_reference: EXTERNAL_REFERENCE,
-                api_response: { status: 200, headers: [] },
-            });
-            const body = { type: "subscription_authorized_payment", data: { id: String(PAYMENT_ID_NUM) } };
+            mockChargeGet.mockResolvedValueOnce(makeCharge(status));
+            const body = chargeBody;
             const event = await provider.parseWebhookEvent({}, body, makeDeps());
             expect(event.type).toBe("ignored");
         });
@@ -428,39 +441,25 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
     });
 
     describe("subscription_authorized_payment — rejected → subscription.payment_failed", () => {
-        it("returns subscription.payment_failed with subscriptionId when recurring charge is rejected", async () => {
-            const provider = makeProvider();
-            const FAILED_PAYMENT_ID = 4444555566667777;
-            const FAILED_PAYMENT_ID_STR = String(FAILED_PAYMENT_ID);
+        it.each(["recycling", "processed"])("a rejected payment of a %s charge is a failure", async (status) => {
+            mockChargeGet.mockResolvedValueOnce(makeCharge("rejected", { status }));
 
-            mockPaymentGet.mockResolvedValueOnce({
-                id: FAILED_PAYMENT_ID,
-                status: "rejected",
-                transaction_amount: 1500.0,
-                currency_id: "ARS",
-                external_reference: EXTERNAL_REFERENCE,
-            });
+            const event = await makeProvider().parseWebhookEvent({}, chargeBody, makeDeps());
 
-            const body = {
-                type: "subscription_authorized_payment",
-                data: { id: FAILED_PAYMENT_ID_STR },
-            };
+            expect(event).toEqual(expect.objectContaining({
+                type: "subscription.payment_failed",
+                tenantId: SYSTEM_TENANT_ID,
+                subscriptionId: SUBSCRIPTION_MONGO_ID,
+                amount: 1500,
+                currency: "ARS",
+                occurredAt: "2026-01-01T00:00:00.000-03:00",
+            }));
+            expect(event.captureId).toBeUndefined();
+        });
 
-            const event = await provider.parseWebhookEvent({}, body, makeDeps());
-
-            expect(event.type).toBe("subscription.payment_failed");
-            expect(event.tenantId).toBe(SYSTEM_TENANT_ID);
-            expect(event.providerEventId?.startsWith(`${FAILED_PAYMENT_ID_STR}:`)).toBe(true);
-            expect(event.subscriptionId).toBe(SUBSCRIPTION_MONGO_ID);
-            expect(event.amount).toBe(1500.0);
-            expect(event.currency).toBe("ARS");
-            // No providerSubscriptionId — dispatcher uses subscriptionId directly
-            expect(event.providerSubscriptionId).toBeUndefined();
-
-            expect(mockPaymentGet).toHaveBeenCalledTimes(1);
-            expect(mockPaymentGet).toHaveBeenCalledWith(
-                expect.objectContaining({ id: FAILED_PAYMENT_ID_STR })
-            );
+        it("a charge without a payment yet is ignored", async () => {
+            mockChargeGet.mockResolvedValueOnce(makeCharge("", { status: "scheduled", payment: undefined }));
+            expect((await makeProvider().parseWebhookEvent({}, chargeBody, makeDeps())).type).toBe("ignored");
         });
     });
 
@@ -527,11 +526,11 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
             ).rejects.toThrow(/failed to GET PreApproval/);
         });
 
-        it("throws when Payment.get fails — causing non-2xx response so MP retries", async () => {
+        it("throws when the charge GET fails — causing non-2xx response so MP retries", async () => {
             const provider = makeProvider();
 
-            mockPaymentGet.mockRejectedValueOnce(
-                new Error("Payment API 503")
+            mockChargeGet.mockRejectedValueOnce(
+                new Error("API 503")
             );
 
             const body = {
@@ -541,7 +540,7 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
 
             await expect(
                 provider.parseWebhookEvent({}, body, makeDeps())
-            ).rejects.toThrow(/failed to GET Payment/);
+            ).rejects.toThrow(/failed to GET authorized payment/);
         });
 
         it("does NOT return ignored when the MP API GET fails", async () => {

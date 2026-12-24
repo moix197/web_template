@@ -204,7 +204,6 @@ export type { InitializeProviderParams } from "./helpers/provider";
 // Export webhook helpers (shared across providers)
 export {
     processPaymentWebhook,
-    determineInvoiceStatus,
     parsePaymentReference,
     updateSubscriptionFromWebhook,
     createRecurringInvoiceAndTransaction,

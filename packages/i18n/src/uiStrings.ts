@@ -779,6 +779,7 @@ const errors = {
     /** Thrown when /api/admin/workspaces gets a name with no usable slug */
     workspaceNameRequired:  { en: "A workspace name is required",                                es: "El nombre del espacio de trabajo es obligatorio" },
     /** Thrown when /api/admin/workspaces derives a slug another workspace already uses */
+    workspaceNameReserved:  { en: "This name is reserved by the app. Please choose another one", es: "La aplicación reserva este nombre. Elige otro, por favor" },
     workspaceSlugTaken:     { en: "A workspace with this name already exists",                   es: "Ya existe un espacio de trabajo con este nombre" },
     /** Thrown when the userTenant record is absent (getFilteredConfigs) */
     userTenantNotFound:     { en: "User tenant membership not found - you may not have access to this workspace", es: "No se encontró la membresía del espacio de trabajo. Es posible que no tenga acceso." },
@@ -889,6 +890,7 @@ const errors = {
     subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
 
     /** Thrown when a paid plan would change between monthly and yearly billing: there is no billing for it yet */
+    planChangeInProgress: { en: "Another change to your plan is being saved. Please try again in a moment.", es: "Se está guardando otro cambio de tu plan. Inténtalo de nuevo en un momento." },
     planPeriodSwitchUnavailable: { en: "Switching between monthly and yearly billing isn't available yet. You can choose a plan with your current billing period.", es: "El cambio entre facturación mensual y anual aún no está disponible. Puedes elegir un plan con tu período de facturación actual." },
 
     // --- Phase 5: Category B — pwa-bridge/poll ---
@@ -955,6 +957,7 @@ const success = {
     fileDeleted:                     { en: "File deleted successfully",                                                                                    es: "Archivo eliminado exitosamente" },
     /** Returned when a scheduled subscription change is canceled (subscriptions/cancel-scheduled) */
     scheduledSubscriptionCanceled:   { en: "Scheduled subscription change to {{planName}} has been canceled successfully",                                 es: "El cambio de suscripción programado a {{planName}} ha sido cancelado exitosamente" },
+    scheduledSubscriptionCanceledPlanEnds: { en: "The scheduled change to {{planName}} was canceled. Your current plan was also canceled at the payment provider, so it still ends at the end of its period.", es: "El cambio programado a {{planName}} se canceló. Tu plan actual también se canceló en el proveedor de pagos, así que termina igualmente al final de su periodo." },
     /** Returned when assigned items are retrieved (getAssignedItems route) */
     assignedItemsRetrieved:          { en: "Assigned {{category}} retrieved successfully",                                                                 es: "Elementos asignados de {{category}} recuperados exitosamente" },
     /** Returned when global category data is retrieved (global/data route) */

@@ -10,7 +10,8 @@
 // methods only; this file is reachable ONLY via `server.ts` (server-only),
 // never via the client-safe `index.ts`.
 import crypto from "crypto";
-import { MercadoPagoConfig, PreApproval, Payment, Preference, User } from "mercadopago";
+import { MercadoPagoConfig, Invoice, PreApproval, Payment, Preference, User } from "mercadopago";
+import { isObjectIdString } from "@moix197/helpers";
 import type {
     PaymentProvider,
     CaptureResponse,
@@ -107,6 +108,50 @@ function parseExternalReference(
     const isProration = parts.length >= 3 && parts[2] === "proration";
     if (!systemTenantId || !subscriptionId) return null;
     return { systemTenantId, subscriptionId, isProration };
+}
+
+/**
+ * Dedup key of a subscription charge: `charge:<id>:<payment id>:<payment status>`.
+ * A settled payment is one event however often the charge is modified or
+ * notified again; a failure keeps the timestamp, since the next attempt can
+ * fail with the same payment id.
+ */
+function buildChargeEventId(
+    chargeId: string,
+    paymentId: string,
+    paymentStatus: string,
+    lastModified: string | undefined
+): string {
+    const settled = ["approved", "refunded", "charged_back"].includes(paymentStatus);
+    return buildMercadoPagoEventId(`charge:${chargeId}:${paymentId}`, paymentStatus, settled ? "" : lastModified);
+}
+
+/** The subscription a charge belongs to: our own reference, else the PreApproval id. */
+function chargeSubscriptionLink(
+    reference: string,
+    preApprovalId: string | undefined
+): Pick<CanonicalPaymentEvent, "subscriptionId" | "referenceTenantId" | "providerSubscriptionId"> {
+    const parsed = parseExternalReference(reference);
+    return parsed && isObjectIdString(parsed.subscriptionId)
+        ? { subscriptionId: parsed.subscriptionId, referenceTenantId: parsed.systemTenantId }
+        : { providerSubscriptionId: preApprovalId };
+}
+
+/** `plan.interval` as MP frequency: it accepts only `days` and `months`. */
+function toMercadoPagoFrequency(
+    interval: string | undefined,
+    count: number
+): { frequency: number; frequency_type: "days" | "months" } {
+    switch (interval) {
+        case "day":
+            return { frequency: count, frequency_type: "days" };
+        case "week":
+            return { frequency: count * 7, frequency_type: "days" };
+        case "year":
+            return { frequency: count * 12, frequency_type: "months" };
+        default:
+            return { frequency: count, frequency_type: "months" };
+    }
 }
 
 /** `message` of a thrown value (SDK 3 throws typed `MercadoPagoError`s; mocks may throw plain objects). */
@@ -326,8 +371,9 @@ export class MercadoPagoProvider implements PaymentProvider {
      * non-2xx status and the MP delivery service retries the webhook.
      *
      * providerEventId (dedup key) = `buildMercadoPagoEventId(id, status, lastUpdated)`
-     * of the FETCHED resource: PreApproval id + status + last_modified, or the
-     * Payment's own id + status + date_last_updated. Retries/replays of an
+     * of the FETCHED resource: PreApproval id + status + last_modified, the
+     * Payment's own id + status + date_last_updated, or for a subscription
+     * charge `buildChargeEventId`. Retries/replays of an
      * already-processed state collide; a real state change gets a new key.
      *
      * Webhook-before-session race: the dispatcher's updateSubscriptionFromWebhook
@@ -353,9 +399,10 @@ export class MercadoPagoProvider implements PaymentProvider {
             return this.parsePreApprovalEvent(dataId, systemTenantId, body);
         }
 
-        // subscription_authorized_payment — GET Payment to read amount + external_reference
+        // subscription_authorized_payment — data.id is a subscription CHARGE
+        // (GET /authorized_payments/{id}), not a payment
         if (eventType === "subscription_authorized_payment") {
-            return this.parseAuthorizedPaymentEvent(dataId, systemTenantId, body);
+            return this.parseSubscriptionChargeEvent(dataId, systemTenantId, body);
         }
 
         // payment — one-off Checkout Pro payment (used for prorated difference)
@@ -424,112 +471,75 @@ export class MercadoPagoProvider implements PaymentProvider {
     }
 
     /**
-     * Parse a `subscription_authorized_payment` webhook event.
+     * Parse a `subscription_authorized_payment` webhook event: one renewal
+     * charge, notified when it is created, when it is paid and on each pending
+     * or rejected attempt. `data.id` is the charge id; the charge names its
+     * payment (`payment.id`, the id later refunds use) and its subscription.
      *
-     * providerEventId = the fetched Payment's id + status + date_last_updated —
-     * stable across webhook retries (no request id involved).
+     * The charge status says little (`processed` also covers overdue, refunded
+     * and charged-back charges): the payment status decides.
      * Throws if the GET to the MP API fails.
      */
-    private async parseAuthorizedPaymentEvent(
-        paymentId: string,
+    private async parseSubscriptionChargeEvent(
+        chargeId: string,
         systemTenantId: string,
         rawBody: unknown
     ): Promise<CanonicalPaymentEvent> {
-        const config = this.buildConfig();
-        const paymentClient = new Payment(config);
-
-        let payment: Awaited<ReturnType<Payment["get"]>>;
-        try {
-            payment = await paymentClient.get({ id: paymentId });
-        } catch (err) {
-            throw new Error(
-                `MercadoPago: failed to GET Payment ${paymentId}: ${errorMessage(err) ?? err}`
-            );
-        }
-
-        // payment.id is numeric; stringify for use as providerEventId
-        const stablePaymentId = payment.id !== undefined ? String(payment.id) : paymentId;
-        const providerEventId = buildMercadoPagoEventId(
-            stablePaymentId,
-            payment.status,
-            payment.date_last_updated
-        );
-        const amount = payment.transaction_amount ?? 0;
-        const currency = payment.currency_id ?? "ARS";
-        const externalRef = payment.external_reference ?? "";
-
-        const parsed = parseExternalReference(externalRef);
-        const subscriptionId = parsed?.subscriptionId;
-        const mpStatus = (payment.status ?? "").toLowerCase();
-        // Claims from the verified account's own API: checked by the dispatcher.
-        const claims = {
-            referenceTenantId: parsed?.systemTenantId,
-            occurredAt: payment.date_last_updated ?? undefined,
-        };
-
-        // A refunded / charged-back recurring charge is a refund of THAT charge:
-        // recorded against its transaction + invoice; the subscription is
-        // suspended only if that charge was what paid the current period.
-        if (mpStatus === "refunded" || mpStatus === "charged_back") {
-            return {
-                type: mpStatus === "refunded" ? "payment.refunded" : "payment.reversed",
-                tenantId: systemTenantId,
-                providerEventId,
-                captureId: stablePaymentId,
-                paymentReference: externalRef || undefined,
-                occurredAt: claims.occurredAt,
-                raw: rawBody,
-            };
-        }
-
-        // A rejected / cancelled recurring charge → subscription.payment_failed: the
-        // dispatcher suspends an active subscription unless money covers the
-        // current period (direct subscriptionId lookup, no PreApproval id here).
-        if (MP_FAILED_PAYMENT_STATUSES.includes(mpStatus)) {
-            return {
-                type: "subscription.payment_failed",
-                tenantId: systemTenantId,
-                providerEventId,
-                subscriptionId,
-                amount,
-                currency,
-                ...claims,
-                raw: rawBody,
-            };
-        }
-
-        // pending / in_process / authorized / in_mediation: not settled, not failed.
-        // Nothing to record yet; the settled status arrives as a new event.
-        if (mpStatus !== "approved") {
-            return { type: "ignored", tenantId: systemTenantId, providerEventId, raw: rawBody };
-        }
-
-        // The MP Payment response does NOT expose the PreApproval id, so we cannot
-        // populate providerSubscriptionId for recurring-charge events. Instead we
-        // resolve our own subscription _id from external_reference (systemTenantId:
-        // subscriptionId) and leave providerSubscriptionId undefined. The dispatcher's
-        // subscription.payment_completed path (webhookDispatcher.ts,
-        // dispatchSubscriptionPaymentCompleted) supports a direct subscriptionId
-        // lookup when providerSubscriptionId is absent — added for MP in this phase.
-
-        return {
-            type: "subscription.payment_completed",
+        const charge = await this.fetchSubscriptionCharge(chargeId);
+        const paymentId = charge.payment?.id !== undefined ? String(charge.payment.id) : "";
+        const paymentStatus = (charge.payment?.status ?? "").toLowerCase();
+        const event = {
             tenantId: systemTenantId,
-            providerEventId,
-            subscriptionId, // our MongoDB subscription _id (from external_reference)
-            amount,
-            currency,
-            captureId: stablePaymentId, // used for idempotency in createRecurringInvoiceAndTransaction
-            ...claims,
+            providerEventId: buildChargeEventId(chargeId, paymentId, paymentStatus, charge.last_modified),
+            occurredAt: charge.last_modified ?? undefined,
             raw: rawBody,
         };
+        // The API may answer a numeric reference although it documents a string.
+        const reference = charge.external_reference ? String(charge.external_reference) : "";
+
+        if (paymentId && (paymentStatus === "refunded" || paymentStatus === "charged_back")) {
+            return {
+                ...event,
+                type: paymentStatus === "refunded" ? "payment.refunded" : "payment.reversed",
+                captureId: paymentId,
+                paymentReference: reference || undefined,
+            };
+        }
+
+        const money = {
+            ...event,
+            ...chargeSubscriptionLink(reference, charge.preapproval_id),
+            amount: Number(charge.transaction_amount ?? 0),
+            currency: charge.currency_id ?? "ARS",
+        };
+        if (paymentId && paymentStatus === "approved") {
+            return { ...money, type: "subscription.payment_completed", captureId: paymentId };
+        }
+        // Rejected, also while MP still retries (`recycling`): the dispatcher
+        // suspends unless money covers the current period, the workspace keeps
+        // its grace, and a paid retry reactivates.
+        if (MP_FAILED_PAYMENT_STATUSES.includes(paymentStatus)) {
+            return { ...money, type: "subscription.payment_failed" };
+        }
+        // Only scheduled, or pending / in_process: the settled state is notified again.
+        return { ...event, type: "ignored" };
+    }
+
+    private async fetchSubscriptionCharge(chargeId: string): Promise<Awaited<ReturnType<Invoice["get"]>>> {
+        try {
+            return await new Invoice(this.buildConfig()).get({ id: chargeId });
+        } catch (err) {
+            throw new Error(
+                `MercadoPago: failed to GET authorized payment ${chargeId}: ${errorMessage(err) ?? err}`
+            );
+        }
     }
 
     /**
      * Parse a `payment` webhook event from a one-off Checkout Pro Preference
      * OR a standalone payment with a refund/chargeback status.
      *
-     * Three distinct cases are handled:
+     * Distinct cases:
      *
      * 1. Proration Preference payment (external_reference ends in ":proration"):
      *    - approved → `subscription.payment_completed` (records the prorated charge)
@@ -547,7 +557,12 @@ export class MercadoPagoProvider implements PaymentProvider {
      *    → `payment.reversed` with captureId = stablePaymentId so the dispatcher
      *      marks the transaction failed without touching the invoice.
      *
-     * 4. Non-proration payment with any other status → `ignored` (not our event).
+     * 4. Partial refund: MP keeps the payment `approved` and only raises
+     *    `transaction_amount_refunded` → `payment.refunded` with that total. Not for a
+     *    proration: its approval is announced only here, so it must be recorded first.
+     *
+     * 5. Non-proration payment with any other status → `ignored`: a renewal is
+     *    announced by its charge (`parseSubscriptionChargeEvent`).
      *
      * Throws if the GET to the MP API fails (causes non-2xx → MP retry).
      */
@@ -608,6 +623,22 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         const externalRef = payment.external_reference ?? "";
         const parsed = parseExternalReference(externalRef);
+
+        // Case 4: Partial refund — the total is cumulative, so repeats and gaps are safe.
+        const refundedTotal = Number(payment.transaction_amount_refunded ?? 0);
+        if (mpStatus === "approved" && refundedTotal > 0 && !parsed?.isProration) {
+            return {
+                type: "payment.refunded",
+                tenantId: systemTenantId,
+                providerEventId: `${providerEventId}:refunded-${refundedTotal}`,
+                captureId: stablePaymentId,
+                paymentReference: externalRef || undefined,
+                amount: Number(payment.refunds?.at(-1)?.amount ?? refundedTotal),
+                refundedTotal,
+                occurredAt,
+                raw: rawBody,
+            };
+        }
 
         // Case 1: Only handle proration Preference events from here on.
         // Non-proration payment with any other status → ignored (not our event).
@@ -795,14 +826,6 @@ export class MercadoPagoProvider implements PaymentProvider {
             plan,
         } = params;
 
-        // MP-specific interval vocabulary (plan.interval → MP frequency_type).
-        const intervalMap: Record<string, string> = {
-            month: "months",
-            year: "years",
-            week: "weeks",
-            day: "days",
-        };
-
         const activeProration = proration && proration.daysRemaining > 0 && plan ? proration : undefined;
         let prorationChargeUrl: string | undefined;
 
@@ -828,8 +851,7 @@ export class MercadoPagoProvider implements PaymentProvider {
                 // first FULL recurring charge by daysRemaining via free_trial;
                 // when not prorated, the free_trial key is omitted entirely.
                 auto_recurring: {
-                    frequency: plan?.intervalCount ?? 1,
-                    frequency_type: intervalMap[plan?.interval ?? ""] ?? "months",
+                    ...toMercadoPagoFrequency(plan?.interval, plan?.intervalCount ?? 1),
                     transaction_amount: plan?.price,
                     // Passed through as-is: an absent currency is left out of the
                     // request JSON and MercadoPago rejects it. The SDK types it `string`.
@@ -973,6 +995,10 @@ export class MercadoPagoProvider implements PaymentProvider {
     }
 
     async capturePayment(_orderId: string): Promise<CaptureResponse> {
+        throw new Error("MercadoPago: one-time payments not supported in v1");
+    }
+
+    async findCapture(_orderId: string): Promise<CaptureResponse | null> {
         throw new Error("MercadoPago: one-time payments not supported in v1");
     }
 

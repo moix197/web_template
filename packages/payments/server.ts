@@ -38,6 +38,10 @@ export * from "./src/helpers/webhookAuthority";
 export * from "./src/helpers/transactionLookup";
 export { assertWriteMatched } from "./src/helpers/assertWriteMatched";
 export * from "./src/helpers/paymentIndexGate";
+// One capture at a time per invoice
+export * from "./src/helpers/captureInvoice";
+export * from "./src/helpers/captureErrors";
+export * from "./src/helpers/recordClaim";
 
 // Queue name constant
 export { SUBSCRIPTION_QUEUE } from "./src/constants";

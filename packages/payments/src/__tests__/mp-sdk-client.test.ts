@@ -113,7 +113,7 @@ describe("MercadoPago typed SDK errors keep the existing messages", () => {
         await expect(
             makeProvider().parseWebhookEvent(
                 {},
-                { type: "subscription_authorized_payment", data: { id: "123" } },
+                { type: "payment", data: { id: "123" } },
                 makeDeps()
             )
         ).rejects.toThrow("MercadoPago: failed to GET Payment 123: internal_error");

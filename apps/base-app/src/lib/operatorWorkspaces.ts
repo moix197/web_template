@@ -22,6 +22,7 @@ import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import { operatorIndustryOptions } from "@/industries/industryOptions";
 import { requireSystemTenantId, toBillingOperator, type SystemOwnerAuth } from "@/lib/billingAdmin";
+import { assertWorkspaceNameAllowed } from "@/lib/workspaceSlug";
 
 const CATEGORY = "tenants";
 
@@ -139,6 +140,7 @@ export async function createWorkspaceAsOperator({
     // Same derivation as the tenants beforeNew `slug` rule (slugify of the validated name).
     const slug = typeof ctx.validatedValues.name === "string" ? slugify(ctx.validatedValues.name) : "";
     if (!slug) throw badRequest("errors.workspaceNameRequired");
+    assertWorkspaceNameAllowed(CATEGORY, ctx.validatedValues);
     const existing = await findRetriedWorkspace(slug, data.industry, operator.userId);
     if (existing) {
         return { message: serverT("success.workspaceAlreadyCreated"), value: existing, created: false };

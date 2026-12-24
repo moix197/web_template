@@ -1,5 +1,5 @@
 {
-  "_comment": "Crafted MP subscription_authorized_payment webhook body. data.id points to a payment that will be fetched via GET /payments/{id}. Shape matches MP v2 webhook notification format. VALIDATE against a real MP sandbox response in Phase 8 before marking done.",
+  "_comment": "Crafted MP subscription_authorized_payment webhook body. data.id is a subscription charge, fetched via GET /authorized_payments/{id}. Shape matches MP v2 webhook notification format. VALIDATE against a real MP sandbox response in Phase 8 before marking done.",
   "id": "9876543210",
   "live_mode": false,
   "type": "subscription_authorized_payment",

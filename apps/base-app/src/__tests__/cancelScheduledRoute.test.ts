@@ -38,6 +38,10 @@ vi.mock("@moix197/next-server", () => ({
         }
     },
 }));
+// The lock itself is tested against MongoDB (integration/planChangeRace.test.ts).
+vi.mock("@/lib/planChangeLock", () => ({
+    withPlanChangeLock: (_id: string, _systemTenantId: string, change: () => Promise<unknown>) => change(),
+}));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@moix197/db/server", () => ({
     getDataFromDb: m.getDataFromDb,
@@ -92,6 +96,7 @@ beforeEach(() => {
     vi.stubEnv("SYSTEM_TENANT_ID", SYSTEM_TENANT);
     vi.spyOn(console, "log").mockImplementation(() => {});
     m.getDataFromDb
+        .mockResolvedValueOnce([]) // the active plan to lock
         .mockResolvedValueOnce([{
             _id: SCHEDULED_ID,
             tenantId: SYSTEM_TENANT,
@@ -173,6 +178,9 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         await (m.handler as () => Promise<unknown>)();
 
         expect(m.getDataFromDb).toHaveBeenNthCalledWith(1, expect.objectContaining({
+            data: { tenantId: SYSTEM_TENANT, parent_id: TENANT, status: "active" },
+        }));
+        expect(m.getDataFromDb).toHaveBeenNthCalledWith(2, expect.objectContaining({
             data: { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, parent_id: TENANT },
         }));
     });

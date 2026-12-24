@@ -6,7 +6,9 @@ import { basicModels } from "@/data/models/models";
 import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isObjectIdString } from "@moix197/helpers";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import type { CheckoutSessionDoc, SubscriptionDoc } from "@moix197/payments/server";
+import { withPlanChangeLock } from "@/lib/planChangeLock";
 import { parseRequestBody } from "@/lib/parseRequestBody";
 import { activeTenantIdFromBody, requireRouteTenantId } from "@/lib/routeContext";
 import { z } from "zod";
@@ -40,6 +42,24 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     // body.activeTenant._id via tenantIdFrom) — never the raw body value.
     const userTenantId = requireRouteTenantId(ctx);
 
+    const activeRows = await getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: systemTenantId, parent_id: userTenantId, status: "active" },
+        models: basicModels,
+    });
+    const cancel = () => cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantId });
+    // Without an active plan there is no end date the scheduled one must agree with.
+    const active = activeRows?.[0];
+    return active ? withPlanChangeLock(active._id.toString(), systemTenantId, cancel) : cancel();
+}
+
+interface CancelScheduledPlan {
+    subscriptionId: string;
+    systemTenantId: string;
+    userTenantId: string;
+}
+
+async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantId }: CancelScheduledPlan): Promise<CancelScheduledResponse> {
     // 2. SECURITY: Verify subscription exists and belongs to this tenant
     const subscriptions = await getDataFromDb<ScheduledSubscriptionRow>({
         category: "subscriptions",
@@ -86,16 +106,9 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     });
 
     const activeSubscription = activeSubscriptions?.[0];
-    if (activeSubscription) {
-        await updateItemFromDb({
-            category: "subscriptions",
-            id: activeSubscription._id.toString(),
-            data: {
-                cancelAt: null, // Clear the cancellation date
-            },
-            models: basicModels,
-            filterValues: { tenantId: systemTenantId },
-        });
+    // Cancelled at the provider as well: nobody bills it any more, so it still ends.
+    const planKept = activeSubscription ? await keepActivePlan(activeSubscription, systemTenantId) : false;
+    if (activeSubscription && planKept) {
         // The plan stays: a failed pre-expiry provider cancellation is no longer owed.
         if (activeSubscription.meta?.pendingProviderCancel) {
             await updateItemFromDb({
@@ -172,9 +185,21 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
         tenantId: subscription.parent_id.toString(),
     });
 
-    return {
-        message: serverT("success.scheduledSubscriptionCanceled", { planName: subscription.planName }),
-    };
+    const key = activeSubscription && !planKept ? "success.scheduledSubscriptionCanceledPlanEnds" : "success.scheduledSubscriptionCanceled";
+    return { message: serverT(key, { planName: subscription.planName }) };
+}
+
+/** Clears the end date of the active plan; false when its provider subscription is cancelled, also at this very moment. */
+async function keepActivePlan(active: SubscriptionDoc, systemTenantId: string): Promise<boolean> {
+    if (active.paypalCancelledAt) return false;
+    const write = await updateItemFromDb({
+        category: "subscriptions",
+        id: active._id.toString(),
+        data: { cancelAt: null },
+        models: basicModels,
+        filterValues: { tenantId: systemTenantId, paypalCancelledAt: null },
+    });
+    return readProperty(write, "matchedCount") !== 0;
 }
 
 export const POST = apiHandler(

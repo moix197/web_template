@@ -1094,6 +1094,32 @@ describe("subscription.cancelled", () => {
     });
 });
 
+describe("subscription.cancelled for a plan that already ends (scheduled downgrade)", () => {
+    beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+    const cancelled = (row: Parameters<typeof makeMockSubscription>[0]) => {
+        const cs = makeMockSubCheckoutSession();
+        const event = makeBaseEvent({ type: "subscription.cancelled", providerSubscriptionId: cs.providerSessionId ?? undefined });
+        return runDispatch(event, { getSequence: [[cs], [makeMockSubscription({ status: "active", ...row })]] });
+    };
+    const written = (mocks: Awaited<ReturnType<typeof cancelled>>["mocks"]) =>
+        (mocks.updateItemFromDb.mock.calls as [WriteArgs & { data?: Record<string, unknown> }][]).filter(([call]) => call.category === "subscriptions").map(([call]) => call.data).filter((data) => data && Object.keys(data).length > 0);
+
+    it("remembers that the provider no longer bills it, and keeps its end date", async () => {
+        const { mocks } = await cancelled({ cancelAt: new Date("2026-05-11") });
+        expect(written(mocks)).toEqual([{ paypalCancelledAt: expect.any(Date) }]);
+        // A cancelled downgrade that clears the end date meanwhile makes the write miss; the event is retried.
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: expect.objectContaining({ cancelAt: new Date("2026-05-11") }) })
+        );
+    });
+
+    it("a repeated event writes nothing more", async () => {
+        const { mocks } = await cancelled({ cancelAt: new Date("2026-05-11"), paypalCancelledAt: new Date("2026-05-01") });
+        expect(written(mocks)).toEqual([]);
+    });
+});
+
 // ==================== subscription.expired ====================
 
 describe("subscription.expired", () => {
