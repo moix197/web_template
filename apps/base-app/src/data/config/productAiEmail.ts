@@ -6,6 +6,7 @@
 import { DEFAULT_CONTEXT_SCOPES, type ContextScopeRule } from "@moix197/ai-email/server";
 import { listWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import type { AiIntent, ProductAiEmail, ProductEmailScope, ProductIndustry } from "@moix197/helpers";
+import { productExtras } from "../../lib/productExtras";
 import { isProtectedCategory } from "../../lib/protectedCategories";
 import { ADDED_PLAN_FIELDS, PLAN_CONTENTS, SOLD_PLAN_FIELDS } from "../../lib/soldPlanContents";
 
@@ -53,9 +54,16 @@ function scopeProblem(category: string, rule: ProductEmailScope, scopes: Scopes,
 const listOf = (field: string) => field.split(".")[0] ?? "";
 const isAddedToPlans = (field: string) => ADDED_PLAN_FIELDS.includes(listOf(field));
 
+/** A plan list is named by one of its values: a whole list is never sent. */
+function isPlanField(field: string): boolean {
+    const list = productExtras?.planLists.find(({ name }) => name === listOf(field));
+    if (!list) return isAddedToPlans(field);
+    return (list.values ?? []).some(({ name }) => field === `${list.name}.${name}`);
+}
+
 function planFieldsProblem(fields: readonly string[]): string | null {
-    const wrong = fields.find((field) => !LISTED_FIELD_PATTERN.test(field) || !isAddedToPlans(field));
-    return wrong === undefined ? null : `planFields: "${wrong}" is not a field or list the app adds to plans`;
+    const wrong = fields.find((field) => !LISTED_FIELD_PATTERN.test(field) || !isPlanField(field));
+    return wrong === undefined ? null : `planFields: "${wrong}" is not a field the app adds to plans, or a value of one of its plan lists`;
 }
 
 function industryProblem({ context = {}, scopes = {}, planFields = [] }: ProductAiEmail, own: readonly string[]): string | null {
@@ -78,16 +86,18 @@ function soldPlanDetails(category: string, rule: ProductEmailScope | undefined) 
 function withSavedContents(category: string, rule: ProductEmailScope): ContextScopeRule {
     const details = soldPlanDetails(category, rule);
     if (!details || rule.kind !== "scopedTo") return rule;
-    const missing = details.fields.filter((field) => !SOLD_PLAN_FIELDS.includes(listOf(field)));
+    const isKept = (field: string) => SOLD_PLAN_FIELDS.includes(listOf(field));
+    const missing = details.fields.filter((field) => !isKept(field));
     if (missing.length > 0) {
         console.warn(`[aiEmail] applied_plans details ${missing.map((field) => `"${field}"`).join(", ")}: a sale keeps no copy of them, so drafts leave them out. Name the sale's own fields (planName, totalPrice) in \`fields\`.`);
     }
-    return { ...rule, details: { ...details, savedIn: PLAN_CONTENTS } };
+    return { ...rule, details: { ...details, fields: details.fields.filter(isKept), savedIn: PLAN_CONTENTS } };
 }
 
-/** Stored secrets of a category never leave the server, so no draft gets them either. */
-function withoutWriteOnly(rule: ContextScopeRule, category: unknown): ContextScopeRule {
-    const omit = listWriteOnlyFields(category).map(({ name }) => name);
+/** Stored secrets of a category, or of the catalog its details come from, never leave the server, so no draft gets them either. */
+function withoutWriteOnly(category: string, rule: ContextScopeRule, categories: Readonly<Record<string, unknown>>): ContextScopeRule {
+    const sources = [category, ...(rule.kind === "scopedTo" && rule.details ? [rule.details.category] : [])];
+    const omit = sources.flatMap((source) => listWriteOnlyFields(categories[source])).map(({ name }) => name);
     return omit.length > 0 ? { ...rule, omit } : rule;
 }
 
@@ -98,7 +108,7 @@ function plansRule({ planFields = [], scopes = {} }: ProductAiEmail): ContextSco
 }
 
 function resolveScopes(entry: ProductAiEmail, categories: Readonly<Record<string, unknown>>): Record<string, ContextScopeRule> {
-    const scopes = Object.entries(entry.scopes ?? {}).map(([name, rule]) => [name, withoutWriteOnly(withSavedContents(name, rule), categories[name])]);
+    const scopes = Object.entries(entry.scopes ?? {}).map(([name, rule]) => [name, withoutWriteOnly(name, withSavedContents(name, rule), categories)]);
     return { ...Object.fromEntries(scopes), plans: plansRule(entry) };
 }
 

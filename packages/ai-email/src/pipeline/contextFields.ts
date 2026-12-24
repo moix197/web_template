@@ -20,11 +20,11 @@ function plainValue(value: unknown): string | number | boolean | undefined {
 const ENTRY_SEPARATOR = "; ";
 const MORE = `${ENTRY_SEPARATOR}…`;
 
-/** Cuts the text of a list between two entries, so half an entry is never read as a whole one. */
+/** Cuts the text of a list between two entries, or inside the first when that alone is too long. Ends in `…`. */
 export function shortenListText(text: string, maxChars: number): string {
     if (text.length <= maxChars) return text;
     const end = text.lastIndexOf(ENTRY_SEPARATOR, maxChars - MORE.length);
-    return end > 0 ? text.slice(0, end) + MORE : text.slice(0, maxChars);
+    return end > 0 ? text.slice(0, end) + MORE : `${text.slice(0, maxChars - 1)}…`;
 }
 
 /** One entry of a list as text: the value alone, or `label: Check-up, count: 2` for several. */
@@ -39,7 +39,8 @@ function entryText(entry: unknown, keys: readonly string[]): string {
  * `fields` are names (`"status"`) or names inside a list or group
  * (`"includedSessions.label"`), which become one text. Whatever is not named, or
  * is not text, a number, a date or yes/no, is left out. A list that is already
- * one text stays, so a stored context can be narrowed again.
+ * one text (a stored context) stays as it was written: only the list as a whole
+ * can still be left out, not one of its values.
  */
 export function pickContextFields(item: Fields, fields: readonly string[]): Fields {
     const picked: Fields = {};

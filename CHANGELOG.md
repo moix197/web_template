@@ -14,11 +14,11 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 
 ### Repaired
 
-- **Internal notes no longer reach the AI provider.** Email drafts sent the sender's whole contact record, with notes, tax number, addresses and ids. Now they send only the names, the kind of contact, the email address and the phone numbers. Invoices, plans and add-ons have such a list too. A field that is added later stays out. Drafts written again from an older stored context are limited in the same way.
-- **Your app's own records** are sent without notes, ids, write-only fields and the workspace when their rule names no `fields`. Notes and ids are known by their name: a field called `remarks` is still sent, and so is everything else, such as names of colleagues. Naming `fields` is safer. If a draft needs a note, name it there.
+- **Internal notes no longer reach the AI provider.** Email drafts sent the sender's whole contact record, with notes, tax number, addresses and ids. Now they send only the names, the kind of contact, the email address and the phone numbers. Invoices, plans and add-ons have such a list too. A field that is added later stays out. Drafts written again from an older stored context are limited in the same way; only a list your rules had already turned into one text keeps the values they named then.
+- **Your app's own records** are sent without notes, ids, write-only fields and the workspace when their rule names no `fields`. Notes and ids are known by their name (ids also by their form, 24 hexadecimal characters): a field called `remarks` is still sent, and so is everything else, such as names of colleagues. Naming `fields` is safer. If a draft needs a note, name it there.
 - Fields your app added to contacts, invoices or add-ons no longer reach the drafts. Fields and lists it added to plans only do when it names them (`planFields`).
-- `details` of sold plans can only name what the sale keeps: `desc`, `features`, `interval`, your lists and added fields. For the name and the price, name the sale's own `planName` and `totalPrice` in `fields`. The app warns at startup about a name that has no copy.
-- A long list in a draft's context is cut between two entries, not in the middle of one.
+- `details` of sold plans can only name what the sale keeps: `desc`, `features`, `interval`, your lists and added fields. For the name and the price, name the sale's own `planName` and `totalPrice` in `fields`. Any other name is left out, with a warning at startup.
+- A long list in a draft's context is cut between two entries where possible, and ends in `…`.
 
 What was already sent to the AI provider cannot be taken back. Contexts stored with older drafts still hold the full contact in your own database; they are not sent any more.
 

@@ -97,6 +97,11 @@ describe("a list as one text", () => {
         expect(items(context, "plans")).toEqual([{ name: "A name; as lon", features: "Photos; …" }]);
     });
 
+    it("says so when even the first entry is too long", async () => {
+        const context = await build({ ...plans, maxCharsPerItem: 5 }, { plans: [{ features: [{ description: "Photos" }] }] });
+        expect(items(context, "plans")).toEqual([{ features: "Phot…" }]);
+    });
+
     it("keeps dates", () => {
         expect(pickContextFields({ visits: [{ at: new Date("2026-12-31T00:00:00Z"), kind: "Check" }] }, ["visits.at", "visits.kind"])).toEqual({ visits: "at: 2026-12-31T00:00:00.000Z, kind: Check" });
     });
