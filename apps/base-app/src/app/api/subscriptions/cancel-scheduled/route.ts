@@ -87,7 +87,7 @@ async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantI
         const hoursUntilActivation =
             (scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60);
 
-        if (hoursUntilActivation < 48) {
+        if (hoursUntilActivation < 48 && !(await isWaitingForActivePlan(hoursUntilActivation, systemTenantId, userTenantId))) {
             throw new UserFacingError({ key: "errors.subscriptionCancelWindowExpired", args: { hours: Math.round(hoursUntilActivation) }, statusCode: 409 });
         }
     }
@@ -148,6 +148,18 @@ async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantI
 
     const key = active && !planKept ? "success.scheduledSubscriptionCanceledPlanEnds" : "success.scheduledSubscriptionCanceled";
     return { message: serverT(key, { planName: subscription.planName }) };
+}
+
+/** Past its date, but the active plan runs on without an end: it would wait for ever, so it can be cancelled. */
+async function isWaitingForActivePlan(hoursUntilActivation: number, systemTenantId: string, userTenantId: string): Promise<boolean> {
+    if (hoursUntilActivation > 0) return false;
+    const rows = await getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: systemTenantId, parent_id: userTenantId, status: "active" },
+        models: basicModels,
+    });
+    const active = rows?.[0];
+    return Boolean(active && !active.cancelAt);
 }
 
 /** The workspace's active plan when it has an end date. */

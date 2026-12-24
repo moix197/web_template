@@ -158,6 +158,19 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
         expect((await activeRow())?.cancelAt).toBeInstanceOf(Date);
     });
 
+    it("one past its date can be cancelled only while the active plan runs on without an end", async () => {
+        await downgrade(cheap);
+        await Subscription.updateOne({ status: "scheduled" }, { $set: { scheduledActivationDate: new Date(Date.now() - DAY) } });
+        const waiting = (await scheduledRow())?._id;
+        expect((await cancelScheduled(waiting)).err).toBe(true);
+        expect(await scheduledRow()).not.toBeNull();
+
+        await Subscription.updateOne({ status: "active" }, { $set: { cancelAt: null } });
+        expect((await cancelScheduled(waiting)).err).toBeFalsy();
+        await expectConsistent();
+        expect(await scheduledRow()).toBeNull();
+    });
+
     it("both orders work again afterwards: nothing stays locked", async () => {
         await downgrade(cheap);
         await cancelScheduled((await scheduledRow())?._id);

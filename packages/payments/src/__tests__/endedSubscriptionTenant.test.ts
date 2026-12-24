@@ -402,6 +402,29 @@ describe("cancel-expired", () => {
     });
 
     it.each([
+        ["without an end", {}],
+        ["given by an operator until a later day", { cancelAt: null, meta: { compedBy: { until: daysFromNow(5) } } }],
+        ["ending on a later day", { cancelAt: daysFromNow(5) }],
+    ])("a due paid scheduled plan waits while the workspace has another plan %s", async (_label, active) => {
+        const { db, sendEmails, lifecycle, tenantStatus } = setup(tables([makeSub(active), downgrade(5)]));
+        const result = await activateScheduledSubscriptions(lifecycle);
+        expect(result).toEqual(expect.objectContaining({ processed: 0, failed: 0 }));
+        expect(db.find("subscriptions", NEXT)!.status).toBe("scheduled");
+        expect(tenantStatus()).toBe("active");
+        expect(sendEmails).not.toHaveBeenCalled();
+    });
+
+    it("a free plan of an operator that ran out hands over to the scheduled paid one", async () => {
+        const comped = makeSub({ cancelAt: null, meta: { compedBy: { until: daysFromNow(-1) } } });
+        const { db, sendEmails, lifecycle, tenantStatus } = setup(tables([comped, downgrade(5)]));
+        await cancelExpiredSubscriptions(lifecycle);
+        await activateScheduledSubscriptions(lifecycle);
+        expect(db.find("subscriptions", NEXT)!.status).toBe("payment_session_pending");
+        expect(tenantStatus()).toBe("paused");
+        expect(sendEmails).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
         ["cancel-expired first", true],
         ["activate-scheduled first", false],
     ])("a downgrade to a free scheduled plan (%s): never paused, no email, ends on the new plan", async (_label, cancelFirst) => {

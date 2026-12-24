@@ -1753,6 +1753,7 @@ Automated workers manage subscription state transitions (the main ones below; al
 **Finds:** Subscriptions where `status="scheduled"` AND `scheduledActivationDate <= now()`
 **Action:**
 
+-   **Another plan of the workspace is still active and has not run out** (for example one an operator gave it): nothing happens, the scheduled plan waits for the next run. When that plan has no end date, the owner can also cancel the scheduled one after its date.
 -   **Free plan** (`price` 0): sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd` (tenant status from the plan, as before).
 -   **Paid plan**: never activates on its own (a downgrade creates no checkout and no provider subscription, so nothing would ever bill it). The row becomes `payment_session_pending` with `meta.awaitingCheckout = { reason: "scheduled_downgrade", since }`, the tenant is set `paused` (the same read-only billing freeze an expired trial gets) and the bill-to contact gets a "complete payment" email. The owner completes checkout for the plan through the normal `POST /api/payments/subscription` flow, which first marks the awaiting row `expired` (`expireAwaitingCheckoutSubscriptions`) and creates a fresh one with a checkout session; activation then follows the usual verified-payment path.
 
