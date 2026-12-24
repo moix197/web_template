@@ -27,7 +27,7 @@ vi.mock("@moix197/dashboard", async () => {
     return {
         DashboardDataContext: createContext({ config: {}, getCachedData: () => null }),
         DashboardSeedContext: createContext(null),
-        useDashboardData: (_category: string, set: (rows: unknown[]) => void) => useEffect(() => set([]), []),
+        useDashboardData: (_category: string, set: (rows: unknown[]) => void) => useEffect(() => set([]), [set]),
         useCategoryStatus: () => ({ phase: "idle" }),
     };
 });

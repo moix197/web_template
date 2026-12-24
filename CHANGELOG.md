@@ -46,7 +46,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - The list in `__tests__/product/` of what each role can read gains `notifications` for every role that did not have it. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`. A test of your own that expects a role to be refused its notifications has to change too.
 - Does your own code or a test expect status 500 when somebody from outside the workspace is refused? It is 403 now, with `code: "forbidden"`.
 - Do your own tests or screens use the names of the categories contacts, expenses, workspaces, users or members? They now start with a capital letter ("Contacts").
-- **Does your app have colours of its own** in `packages/product/theme.css`? The browser tests now also check the contrast of texts. If they name one of your colours, make it darker or lighter, or list `color-contrast` in `KNOWN_GAPS` of `apps/e2e/support/accessibility.ts` for now.
+- **Does your app have colours of its own** in `packages/product/theme.css`? The browser tests now also check the contrast of texts. If they name one of your colours, make it darker or lighter, or accept it for now with `accessibilityGaps` in `apps/e2e/tests/product/settings.ts`.
 - Do your own tests look for a form field or an icon button by its name? They now find it by its label.
 - Does your code call `POST /api/payments/subscription` for PayPal itself? The answer has a new field, `paypalSubscriptionId`: that is the one to give to PayPal's button.
 

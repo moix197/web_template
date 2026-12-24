@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 import axe from "axe-core";
+import { testSettings } from "./appSettings";
 import { expect } from "./test";
 
 /**
- * KNOWN GAPS: rules the pages break today, with what is wrong (`"color-contrast":
- * "The menu is too pale"`). The check covers every other rule of WCAG 2 A and AA.
- * Mend one, then take it off here.
+ * KNOWN GAPS of core: rules its pages break today, with what is wrong. The check
+ * covers every other rule of WCAG 2 A and AA. Mend one, then take it off here.
+ * An app names its own in `tests/product/settings.ts`.
  */
 const KNOWN_GAPS: Readonly<Record<string, string>> = {};
 
@@ -23,6 +24,6 @@ export async function expectAccessible(page: Page, name: string): Promise<void> 
             rules: Object.fromEntries(gaps.map((rule) => [rule, { enabled: false }])),
         });
         return violations.map(({ id, nodes }) => ({ rule: id, elements: nodes.map(({ html }) => html.slice(0, 200)) }));
-    }, Object.keys(KNOWN_GAPS));
+    }, Object.keys({ ...KNOWN_GAPS, ...testSettings.accessibilityGaps }));
     expect(problems, `accessibility of ${name}`).toEqual([]);
 }

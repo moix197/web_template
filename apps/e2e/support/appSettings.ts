@@ -10,6 +10,8 @@ export interface AppTestSettings {
     readonly environment?: Readonly<Record<string, string>>;
     /** Values of the fields the app made required in contacts. */
     readonly contact?: Readonly<Record<string, unknown>>;
+    /** Rules the app's pages break today, with what is wrong: `{ "color-contrast": "Our green is too pale" }`. */
+    readonly accessibilityGaps?: Readonly<Record<string, string>>;
 }
 
 /** What `setup/printAppSettings.ts` hands over. */

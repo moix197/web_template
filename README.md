@@ -4472,6 +4472,7 @@ import type { AppTestSettings } from "../../support/appSettings";
 export default {
     environment: { MAPS_KEY: "made-up" }, // variables the app requires; never a real value
     contact: { source: "web" }, // fields the app made required in contacts
+    accessibilityGaps: { "color-contrast": "Our green is too pale" }, // rules its pages break today
 } satisfies AppTestSettings;
 ```
 
@@ -4500,7 +4501,7 @@ test("a planner adds a project for a client", async ({ newPerson }) => {
 - Find things by role and label. Wait for what should appear (`await expect(...)`), never for a time.
 - Test few things, those that hurt most when they break; details belong in unit tests.
 - Failed tests are not tried again: one that only passes the second time is broken. For a bug you cannot fix now, keep the test and mark it with `test.fail(true, "KNOWN FAILURE: ...")`; it turns red once the bug is gone.
-- What is accepted today is in one place: `KNOWN_GAPS` in `support/accessibility.ts`.
+- What is accepted today is in one place: `KNOWN_GAPS` in `support/accessibility.ts` for core (empty now), `accessibilityGaps` in `tests/product/settings.ts` for an app.
 
 Email and PayPal have stand-ins. MercadoPago, Google sign-in, Gmail, AI drafts, file storage in Supabase and live updates have none, so no browser test covers them.
 
