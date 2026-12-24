@@ -39,11 +39,13 @@ import shoot_sessions from "./shoot_sessions";
 import queueJobHistory from "./queueJobHistory";
 import userActivity from "./userActivity";
 import userPreferences from "./userPreferences";
+import { settings } from "@moix197/product";
 import type { CategoryConfigMap, IndustryConfigRegistry } from "@moix197/helpers";
 import type { HomeConfig } from "@/types/configs";
 // Relative imports: the MCP server `require`s this file at runtime without the `@/` alias.
 import { industryRegistry } from "../../industries/registry";
 import { assertCategoryKeysUnique, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
+import { applyCategoryChanges, buildCategoryChanges } from "../../lib/categoryChanges";
 import { filterConfigsByFeatures, isIndustryDisabled } from "../../lib/industryFeatures";
 
 /**
@@ -138,13 +140,21 @@ const dashboardConfig = {
 // Category keys are global: fail at startup on a colliding industry key.
 assertCategoryKeysUnique({ common: dashboardConfig.common, basicConfigs, registry: industryRegistry });
 
-/** `basicConfigs` plus registry category configs it does not list yet (none for today's industries). */
-const allBasicConfigs: CategoryConfigMap = {
-    ...basicConfigs,
-    ...collectExtraIndustryConfigs(basicConfigs, industryRegistry),
-};
+/** Core configs the product changes (`packages/product/settings.ts`), old object -> new one. */
+const categoryChanges = buildCategoryChanges(basicConfigs, settings.categoryChanges);
 
-const industryConfigs: IndustryConfigRegistry = dashboardConfig;
+/** `basicConfigs` plus registry category configs it does not list yet (none for today's industries). */
+const allBasicConfigs = applyCategoryChanges(
+    { ...basicConfigs, ...collectExtraIndustryConfigs(basicConfigs, industryRegistry) },
+    categoryChanges,
+);
+
+const industryConfigs: IndustryConfigRegistry = {
+    common: applyCategoryChanges(dashboardConfig.common, categoryChanges),
+    ...Object.fromEntries(
+        Object.entries(industryRegistry.categoriesByIndustry).map(([key, map]) => [key, applyCategoryChanges(map, categoryChanges)]),
+    ),
+};
 
 /**
  * `common` configs overlaid with the industry's, minus the categories of

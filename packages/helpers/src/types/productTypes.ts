@@ -2,7 +2,7 @@
  * What core needs from the app-owned `@moix197/product`. Core owns these types.
  * A field added later must be optional, so an app that does not set it still builds.
  */
-import type { ConfigIcon } from "./config";
+import type { ConfigIcon, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
@@ -55,6 +55,40 @@ export interface ProductIndustry extends Omit<IndustryDefinition, "roles" | "vis
     readonly generatedModels?: readonly string[];
 }
 
+/** A simple field the app adds to a core category: stored, in its forms, and shown to whoever may read the item. */
+export interface ProductCategoryField {
+    /** A new name: not one the category already has, no dots. */
+    readonly name: string;
+    readonly label: LocalizedText;
+    readonly type: "text" | "textarea" | "number" | "checkbox" | "date" | "select";
+    readonly validation: ValidationRuleName;
+    /** Off when left out: items saved before the field existed do not have it. */
+    readonly required?: boolean;
+    readonly placeholder?: LocalizedText;
+    readonly helperText?: LocalizedText;
+    /** For `select`. */
+    readonly options?: readonly FieldOption[];
+    /** Also a column of the list. */
+    readonly inTable?: boolean;
+}
+
+/** What an app may change in a core category. Everything else stays as core has it. */
+export interface ProductCategoryChange {
+    readonly singularName?: LocalizedText;
+    readonly pluralName?: LocalizedText;
+    /** Hidden categories stay reachable for whoever has the right. */
+    readonly hideFromNav?: true;
+    /** By field name, in every form and list of the category. */
+    readonly fields?: Readonly<Record<string, {
+        readonly label?: LocalizedText;
+        readonly placeholder?: LocalizedText;
+        readonly helperText?: LocalizedText;
+        readonly required?: true;
+    }>>;
+    /** Not for billing, credential, history, membership or account records. */
+    readonly addFields?: readonly ProductCategoryField[];
+}
+
 /** One feature, any of a list, or `"none"` when the route is always available. */
 export type RouteFeature = IndustryFeature | readonly IndustryFeature[] | "none";
 
@@ -64,6 +98,8 @@ export type RouteFeature = IndustryFeature | readonly IndustryFeature[] | "none"
  */
 export interface ProductSettings {
     readonly industries?: readonly ProductIndustry[];
+    /** By the category's name in core's `basicConfigs` (`contacts`). Startup fails when core no longer has it. */
+    readonly categoryChanges?: Readonly<Record<string, ProductCategoryChange>>;
     /**
      * The feature each API route needs, by its folder under `api/product/`
      * (`"visits/[id]": "none"`). A route that is not listed answers 404.

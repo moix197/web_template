@@ -45,7 +45,11 @@ import UserPreferences from "./UserPreferences.model";
 import PwaLoginSessionModel from "./PwaLoginSession.model";
 import AuditLog from "./AuditLog.model";
 import { buildGeneratedModels } from "@moix197/db";
+import { settings } from "@moix197/product";
+import { basicConfigs } from "../config/configs";
+import { extendCoreModels } from "./productModels";
 import { industryRegistry } from "../../industries/registry";
+import type { Model } from "mongoose";
 //import Usage from "./Usage";
 
 const handWrittenModels = {
@@ -101,6 +105,7 @@ const handWrittenModels = {
 // Registry entries' `generatedModels` (tenant-scoped, `@moix197/db`); empty for the shipped industries.
 const basicModels = {
     ...handWrittenModels,
+    ...extendCoreModels(handWrittenModels as unknown as Record<string, Model<never>>, basicConfigs, settings.categoryChanges),
     ...buildGeneratedModels({
         specs: industryRegistry.generatedModelSpecs,
         existingModels: handWrittenModels,

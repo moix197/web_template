@@ -43,7 +43,7 @@ describe("a product industry", () => {
     it("has a model that needs a workspace, and can be stored on one", async () => {
         const { basicModels } = await import("@/data/models/models");
         const { default: Tenants } = await import("@/data/models/Tenants.model");
-        const model = (basicModels as Record<string, typeof basicModels.contacts>).visits!;
+        const model = (basicModels as unknown as Record<string, typeof basicModels.contacts>).visits!;
         expect(model.schema.path("tenantId").isRequired).toBe(true);
         expect(model.schema.indexes().every(([fields]) => Object.keys(fields)[0] === "tenantId")).toBe(true);
         expect(Tenants.schema.path("industry").options.enum).toContain("clinic");

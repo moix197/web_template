@@ -18,6 +18,7 @@ export { getNextSeqId, resetSeqIdCounter } from "./utils/seqId";
 // Safe for Mongoose model registries: builds schemas/models via mongoose, no driver import.
 // Import only from the server model registry (data/models/models.ts), never from client code.
 export { buildGeneratedCategorySchema, buildGeneratedModels } from "./utils/generatedModel";
+export { addFieldsToModel } from "./utils/extendModel";
 export type { GeneratedModelSpec } from "./utils/generatedModel";
 
 // Safe: pure (audit log TTL, used by the AuditLog model)
