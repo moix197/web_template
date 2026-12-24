@@ -1123,6 +1123,33 @@ async function dispatchSubscriptionPaymentCompleted(
     deps: WebhookDispatchDeps,
     providerName: string = "unknown"
 ): Promise<WebhookDispatchResult> {
+    const result = await recordSubscriptionPayment(event, deps, providerName);
+    const { refunded, tenantId, captureId } = event;
+    if (!refunded || !result.transactionId) return result;
+    const [transaction] = await deps.getDataFromDb<StoredTransaction>({
+        category: "transactions",
+        data: { _id: result.transactionId, tenantId },
+        models: deps.models,
+    });
+    if (!transaction) return result;
+    const refund: CanonicalPaymentEvent = {
+        type: "payment.refunded",
+        tenantId,
+        providerEventId: event.providerEventId,
+        captureId,
+        amount: refunded.amount,
+        refundedTotal: refunded.total,
+        raw: event.raw,
+    };
+    const partial = await recordPartialRefund(refund, { tenantId, transaction }, deps);
+    return partial ? { ...result, message: `${result.message}. ${partial.message}` } : result;
+}
+
+async function recordSubscriptionPayment(
+    event: CanonicalPaymentEvent,
+    deps: WebhookDispatchDeps,
+    providerName: string = "unknown"
+): Promise<WebhookDispatchResult> {
     const {
         getDataFromDb,
         addItemToDb,

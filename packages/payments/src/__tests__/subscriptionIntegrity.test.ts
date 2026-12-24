@@ -215,6 +215,26 @@ describe("B — upgrade proration payment", () => {
         expect(invoice.amountDue).toBe(PRORATION);
     });
 
+    it("a partial refund of it is recorded, also when it is the first message to arrive", async () => {
+        const { db, deps } = dispatchDeps({ subscriptions: [upgradeSub()], checkoutSessions: [mpSession("pending")] });
+        const refunded = (amount: number, total: number) => ({ ...prorationPaymentEvent(), providerEventId: `mp:refunded-${total}`, refunded: { amount, total } });
+
+        await dispatchWebhookEvent(refunded(2, 2), deps, "mercadopago");
+        const result = await dispatchWebhookEvent(refunded(1, 3), deps, "mercadopago");
+        await dispatchWebhookEvent(prorationPaymentEvent(), deps, "mercadopago"); // the approval, delivered late
+
+        expect(result.message).toContain("3 of 7.5");
+        expect(db.tables.transactions).toHaveLength(1);
+        expect(db.tables.transactions![0]).toMatchObject({
+            status: "paid",
+            amount: PRORATION,
+            meta: { refundedTotal: 3, partialRefunds: [{ amount: 2, refundedTotal: 2 }, { amount: 1, refundedTotal: 3 }] },
+        });
+        expect(db.tables.invoices).toHaveLength(1);
+        expect(db.tables.invoices![0]!.status).toBe("paid");
+        expect(db.find("subscriptions", NEW_SUB)!.status).toBe("pending_activation");
+    });
+
     it("a paid proration Preference alone (PreApproval never authorized) does NOT activate the upgrade", async () => {
         const { db, deps: dDeps } = dispatchDeps({
             subscriptions: [upgradeSub()],
