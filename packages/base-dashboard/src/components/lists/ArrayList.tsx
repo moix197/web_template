@@ -133,8 +133,8 @@ function ArrayList({
     const { config: contextConfig, removeItemFromFrontData, clearCategoryCache } =
         useContext(DashboardDataContext);
     const isDrawerOpen = useRef(false);
-    // The form keeps showing this row, whatever the table under it reads meanwhile.
-    const openedRow = useRef<{ item: DashboardItem; index: number; count: number } | null>(null);
+    // The form keeps showing this row, whatever the table under it reads meanwhile. State, not a ref: a save that waits keeps its own row.
+    const [openedRow, setOpenedRow] = useState<{ item: DashboardItem; index: number; count: number } | null>(null);
     const isRowChanged = useRef(false);
     const config: DashboardConfigMap = contextConfig;
 
@@ -318,7 +318,7 @@ function ArrayList({
         setDrawerValues(tempItem);
         if (!isDrawerOpen.current) {
             const { length: count } = isRelated ? spreadIterable(componentValues) : readRows(sectionKey);
-            openedRow.current = { item, index, count };
+            setOpenedRow({ item, index, count });
         }
         isDrawerOpen.current = true;
     }
@@ -692,16 +692,15 @@ function ArrayList({
                         }
                         resetValues={closeDrawer}
                         cb={async (options: UpdateCbOptions) => {
-                            const opened = openedRow.current;
-                            if (!opened) throw new TypeError("No row is open");
+                            if (!openedRow) throw new TypeError("No row is open");
 
                             const result = await updateCb({
                                 ...options,
                                 category,
-                                itemId: readProperty(isRelated ? opened.item : componentValues, "_id"),
-                                activeIndex: opened.index,
-                                activeRow: opened.item,
-                                activeCount: opened.count,
+                                itemId: readProperty(isRelated ? openedRow.item : componentValues, "_id"),
+                                activeIndex: openedRow.index,
+                                activeRow: openedRow.item,
+                                activeCount: openedRow.count,
                             });
                             if (isRelated && !readProperty(result, "err")) showChange();
                             return result;

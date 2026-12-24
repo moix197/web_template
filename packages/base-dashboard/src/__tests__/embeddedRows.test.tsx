@@ -5,7 +5,7 @@ import React from "react";
 import type { UpdateCbFn } from "../types/updateCb";
 
 type RowChange = (row: { index: number; itemName: string }, direction?: "up" | "down") => Promise<void>;
-const seen = vi.hoisted(() => ({ deleteRow: null as unknown, moveRow: null as unknown, add: null as unknown, open: null as unknown, form: null as unknown }));
+const seen = vi.hoisted(() => ({ deleteRow: null as unknown, moveRow: null as unknown, add: null as unknown, open: null as unknown, form: null as unknown, close: null as unknown }));
 
 vi.mock("@moix197/base-ui", async () => {
     const none = () => null;
@@ -21,8 +21,8 @@ vi.mock("@moix197/base-ui", async () => {
     };
 });
 vi.mock("@moix197/forms/src/components/FormDrawer", () => ({
-    default: ({ cb }: { cb: unknown }) => {
-        seen.form = cb;
+    default: ({ cb, resetValues }: { cb: unknown; resetValues: unknown }) => {
+        Object.assign(seen, { form: cb, close: resetValues });
         return null;
     },
 }));
@@ -34,7 +34,7 @@ vi.mock("@moix197/forms/src/components/FormModal", () => ({
 }));
 vi.mock("@moix197/notifications", () => ({ useNotificationActions: () => ({ showNotification: vi.fn() }), notificationFromResponse: vi.fn() }));
 vi.mock("../hooks/useTenantTimezone", () => ({ useTenantTimezone: () => "UTC" }));
-vi.mock("../providers/DashboardDataContextProvider", () => ({ DashboardDataContext: React.createContext({ config: {} }) }));
+vi.mock("../providers/DashboardDataContextProvider", () => ({ DashboardDataContext: React.createContext({ config: {}, clearCategoryCache: () => {} }) }));
 vi.mock("../components/PersistentSection", () => ({
     PersistentSection: ({ children, headerContent }: { children?: React.ReactNode; headerContent?: React.ReactNode }) => <div>{headerContent}{children}</div>,
 }));
@@ -109,6 +109,19 @@ describe("rows inside a record", () => {
         open(d, 2); // what the tables do when their rows change
         await act(async () => void (await (seen.form as UpdateCbFn)({ data: { title: "new" }, category: "", itemId: "" })));
         expect(updateCb).toHaveBeenCalledWith(expect.objectContaining({ itemId, activeRow: c, activeCount: 3 }));
+    });
+
+    it.each([["inside the record", false, "r1"], ["of a related list", true, "a"]])("saves a change that waited to its own row %s, when another row is open by then", async (_label, related, itemId) => {
+        show([a, b], related);
+        const open = (item: unknown, index: number) => act(() => (seen.open as (item: unknown, index: number) => void)(item, index));
+        open(a, 0);
+        const waiting = seen.form as UpdateCbFn;
+        act(() => (seen.close as () => void)());
+        open(b, 1);
+        await act(async () => void (await waiting({ data: { title: "new" }, category: "", itemId: "" })));
+        expect(updateCb).toHaveBeenCalledWith(expect.objectContaining({ itemId, activeRow: a }));
+        await act(async () => void (await (seen.form as UpdateCbFn)({ data: {}, category: "", itemId: "" })));
+        expect(updateCb).toHaveBeenLastCalledWith(expect.objectContaining({ activeRow: b }));
     });
 
     it("adds a row to whatever is saved", async () => {
