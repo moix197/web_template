@@ -1,0 +1,90 @@
+/**
+ * Finds out what became of an order of an invoice and records it. Shared by the
+ * capture itself (captureInvoice.ts) and the job that looks for unfinished
+ * payments (unfinishedPayments.ts). Looks up and records only: nothing here
+ * captures, refunds or cancels.
+ *
+ * @package @moix197/payments
+ */
+import type { CaptureResponse, PaymentProvider } from "../interface";
+import { readStringField } from "../documents";
+import type {
+    AddItemToDb,
+    GetDataFromDb,
+    InvoiceDoc,
+    ModelRegistry,
+    PaymentProviderName,
+    TransactionDoc,
+    UpdateItemFromDb,
+} from "../documents";
+import { processPaymentWebhook } from "./webhook";
+
+/** An order at a provider and the account it belongs to. */
+export interface CaptureOrder {
+    orderId: string;
+    provider: PaymentProviderName;
+    merchantAccountId: string;
+}
+
+/** Where an order lives: what it takes to talk to its provider. */
+export type CaptureAccount = Omit<CaptureOrder, "orderId">;
+
+export interface CaptureLookupDeps<TProvider = Pick<PaymentProvider, "findCapture">> {
+    getDataFromDb: GetDataFromDb;
+    addItemToDb: AddItemToDb;
+    updateItemFromDb: UpdateItemFromDb;
+    models: ModelRegistry;
+    /** Provider client of a merchant account of the tenant; throws when it is gone. */
+    resolveProvider: (account: CaptureAccount) => Promise<TProvider>;
+}
+
+export interface CaptureLookup {
+    tenantId: string;
+    invoice: InvoiceDoc;
+    deps: CaptureLookupDeps;
+}
+
+export type RecordedPayment = Awaited<ReturnType<typeof processPaymentWebhook>>;
+
+/** The capture of an earlier order, null when it has none, undefined when the provider cannot be asked. */
+export async function lookUpCapture({ tenantId, invoice, deps }: CaptureLookup, order: CaptureOrder): Promise<CaptureResponse | null | undefined> {
+    try {
+        return await (await deps.resolveProvider(order)).findCapture(order.orderId);
+    } catch (error) {
+        console.error("[payments] Could not check an earlier capture of an invoice", {
+            tenantId,
+            invoiceId: String(invoice._id),
+            orderId: order.orderId,
+            error: error instanceof Error ? error.message : String(error),
+        });
+        return undefined;
+    }
+}
+
+/** Shared with the webhook path: idempotent per capture, amount check, `paid` is kept. */
+export function recordCapture({ tenantId, invoice, deps }: CaptureLookup, order: CaptureOrder, capture: CaptureResponse): Promise<RecordedPayment> {
+    return processPaymentWebhook(
+        {
+            tenantId,
+            invoiceId: invoice._id.toString(),
+            captureId: capture.captureId,
+            amount: capture.amount,
+            currency: capture.currency,
+            status: capture.status,
+            provider: order.provider,
+            payerCustomerId: invoice.payerCustomerId?.toString(),
+            payerEmail: invoice.billToEmail,
+            meta: { source: "capture", orderId: order.orderId, merchantAccountId: String(order.merchantAccountId) },
+            models: deps.models,
+        },
+        deps
+    );
+}
+
+/** The order `recordCapture` stored with a payment; null for a payment recorded another way. */
+export function orderOfPayment(payment: TransactionDoc): CaptureOrder | null {
+    const orderId = readStringField(payment.meta, "orderId");
+    const merchantAccountId = readStringField(payment.meta, "merchantAccountId");
+    if (!orderId || !merchantAccountId || payment.provider === "manual") return null;
+    return { orderId, provider: payment.provider, merchantAccountId };
+}

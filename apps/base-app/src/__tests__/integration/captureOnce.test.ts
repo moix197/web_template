@@ -172,6 +172,49 @@ describe("a pending capture PayPal settles without a notification reaching us", 
     });
 });
 
+describe("several pending payments of one invoice", () => {
+    const addPending = (orderId: string, createdAt: Date, providerStatus: CaptureResponse["status"]) => {
+        captured.set(orderId, { captureId: `CAP-${orderId}`, status: providerStatus, amount: 57, currency: "USD" });
+        return Transactions.create({
+            tenantId, invoiceId, transactionId: `CAP-${orderId}`, status: "pending", amount: 57, currency: "USD", provider: "paypal",
+            payerCustomerId: newId(), payerEmail: "payer@example.com", createdAt, meta: { source: "capture", orderId, merchantAccountId: String(accountId) },
+        });
+    };
+
+    it("an older one was paid, the newest declined: the money is found and nothing is charged", async () => {
+        await addPending("A", new Date(Date.now() - 2 * DAY), "paid");
+        await addPending("OLD", new Date(Date.now() - DAY), "failed");
+
+        expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("not charged again") });
+
+        expect(capturePayment).not.toHaveBeenCalled();
+        expect((await readInvoice()).status).toBe("paid");
+    });
+
+    it("all declined: another order pays", async () => {
+        await addPending("A", new Date(Date.now() - 2 * DAY), "failed");
+        await addPending("OLD", new Date(Date.now() - DAY), "failed");
+        expect(await capture("B")).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect(await Transactions.countDocuments({ status: "failed" })).toBe(2);
+    });
+
+    it("every look-up starts the time of the lock again, so nobody takes it over meanwhile", async () => {
+        await addPending("A", new Date(Date.now() - 2 * DAY), "failed");
+        await addPending("OLD", new Date(Date.now() - DAY), "failed");
+        findCapture.mockImplementation(async (orderId: string) => {
+            await ageClaim(2 * MINUTE);
+            return captured.get(orderId) ?? null;
+        });
+        let age = Number.NaN;
+        beforeAnswer = async () => {
+            age = Date.now() - new Date((await readInvoice()).captureClaim?.claimedAt ?? 0).getTime();
+        };
+        await capture("B");
+        findCapture.mockImplementation(async (orderId: string) => captured.get(orderId) ?? null);
+        expect(age).toBeLessThan(MINUTE);
+    });
+});
+
 describe("a crash between the lock and PayPal's answer", () => {
     /** The attempt for `orderId` died; `charged`: PayPal had already taken the money. */
     async function crash(orderId: string, charged: boolean) {
