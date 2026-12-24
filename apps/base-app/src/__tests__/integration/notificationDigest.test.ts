@@ -27,6 +27,8 @@ import Tenant from "@/data/models/Tenants.model";
 import User from "@/data/models/Users.model";
 import UserPreferences from "@/data/models/UserPreferences.model";
 import UserTenant from "@/data/models/UserTenants";
+import { saveDailySummaryChoice } from "@/lib/dailySummaryChoice";
+import { readUnsubscribeToken } from "@/lib/dailySummaryUnsubscribe";
 import { createNotificationDigestDeps } from "@/lib/notificationDigest";
 
 const SYSTEM_TENANT_ID = "64b000000000000000000001";
@@ -41,6 +43,7 @@ interface Mail {
     from: string;
     subject: string;
     html: string;
+    headers: Record<string, string>;
 }
 
 let db: TestDbHandle;
@@ -135,6 +138,7 @@ beforeEach(async () => {
     vi.stubEnv("EMAIL_FROM", "app@example.com");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", SITE);
     vi.stubEnv("ENABLE_NOTIFICATION_DIGEST", undefined);
+    vi.stubEnv("APP_SECRET", "0123456789abcdef0123456789abcdef");
     verify.mockReset();
     sendMail.mockReset();
     sendMail.mockResolvedValue({ messageId: "1", response: "250 OK" });
@@ -312,6 +316,7 @@ describe("who gets no summary", () => {
     const cases: [string, Record<string, Record<string, unknown>>][] = [
         ["someone who has read everything", { notification: { read: true } }],
         ["a banned person", { user: { role: "banned" } }],
+        ["someone who turned it off", { user: { dailySummaryEmail: false } }],
         ["someone without an email address", { user: { account: "0xabc" } }],
         ["a paused member", { member: { status: "paused" } }],
         ["a banned member", { member: { status: "banned" } }],
@@ -344,6 +349,7 @@ describe("who gets no summary", () => {
 
     const changes: [string, (reader: Awaited<ReturnType<typeof makeReader>>) => Promise<unknown>][] = [
         ["banned", ({ user }) => User.updateOne({ _id: user._id }, { role: "banned" })],
+        ["who turned it off", ({ user }) => saveDailySummaryChoice(String(user._id), false)],
         ["removed from the workspace", ({ membership }) => UserTenant.deleteOne({ _id: membership._id })],
         ["paused in the workspace", ({ membership }) => UserTenant.updateOne({ _id: membership._id }, { status: "paused" })],
         ["left without a workspace", ({ tenant }) => Tenant.collection.deleteOne({ _id: tenant._id })],
@@ -361,11 +367,14 @@ describe("who gets no summary", () => {
         expect(await NotificationDigestRecipient.countDocuments({ userId: late.user._id })).toBe(0);
     });
 
-    it("someone banned before a refused one is tried again", async () => {
+    it.each([
+        ["banned", { role: "banned" }],
+        ["who turned it off", { dailySummaryEmail: false }],
+    ])("someone %s before a refused one is tried again", async (_what, change) => {
         const { user } = await makeReader();
         sendMail.mockRejectedValueOnce(smtpError(REFUSED));
         await trigger();
-        await User.updateOne({ _id: user._id }, { role: "banned" });
+        await User.updateOne({ _id: user._id }, change);
         vi.setSystemTime(START.getTime() + QUARTER);
         await trigger();
         expect(mails()).toHaveLength(1);
@@ -379,20 +388,44 @@ describe("who gets no summary", () => {
         expect(sendMail).not.toHaveBeenCalled();
     });
 
-    it("someone who turned these emails off, in that workspace only", async () => {
-        const { user, membership } = await makeReader();
-        await prefer(membership, { dailySummaryEmail: false });
+    it("turning it off counts for all their workspaces, turning it on again brings it back", async () => {
+        const { user } = await makeReader();
+        await notify(await join(user, await makeTenant()));
+        await saveDailySummaryChoice(String(user._id), false);
         await trigger();
         expect(sendMail).not.toHaveBeenCalled();
 
-        const other = await makeTenant();
-        await notify(await join(user, other), { title: "From the other workspace" });
-        vi.setSystemTime(START.getTime() + HOUR);
-        await NotificationDigestRun.deleteMany({});
+        await saveDailySummaryChoice(String(user._id), true);
+        vi.setSystemTime(START.getTime() + DAY);
         await trigger();
-        expect(mails()).toHaveLength(1);
-        expect(mails()[0]!.html).toContain("From the other workspace");
-        expect(mails()[0]!.html).not.toContain("Title ");
+        expect(recipients()).toEqual([user.account]);
+    });
+});
+
+describe("the way out of it", () => {
+    it("each email carries that person's own links, in its text and for mail programs", async () => {
+        const people = [await makeReader(), await makeReader()];
+        await trigger();
+        expect(mails()).toHaveLength(2);
+        for (const { user } of people) {
+            const { html, headers } = mails().find(({ to }) => to === user.account)!;
+            const page = html.match(/href="([^"]+\/unsubscribe\/daily-summary[^"]*)"/)![1]!;
+            const oneClick = headers["List-Unsubscribe"]!.match(/^<(https:[^>]+)>$/)![1]!;
+            expect(page.startsWith(`${SITE}/unsubscribe/daily-summary?token=`)).toBe(true);
+            expect(oneClick.startsWith(`${SITE}/api/unsubscribe/daily-summary?token=`)).toBe(true);
+            for (const link of [page, oneClick]) {
+                expect(readUnsubscribeToken(new URL(link).searchParams.get("token"))).toBe(String(user._id));
+            }
+            expect(headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+            expect(html).toContain(`${SITE}/dashboard/settings`);
+        }
+    });
+
+    it("sends nothing without a secret to make the link with", async () => {
+        await makeReader();
+        for (const name of ["APP_SECRET", "AUTH_SECRET", "NEXTAUTH_SECRET"]) vi.stubEnv(name, undefined);
+        await expect(trigger()).resolves.toMatchObject({ success: false });
+        expect(sendMail).not.toHaveBeenCalled();
     });
 });
 
@@ -452,7 +485,8 @@ describe("what a summary holds", () => {
         const links = [...mails()[0]!.html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href);
         const workspace = `${SITE}/dashboard/${tenant.slug}`;
         expect(links).toContain(`${workspace}/appointments/${String(itemId)}`);
-        expect(new Set(links)).toEqual(new Set([workspace, `${workspace}/appointments/${String(itemId)}`]));
+        const toDashboard = links.filter((link) => link?.startsWith(`${SITE}/dashboard/`) && !link.endsWith("/settings"));
+        expect(new Set(toDashboard)).toEqual(new Set([workspace, `${workspace}/appointments/${String(itemId)}`]));
     });
 
     it("the first run sends the last day only; a later one a week at most", async () => {

@@ -38,6 +38,11 @@ const userSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Tenant",
         },
+        // The daily summary email; unset means yes. Only `lib/dailySummaryChoice.ts`
+        // writes it, so it is in no form of the `users` config.
+        dailySummaryEmail: {
+            type: Boolean,
+        },
     },
     { timestamps: true }
 );

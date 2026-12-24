@@ -7,6 +7,7 @@ import { BasicForm } from "@moix197/forms";
 import { buildPreferencePatchFromFormData } from "@moix197/helpers";
 import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import { DailySummarySwitch } from "@/components/DailySummarySwitch";
 
 export default function UserPreferencesPage() {
     const { preferences, isLoading, failed, updatePreference } = useUserPreferences();
@@ -65,6 +66,9 @@ export default function UserPreferencesPage() {
                         }
                     }}
                 />
+            </SectionBorder>
+            <SectionBorder className="max-w-2xl">
+                <DailySummarySwitch />
             </SectionBorder>
         </main>
     );

@@ -23,6 +23,10 @@ export interface NotificationDigest {
     count: number;
     /** Where "open" leads. */
     url: string;
+    /** Where the person can turn the summary on and off, signed in. */
+    settingsUrl: string;
+    /** Work without signing in: `page` asks first, `oneClick` takes the POST of mail programs (RFC 8058). */
+    unsubscribe: { page: string; oneClick: string };
     workspaces: DigestWorkspace[];
 }
 

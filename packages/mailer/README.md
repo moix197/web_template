@@ -27,6 +27,8 @@ await sendCustomEmail({
 });
 ```
 
+Optional: `headers` (extra message headers) and `sendOnce` (see `createTransport`).
+
 ---
 
 ### Transport configuration (`SMTP_URL` or AWS SES)
@@ -63,7 +65,7 @@ All HTML the package builds escapes dynamic values (`escapeHtml` / `escapeHtmlUr
 
 - **Custom-template emails** (`sendEmails`, `sendEmailFromHook`, `sendEmail` hooks): the `body` is interpolated with `interpolateHtml`, so `{field}` values are HTML-escaped. Use `{html:field}` only for trusted rich text; it is run through `sanitizeRichTextHtml`. Subjects use plain `interpolateString` (no escaping: they are headers, not HTML).
 - **`EmailBlocks`**: `heading`, `paragraph`, `infoBox`, `button`, `detailList` escape their text; `button` URLs must be `http(s)`/`mailto`/root-relative (else `#`). `EmailBlocks.html(html)` is the opt-in for trusted rich text (sanitized).
-- **`buildBrandedEmail`**: `appName`/`footerText`/`lang`/`reasonText` are escaped (`reasonText` replaces the English "why you get this" line); `brandColor` must be a 6-digit hex (else the default).
+- **`buildBrandedEmail`**: `appName`/`footerText`/`lang`/`reasonText`/`reasonLinks` are escaped (`reasonText` replaces the English "why you get this" line, `reasonLinks` go under it); `brandColor` must be a 6-digit hex (else the default).
 - Invite, verification and digest emails escape tenant/workspace names, notification/task titles and link values.
 
 ---
@@ -87,7 +89,7 @@ One email per person and UTC day with their unread notifications. Safe to call a
 
 `verifyMailer()` checks that without sending anything: settings, and for SMTP the connection, certificate and login.
 
-`FIRST_DIGEST_WINDOW_MS` (24 h) and `MAX_DIGEST_WINDOW_MS` (7 days) limit how far back a summary looks. `buildNotificationDigestEmail(digest)` returns `{ subject, html }`; its texts are `uiStrings.dailySummary` (`@moix197/i18n`).
+`FIRST_DIGEST_WINDOW_MS` (24 h) and `MAX_DIGEST_WINDOW_MS` (7 days) limit how far back a summary looks. `buildNotificationDigestEmail(digest)` returns `{ subject, html, headers }`: the footer links to `digest.unsubscribe.page` and `digest.settingsUrl`, and the headers offer one-click unsubscribe at `digest.unsubscribe.oneClick`; its texts are `uiStrings.dailySummary` (`@moix197/i18n`).
 
 A failed send is `rejected` (tried again ten minutes later or more, five times at most), `unreachable` (the run stops, tried again) or `unknown` (may have gone out: never repeated; the run stops when a whole group ends like this); see `sendErrors.ts`.
 

@@ -37,9 +37,15 @@ function renderWorkspace({ name, url, items }: DigestWorkspace, viewLabel: strin
     `;
 }
 
-/** Subject and HTML of one person's summary, in their language and the app's brand. */
-export function buildNotificationDigestEmail(digest: NotificationDigest): { subject: string; html: string } {
-    const { count, locale, userName, workspaces } = digest;
+interface DigestEmail {
+    subject: string;
+    html: string;
+    headers: Record<string, string>;
+}
+
+/** One person's summary, in their language and the app's brand. */
+export function buildNotificationDigestEmail(digest: NotificationDigest): DigestEmail {
+    const { count, locale, userName, workspaces, settingsUrl, unsubscribe } = digest;
     const { appName, accentColor } = getMailConfig();
     const text = (key: keyof typeof texts, vars: Record<string, unknown> = {}) =>
         interpolate(translateString(texts[key], locale), { appName, count, ...vars });
@@ -60,6 +66,15 @@ export function buildNotificationDigestEmail(digest: NotificationDigest): { subj
         showFooterLinks: false,
         footerText: `© ${new Date().getFullYear()} ${appName}`,
         reasonText: text("reason"),
+        reasonLinks: [
+            { label: text("unsubscribe"), url: unsubscribe.page },
+            { label: text("settings"), url: settingsUrl },
+        ],
     });
-    return { subject, html };
+    // Mail programs show their own unsubscribe button for these
+    const headers = {
+        "List-Unsubscribe": `<${unsubscribe.oneClick}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    };
+    return { subject, html, headers };
 }

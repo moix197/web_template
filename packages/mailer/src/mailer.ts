@@ -135,6 +135,8 @@ type CustomEmailParams = {
     to: string;
     subject: string;
     html: string;
+    /** Extra message headers, e.g. `List-Unsubscribe`. */
+    headers?: Record<string, string>;
     /** For a caller that decides itself whether to try again: the mail library must not repeat the send. */
     sendOnce?: boolean;
 };
@@ -143,6 +145,7 @@ async function sendCustomEmail({
     to,
     subject,
     html,
+    headers,
     sendOnce,
 }: CustomEmailParams) {
     const { emailFrom } = getMailConfig();
@@ -154,6 +157,7 @@ async function sendCustomEmail({
         to,
         subject,
         html,
+        ...(headers ? { headers } : {}),
     }, { sendOnce });
 }
 

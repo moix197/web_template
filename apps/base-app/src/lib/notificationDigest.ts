@@ -7,6 +7,7 @@
 import type { Types } from "mongoose";
 import { setAuthConfig } from "@moix197/auth/config";
 import { expandPermissions, hasAny } from "@moix197/auth/src/server/helpers";
+import { getUnsubscribeLinkKey } from "@moix197/helpers/src/server/appSecrets";
 import { createNotificationDigestStore, getDataFromDb, joinDocuments } from "@moix197/db/server";
 import { isObjectIdString } from "@moix197/helpers";
 import type { MembershipStatus } from "@moix197/helpers";
@@ -24,10 +25,13 @@ import NotificationDigestRecipient from "@/data/models/NotificationDigestRecipie
 import NotificationDigestRun from "@/data/models/NotificationDigestRun.model";
 import { industryRoleRegistry } from "@/data/roles/registry";
 import { isIndustryDisabled } from "@/lib/industryFeatures";
+import { buildUnsubscribeLinks } from "@/lib/dailySummaryUnsubscribe";
 import { getSiteUrl } from "@/lib/siteUrl";
 
 /** The system roles the dashboard opens for (`/dashboard` refuses the others, `banned` included). */
 const DASHBOARD_ROLES = ["owner", "user"];
+/** Unset means yes (`lib/dailySummaryChoice.ts`). */
+const MAY_GET_SUMMARY = { role: { $in: DASHBOARD_ROLES }, dailySummaryEmail: { $ne: false } };
 const ACTIVE: MembershipStatus = "active";
 /** Listed per summary; the rest is only counted. */
 const MAX_ITEMS = 10;
@@ -55,7 +59,7 @@ interface TenantRow {
 }
 interface PreferencesRow {
     userTenantId: Types.ObjectId;
-    preferences?: { locale?: unknown; dailySummaryEmail?: unknown };
+    preferences?: { locale?: unknown };
 }
 interface NotificationRow {
     title: string;
@@ -89,8 +93,6 @@ const groupBy = <T>(rows: readonly T[], key: (row: T) => unknown): Map<string, T
 
 function toWorkspace(membership: MembershipRow, tenant?: TenantRow, stored?: PreferencesRow["preferences"]): Workspace | undefined {
     if (!tenant || isIndustryDisabled(tenant.industry)) return undefined;
-    // No screen sets this yet; a stored `false` is respected all the same
-    if (stored?.dailySummaryEmail === false) return undefined;
     const permissions = expandPermissions(tenant.industry, membership.role);
     if (!hasAny(permissions, ["notifications:read"])) return undefined;
     const locale = typeof stored?.locale === "string" && isLocale(stored.locale) ? stored.locale : undefined;
@@ -117,7 +119,7 @@ async function loadWorkspaces(userIds: readonly string[]): Promise<Map<string, W
         getDataFromDb<PreferencesRow>({
             category: "userPreferences",
             data: { userTenantId: { $in: memberships.map((row) => row._id) } },
-            select: "userTenantId preferences.locale preferences.dailySummaryEmail",
+            select: "userTenantId preferences.locale",
             models: basicModels,
             unbounded: true,
         }),
@@ -207,6 +209,8 @@ function buildDigest(user: UserRow, all: readonly Workspace[], unread: ReadonlyM
         locale: resolveLocale(ordered),
         count: withUnread.reduce((sum, { row }) => sum + row.count, 0),
         url: withUnread.length === 1 && withUnread[0] ? withUnread[0].url : `${siteUrl}/dashboard`,
+        settingsUrl: `${siteUrl}/dashboard/settings`,
+        unsubscribe: buildUnsubscribeLinks(siteUrl, String(user._id)),
         workspaces: workspaces.filter(({ items }) => items.length > 0),
     };
 }
@@ -216,7 +220,7 @@ async function loadDigests(params: LoadDigestsParams): Promise<Map<string, Notif
     if (!siteUrl) throw new Error("the public address of the app is not configured");
     const users = await getDataFromDb<UserRow>({
         category: "users",
-        data: { _id: { $in: [...params.since.keys()] }, role: { $in: DASHBOARD_ROLES } },
+        data: { _id: { $in: [...params.since.keys()] }, ...MAY_GET_SUMMARY },
         select: "name account lastSelectedTenantId",
         models: basicModels,
         unbounded: true,
@@ -235,7 +239,7 @@ async function loadDigests(params: LoadDigestsParams): Promise<Map<string, Notif
 async function listUserIds(afterUserId: string | undefined, limit: number): Promise<string[]> {
     const users = await getDataFromDb<Pick<UserRow, "_id">>({
         category: "users",
-        data: { role: { $in: DASHBOARD_ROLES }, ...(afterUserId ? { _id: { $gt: afterUserId } } : {}) },
+        data: { ...MAY_GET_SUMMARY, ...(afterUserId ? { _id: { $gt: afterUserId } } : {}) },
         select: "_id",
         sort: { _id: 1 },
         limit,
@@ -249,6 +253,7 @@ function findSetupProblem(): string | undefined {
     if (!smtpUrl && !(awsAccessKeyId && awsSecretAccessKey && awsRegion)) return "Email is not configured";
     if (!emailFrom) return "EMAIL_FROM is not set";
     if (!getSiteUrl()) return "The public address of the app is not set (NEXT_PUBLIC_APP_URL), so links would not work";
+    if (!getUnsubscribeLinkKey()) return "No secret is set (APP_SECRET), so the unsubscribe link would not work";
     return undefined;
 }
 

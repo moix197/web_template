@@ -1003,6 +1003,36 @@ const dailySummary = {
         en: "You receive this email, at most once a day, when you have unread notifications in {{appName}}.",
         es: "Recibes este correo, como máximo una vez al día, cuando tienes notificaciones sin leer en {{appName}}.",
     },
+    unsubscribe:  { en: "Unsubscribe",                                             es: "Darme de baja" },
+    settings:     { en: "Email settings",                                          es: "Ajustes de correo" },
+    // The switch in the person's settings
+    switchLabel:  { en: "Daily summary email",                                     es: "Correo con el resumen diario" },
+    switchHint:   {
+        en: "At most one email a day with your unread notifications from all your workspaces.",
+        es: "Como máximo un correo al día con tus notificaciones sin leer de todos tus espacios de trabajo.",
+    },
+    notSending:   { en: "This app is not sending the summary at the moment.",      es: "Esta aplicación no está enviando el resumen en este momento." },
+    notLoaded:    { en: "Your current setting could not be loaded. Reload the page.", es: "No se pudo cargar tu ajuste actual. Recarga la página." },
+    notSaved:     { en: "Your change was not saved. Please try again.",            es: "Tu cambio no se guardó. Inténtalo de nuevo." },
+    // The page behind the unsubscribe link
+    stopTitle:    { en: "Stop the daily summary?",                                 es: "¿Dejar de recibir el resumen diario?" },
+    stopBody:     {
+        en: "You will no longer get the daily email with your unread {{appName}} notifications. Sign-in and invitation emails still arrive.",
+        es: "Ya no recibirás el correo diario con tus notificaciones sin leer de {{appName}}. Los correos de acceso e invitación seguirán llegando.",
+    },
+    stopButton:   { en: "Yes, stop it",                                            es: "Sí, no recibirlo más" },
+    stoppedTitle: { en: "You are unsubscribed",                                    es: "Te has dado de baja" },
+    stoppedBody:  {
+        en: "The daily summary from {{appName}} is off. You can turn it on again in your settings at any time.",
+        es: "El resumen diario de {{appName}} está desactivado. Puedes volver a activarlo en tus ajustes cuando quieras.",
+    },
+    badLinkTitle: { en: "This link does not work",                                 es: "Este enlace no funciona" },
+    badLinkBody:  {
+        en: "It is incomplete or too old. You can turn the daily summary off in your settings.",
+        es: "Está incompleto o es demasiado antiguo. Puedes desactivar el resumen diario en tus ajustes.",
+    },
+    openSettings: { en: "Open my settings",                                        es: "Abrir mis ajustes" },
+    tryAgain:     { en: "That did not work. Please try again in a minute.",        es: "No ha funcionado. Inténtalo de nuevo en un minuto." },
 };
 
 // ---------------------------------------------------------------------------

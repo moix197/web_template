@@ -45,6 +45,7 @@ const LABELS = {
     EMAIL_INTEGRATION_STATE_SECRET: "email-integration-state",
     paymentKey: "payment-encryption-key",
     paymentSalt: "payment-encryption-salt",
+    unsubscribeLink: "unsubscribe-link",
 } as const;
 
 let rejectedSecretLogged = false;
@@ -115,6 +116,17 @@ export function getInternalSecret(
     if (explicit) return explicit;
     if (name === "CRON_SECRET" && env.VERCEL) return undefined;
     return derivedFor(env, LABELS[name]);
+}
+
+/**
+ * Key of the unsubscribe links in emails. It has no variable of its own: always
+ * derived, from `APP_SECRET` or else from the session secret, which every
+ * deployment has. A new value of that secret ends the links already sent.
+ */
+export function getUnsubscribeLinkKey(env: SecretEnv = process.env): string | undefined {
+    if (isBrowser()) return undefined;
+    const root = usableAppSecret(env) ?? getSessionSecret(env);
+    return root ? deriveAppSecret(root, LABELS.unsubscribeLink) : undefined;
 }
 
 /** Both explicit → verbatim; both unset → derived; one half set → undefined (never mixed). */

@@ -32,6 +32,8 @@ function makeDigest(overrides: Partial<NotificationDigest> = {}): NotificationDi
         locale: "en",
         count: 1,
         url: "https://app.example.com/dashboard/shop",
+        settingsUrl: "https://app.example.com/dashboard/settings",
+        unsubscribe: { page: "https://app.example.com/unsubscribe?token=t", oneClick: "https://app.example.com/api/unsubscribe?token=t" },
         workspaces: [
             {
                 name: "Shop",
@@ -103,6 +105,19 @@ describe("buildNotificationDigestEmail", () => {
         expect(html).toContain("Abrir Acme");
         expect(html).toContain("como máximo una vez al día");
         expect(html).not.toMatch(/You're receiving|All rights reserved|\/privacy|\/support/);
+    });
+
+    it.each([
+        ["en", "Unsubscribe", "Email settings"],
+        ["es", "Darme de baja", "Ajustes de correo"],
+    ])("has the way out in %s, and tells mail programs about it", (locale, unsubscribe, settings) => {
+        const { html, headers } = buildNotificationDigestEmail(makeDigest({ locale }));
+        expect(html).toMatch(new RegExp(`href="https://app.example.com/unsubscribe\\?token=t"[^>]*>${unsubscribe}<`));
+        expect(html).toMatch(new RegExp(`href="https://app.example.com/dashboard/settings"[^>]*>${settings}<`));
+        expect(headers).toEqual({
+            "List-Unsubscribe": "<https://app.example.com/api/unsubscribe?token=t>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        });
     });
 
     it("says how many more there are than it lists", () => {
