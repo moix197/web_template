@@ -139,6 +139,25 @@ describe("manage workspace page related data", () => {
         expect(tab().isLoadingMainRelated).toBe(false);
     });
 
+    it("keeps the rows on the screen when reading them again fails", async () => {
+        const { rerender } = render(tree(1));
+        await waitFor(() => expect(pending.length).toBe(1));
+        await act(async () => pending[0]!.resolve({ data: ["main"] }));
+        act(() => tab().onTabChange("invoices"));
+        await waitFor(() => expect(pending.length).toBe(2));
+        await act(async () => pending[1]!.resolve({ data: ["inv"] }));
+
+        rerender(tree(2));
+        await waitFor(() => expect(pending.length).toBe(3));
+        await act(async () => pending[2]!.resolve(undefined));
+        expect(tab().regularTabData).toMatchObject({ invoices: ["inv"] });
+
+        act(() => tab().onTabChange("general"));
+        await waitFor(() => expect(pending.length).toBe(4));
+        await act(async () => pending[3]!.resolve(undefined));
+        expect(tab().mainRelatedData).toEqual({ contacts: ["main"] });
+    });
+
     it("does not let a previous tab's fetch clear the current tab's loading flag", async () => {
         render(tree(1));
         await waitFor(() => expect(pending.length).toBe(1));

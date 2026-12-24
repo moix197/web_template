@@ -114,7 +114,7 @@ export function SelectionGridRelatedWrapper({
     }, [relatedItemData]);
 
     const awaitActivation = useAwaitActivation(
-        `${activeSubscription?._id}:${activeSubscription?.planId}`,
+        activeSubscription && `${activeSubscription._id}:${activeSubscription.planId}`,
         () => reloadData?.(),
     );
 

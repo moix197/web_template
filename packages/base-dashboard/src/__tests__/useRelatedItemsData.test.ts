@@ -68,6 +68,27 @@ const defaultParams: UseRelatedItemsDataParams = {
     activeTab: "general",
 };
 
+describe("useRelatedItemsData: a read that failed without an exception", () => {
+    it.each([["general", "mainRelatedData", "tasks"], ["notes", "regularTabData", "notes"]] as const)("keeps the rows of %s, but never those of another record", async (activeTab, where, name) => {
+        const rows = [{ _id: "r1" }];
+        const getAllItems = vi.fn<GetAllItemsFn>().mockResolvedValueOnce({ data: rows, metadata: { allowed: true } }).mockResolvedValue(undefined);
+        const ctx = makeCtx({ getAllItems });
+        const { result, rerender } = renderHook((props: UseRelatedItemsDataParams) => useRelatedItemsData(props), {
+            wrapper: wrapperFor(ctx),
+            initialProps: { ...defaultParams, activeTab },
+        });
+        await waitFor(() => expect(result.current[where][name]).toEqual(rows));
+
+        rerender({ ...defaultParams, activeTab, parentItemData: { _id: "p1", changed: true } });
+        await waitFor(() => expect(getAllItems).toHaveBeenCalledTimes(2));
+        await act(async () => {});
+        expect(result.current[where][name]).toEqual(rows);
+
+        rerender({ ...defaultParams, activeTab, parentItemId: "p2", parentItemData: { _id: "p2" } });
+        await waitFor(() => expect(result.current[where][name]).toEqual([]));
+    });
+});
+
 describe("useRelatedItemsData — error handling", () => {
     it("sets mainRelatedError when getAllItems rejects for a showAtMain item", async () => {
         const getAllItems = vi.fn<GetAllItemsFn>().mockRejectedValue(new Error("main-boom"));

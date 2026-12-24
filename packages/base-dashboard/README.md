@@ -359,6 +359,7 @@ Current public exports:
 - `ListLoadError` — error banner (en/es) with a retry; `hasRows` when rows loaded earlier are still shown
 - `ctx.retryFailedLists()` — asks again for the lists on screen whose last request failed; the others are answered from the cache
 - `useWidgetData(category, filters?)` — `useCategoryList` as a widget state: `{ status: "loading" } | { status: "loaded"; data; refreshFailed } | { status: "empty"; refreshFailed } | { status: "error" }`
+- `useLastRows` — returns `(category, parentId, rows) => rows`: when a read failed (`undefined`), the rows last read for the same parent stay instead of an empty list
 - `useRelatedItemsData` — related-items resolver; returns the two group-scoped data maps plus `isLoadingMainRelated` / `isLoadingRegularTab` flags and `mainRelatedError` / `regularTabError` strings. Errors are group-isolated — a rejection in the main-related group never spills into the regular-tab group (see the dedicated section below)
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope

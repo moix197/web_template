@@ -3,6 +3,7 @@ import { getByPathStrict, readPropertyStrict } from "@moix197/helpers";
 import type { RelatedSectionDef } from "@moix197/helpers";
 import type { DashboardItem } from "../types/dashboard.types";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import { useLastRows } from "./useLastRows";
 
 /** Related category name -> its fetched rows (`FetchResult.data`). */
 export type RelatedDataByCategory = Partial<Record<string, DashboardItem[]>>;
@@ -67,6 +68,7 @@ export function useRelatedItemsData({
     visitedCategories = [],
 }: UseRelatedItemsDataParams): UseRelatedItemsDataReturn {
     const { getAllItems, cacheVersion } = useContext(DashboardDataContext);
+    const orLastRows = useLastRows();
 
     const [mainRelatedData, setMainRelatedData] =
         useState<RelatedDataByCategory>({});
@@ -145,7 +147,7 @@ export function useRelatedItemsData({
                             }
                         );
 
-                        result[item.name] = fetchResult?.data || [];
+                        result[item.name] = orLastRows(item.name, parentItemId, fetchResult?.data);
                     })
                 );
 
@@ -173,6 +175,7 @@ export function useRelatedItemsData({
         cacheVersion,
         parentCategory,
         parentItemData,
+        orLastRows,
     ]);
 
     // Load data for regular tabs (only for active tab)
@@ -221,9 +224,10 @@ export function useRelatedItemsData({
                 );
 
                 if (cancelled) return;
+                const rows = orLastRows(activeTabItem.name, parentItemId, fetchResult?.data);
                 setRegularTabData((prev) => ({
                     ...prev,
-                    [activeTabItem.name]: fetchResult?.data || [],
+                    [activeTabItem.name]: rows,
                 }));
             } catch (err) {
                 if (cancelled) return;
@@ -247,6 +251,7 @@ export function useRelatedItemsData({
         cacheVersion,
         parentCategory,
         parentItemData,
+        orLastRows,
     ]);
 
     /**

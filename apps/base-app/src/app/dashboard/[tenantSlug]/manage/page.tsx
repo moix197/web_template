@@ -20,6 +20,7 @@ import { useTenantData } from "@moix197/workspaces";
 import { useParams } from "next/navigation";
 import { useContext, useEffect, useState, useCallback, useMemo } from "react";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
+import { useLastRows } from "@moix197/dashboard/src/hooks/useLastRows";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 function OptionsPage() {
@@ -35,6 +36,7 @@ function OptionsPage() {
     const { config, getAllItems, cacheVersion } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
+    const orLastRows = useLastRows();
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
         useState<readonly DashboardItem[] | null>(null);
 
@@ -104,7 +106,7 @@ function OptionsPage() {
                         ...(item.relatedDataFilters || {}),
                     };
                     const data = (await getAllItems(item.name, filter))?.data;
-                    result[item.name] = data || [];
+                    result[item.name] = orLastRows(item.name, String(existingValues?._id), data);
                 }),
             );
 
@@ -123,6 +125,7 @@ function OptionsPage() {
         getAllItems,
         showAtMainItems,
         cacheVersion,
+        orLastRows,
     ]);
 
     const activeTabItem = useMemo(
@@ -153,9 +156,10 @@ function OptionsPage() {
             const data = (await getAllItems(activeTabItem.name, filter))?.data;
             if (cancelled) return;
 
+            const rows = orLastRows(activeTabItem.name, String(existingValues?._id), data);
             setRegularTabData((prev) => ({
                 ...prev,
-                [activeTabItem.name]: data || [],
+                [activeTabItem.name]: rows,
             }));
             setIsFetchingRegularTab(false);
         };
@@ -169,6 +173,7 @@ function OptionsPage() {
         activeTabItem,
         getAllItems,
         cacheVersion,
+        orLastRows,
     ]);
 
     const update = useCallback(

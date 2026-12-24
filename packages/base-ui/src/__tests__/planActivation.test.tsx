@@ -84,6 +84,15 @@ describe("the plan picker after PayPal's approval", () => {
         expect(reloadData.mock.calls.length).toBeGreaterThan(1);
     });
 
+    it("goes on when the list of subscriptions is empty for a moment", () => {
+        const { rerender } = render(picker([free]));
+        succeed({ data: { id: "I-1" }, awaitsActivation: true });
+        rerender(picker([]));
+        reloadData.mockClear();
+        wait(10);
+        expect(reloadData).toHaveBeenCalled();
+    });
+
     it("stops when the picker is closed", () => {
         const { unmount } = render(picker([free]));
         succeed({ data: { id: "I-1" }, awaitsActivation: true });
