@@ -49,8 +49,8 @@ describe("upload, wedding roles", () => {
         await expect(upload()).resolves.toMatchObject({ message: expect.stringContaining("parentFolderId") });
     });
 
-    it("viewer is refused", async () => {
-        m.role = "viewer";
+    it("guest is refused", async () => {
+        m.role = "guest";
         await expect(upload()).rejects.toMatchObject({ statusCode: 403 });
     });
 });
