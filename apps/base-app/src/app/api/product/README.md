@@ -2,7 +2,7 @@
 
 This folder belongs to the app. The template never edits it. See "Product folder" in the root `README.md`.
 
-A route needs two things:
+`visits/count/` is a working example. A route needs two things:
 
 1. Every method goes through `customApiHandler`, with sign-in, workspace and permission:
 

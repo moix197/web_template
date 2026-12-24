@@ -1,179 +1,50 @@
-import { FaStream } from "@react-icons/all-files/fa/FaStream";
+import type { ConfigIcon } from "@moix197/helpers";
+import { FaAddressBook } from "@react-icons/all-files/fa/FaAddressBook";
+import { FaCalendarCheck } from "@react-icons/all-files/fa/FaCalendarCheck";
+import { FaClipboardList } from "@react-icons/all-files/fa/FaClipboardList";
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
-import { FaBolt } from "@react-icons/all-files/fa/FaBolt";
-import { FaThLarge } from "@react-icons/all-files/fa/FaThLarge";
-import { FaExclamationTriangle } from "@react-icons/all-files/fa/FaExclamationTriangle";
-import { FaClock } from "@react-icons/all-files/fa/FaClock";
-import { FaProjectDiagram } from "@react-icons/all-files/fa/FaProjectDiagram";
-import { FaVideo } from "@react-icons/all-files/fa/FaVideo";
-import { FaTasks } from "@react-icons/all-files/fa/FaTasks";
-import { FaFilm } from "@react-icons/all-files/fa/FaFilm";
-import { FaDollarSign } from "@react-icons/all-files/fa/FaDollarSign";
-import { FaFolderOpen } from "@react-icons/all-files/fa/FaFolderOpen";
-import { FaUserTie } from "@react-icons/all-files/fa/FaUserTie";
-import { FaCamera } from "@react-icons/all-files/fa/FaCamera";
-import { FaCut } from "@react-icons/all-files/fa/FaCut";
-import { FaEnvelope } from "@react-icons/all-files/fa/FaEnvelope";
-import { FaRobot } from "@react-icons/all-files/fa/FaRobot";
 
-const heroData = {
-	title: "Project Management Built for Wedding Videographers",
-	subtitle:
-		"One structured workflow for your clients, filming sessions, tasks, and deliverables.",
-	stats: [
-		{ icon: FaStream, label: "6-step workflow" },
-		{ icon: FaUsers, label: "Multiple team roles" },
-		{ icon: FaBolt, label: "0 setup time" },
-	],
-	cta: { text: "Start Your Free 30-Day Trial", href: "/login" },
-	ctaNote: "No credit card required.",
-};
+interface LandingTexts {
+	readonly title: string;
+	readonly subtitle: string;
+	readonly start: string;
+	readonly signIn: string;
+	readonly stepsTitle: string;
+	readonly steps: readonly string[];
+	readonly featuresTitle: string;
+	readonly features: readonly { readonly icon: ConfigIcon; readonly title: string; readonly description: string }[];
+}
 
-const problemData = {
-	title: "Stop Juggling 5 Different Tools",
-	intro: "Spreadsheets, task apps, email threads — none of them were designed for video production.",
-	stats: [
-		{
-			icon: FaThLarge,
-			number: "5+",
-			label: "Disconnected tools per studio",
-		},
-		{
-			icon: FaExclamationTriangle,
-			number: "60%",
-			label: "Of project info scattered across platforms",
-		},
-		{
-			icon: FaClock,
-			number: "10+",
-			label: "Hours per week lost to manual organization",
-		},
-	],
-	closer: "Timioo replaces that chaos with one system built for how you actually work.",
-	cta: { text: "Start Organizing Your Projects", href: "/login" },
-};
-
-const workflowData = {
-	title: "A Workflow Already Built for You",
-	intro: "No templates to configure. Your projects are automatically organized from day one.",
-	setup: {
-		label: "One-Time Setup — We Can Do It for You",
-		steps: [
-			"Create your account",
-			"Name your workspace",
-			"Import your data via CSV",
+/** The texts of the landing page. The page picks the visitor's language. */
+export const landing: { readonly en: LandingTexts; readonly es: LandingTexts } = {
+	en: {
+		title: "Orders and visits in one place",
+		subtitle: "This is the example app of the template. Sign up, create a workspace and try it. Then replace this page with your own.",
+		start: "Create an account",
+		signIn: "Sign in",
+		stepsTitle: "How it works",
+		steps: ["Sign up with your email", "Create a workspace", "Add an order and plan its visits"],
+		featuresTitle: "What is included",
+		features: [
+			{ icon: FaClipboardList, title: "Orders", description: "What each customer asked for, with its status and due date." },
+			{ icon: FaCalendarCheck, title: "Visits", description: "When the work is done, and which order it belongs to." },
+			{ icon: FaAddressBook, title: "Customers", description: "Contacts shared by the whole workspace." },
+			{ icon: FaUsers, title: "Team", description: "Invite people and choose what each role can see and change." },
 		],
 	},
-	project: {
-		label: "Per-Project Workflow",
-		steps: [
-			"Create Project",
-			"Plan Deliverables",
-			"Schedule Sessions",
-			"Manage Production",
-			"Manage Editing",
-			"Deliver & Review",
+	es: {
+		title: "Pedidos y visitas en un solo lugar",
+		subtitle: "Esta es la app de ejemplo de la plantilla. Regístrate, crea un espacio de trabajo y pruébala. Después reemplaza esta página por la tuya.",
+		start: "Crear una cuenta",
+		signIn: "Iniciar sesión",
+		stepsTitle: "Cómo funciona",
+		steps: ["Regístrate con tu correo", "Crea un espacio de trabajo", "Agrega un pedido y planifica sus visitas"],
+		featuresTitle: "Qué incluye",
+		features: [
+			{ icon: FaClipboardList, title: "Pedidos", description: "Lo que pidió cada cliente, con su estado y fecha de entrega." },
+			{ icon: FaCalendarCheck, title: "Visitas", description: "Cuándo se hace el trabajo y a qué pedido pertenece." },
+			{ icon: FaAddressBook, title: "Clientes", description: "Contactos compartidos por todo el espacio de trabajo." },
+			{ icon: FaUsers, title: "Equipo", description: "Invita personas y elige qué puede ver y cambiar cada rol." },
 		],
 	},
-	cta: { text: "See the Workflow in Action", href: "/login" },
-};
-
-const featuresData = {
-	title: "One Platform for Your Entire Production",
-	intro: "Everything your studio needs — from first client contact to final delivery.",
-	features: [
-		{
-			icon: FaProjectDiagram,
-			title: "Project Management",
-			description: "Centralize clients, schedules, and deliverables",
-		},
-		{
-			icon: FaVideo,
-			title: "Filming Sessions",
-			description: "Organize each moment from rehearsal to reception",
-		},
-		{
-			icon: FaTasks,
-			title: "Production Tasks",
-			description: "Coordinate your filming team on set",
-		},
-		{
-			icon: FaFilm,
-			title: "Editing & Delivery",
-			description: "Track every deliverable from rough cut to final",
-		},
-		{
-			icon: FaDollarSign,
-			title: "Expense Tracking",
-			description: "Record costs per project for real profitability",
-		},
-		{
-			icon: FaFolderOpen,
-			title: "File Management",
-			description: "Keep files and links organized per project",
-		},
-		{
-			icon: FaEnvelope,
-			title: "Email Integration",
-			description: "Send and receive client emails directly from your projects",
-		},
-		{
-			icon: FaRobot,
-			title: "AI Email Drafts",
-			description: "Generate context-aware replies using your project data",
-		},
-	],
-	cta: { text: "Try Timioo Free for 30 Days", href: "/login" },
-};
-
-const teamRolesData = {
-	title: "Built for Small Production Teams",
-	intro: "Clear role distribution designed for indie filmmakers and small studios.",
-	roles: [
-		{
-			icon: FaUserTie,
-			title: "Producer",
-			description: "Coordinates the project and administrative tasks.",
-		},
-		{
-			icon: FaCamera,
-			title: "Cinematographer",
-			description: "Handles filming sessions and production tasks.",
-		},
-		{
-			icon: FaCut,
-			title: "Editor",
-			description: "Manages post-production deliverables.",
-		},
-	],
-};
-
-const statsData = {
-	tagline: "Built specifically for wedding video production",
-	stats: [
-		{ number: "6 steps", label: "Built-in production workflow" },
-		{ number: "100%", label: "Ready to use, zero configuration" },
-		{
-			number: "1 platform",
-			label: "Replaces your spreadsheets, task apps, and email chains",
-		},
-	],
-};
-
-const finalCtaData = {
-	title: "Start Organizing Your Projects Today",
-	description:
-		"Manage clients, filming sessions, production tasks, and deliverables — all in one place.",
-	cta: { text: "Start Your Free 30-Day Trial", href: "/login" },
-	ctaNote: "No credit card required.",
-};
-
-export {
-	heroData,
-	problemData,
-	workflowData,
-	featuresData,
-	teamRolesData,
-	statsData,
-	finalCtaData,
 };
