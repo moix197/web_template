@@ -20,6 +20,11 @@ describe("creating a project", () => {
         expect(() => validate({ title: "Wedding", client: "" })).toThrow(/client/);
     });
 
+    // The database needs a title: without one the server answered only "Validation failed".
+    it("needs a title", () => {
+        expect(() => validate({ title: "", client: CUSTOMER })).toThrow(/title/);
+    });
+
     it("accepts the chosen customer", () => {
         expect(validate({ title: "Wedding", client: CUSTOMER })).toEqual({ title: "Wedding", client: CUSTOMER });
     });

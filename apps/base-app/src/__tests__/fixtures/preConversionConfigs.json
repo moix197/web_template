@@ -15157,7 +15157,7 @@
        "es": "Ingresa el título aquí"
       },
       "type": "text",
-      "validation": "textAllowEmptyString"
+      "validation": "text"
      },
      {
       "name": "client",

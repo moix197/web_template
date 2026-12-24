@@ -223,7 +223,7 @@ const videography_projects = defineCategoryConfig({
           label: { en: "Title", es: "Título" },
           placeholder: { en: "Enter your title here", es: "Ingresa el título aquí" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "client",
