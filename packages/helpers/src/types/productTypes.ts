@@ -31,3 +31,20 @@ export interface ProductSignInPanel {
         readonly description: string;
     }[];
 }
+
+/** A public page of the app's own, for search engines. */
+export interface ProductSitemapEntry {
+    readonly path: `/${string}`;
+    readonly changeFrequency?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
+    /** 0 to 1. */
+    readonly priority?: number;
+}
+
+/**
+ * Settings only the server reads (`@moix197/product/server`). They never reach
+ * the browser. Leave out what the app does not need.
+ */
+export interface ProductServerSettings {
+    /** Public pages to list next to core's home and sign-in pages. */
+    readonly sitemap?: readonly ProductSitemapEntry[];
+}

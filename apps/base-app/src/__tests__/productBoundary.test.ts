@@ -8,7 +8,7 @@ import path from "node:path";
 
 const REPO = path.resolve(__dirname, "../../../..");
 const PRODUCT_FOLDERS = ["packages/product/", "apps/base-app/src/app/(product)/", "apps/base-app/src/app/api/product/"];
-const CORE_MAY_IMPORT = ["@moix197/product", "@moix197/product/theme.css"];
+const CORE_MAY_IMPORT = ["@moix197/product", "@moix197/product/server", "@moix197/product/theme.css"];
 /** App modules (not in a package) that product pages and routes may use. */
 const PUBLIC_APP_MODULES = ["@/lib/customApiHandler", "@/lib/siteUrl"];
 

@@ -11,6 +11,7 @@
         "./faq": "./faq.tsx",
         "./landing": "./landing.ts",
         "./navigation": "./navigation.ts",
+        "./server": "./server.ts",
         "./theme.css": "./theme.css"
     },
     "scripts": {
