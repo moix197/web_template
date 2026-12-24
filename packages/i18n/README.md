@@ -169,10 +169,21 @@ isLocaleObject({});                            // false (empty)
 #### `SUPPORTED_LOCALES`
 
 ```ts
-const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"]
+const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"] plus registered ones
 ```
 
-List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection.
+List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection. In the app, import it from `@/config/languages`, which registers the product's languages first.
+
+#### `registerLanguages(languages)`
+
+```ts
+registerLanguages({
+    fr: { name: "Français", texts: { "common.save": "Enregistrer" } }, // adds a language
+    en: { texts: { "common.cancel": "Never mind" } },                  // replaces a core text
+});
+```
+
+Adds languages to `SUPPORTED_LOCALES` and `uiStrings`, keyed by the path in `uiStrings`. A text an added language leaves out shows in English. Throws for a path that does not exist, a new language without a `name` or a code that is not 2-3 lowercase letters. The browser, pages and API routes each hold their own copy, so the app calls it once per copy in `apps/base-app/src/config/languages.ts`. Texts written inside email code exist in English and Spanish only; other languages get the English one.
 
 ### Components
 

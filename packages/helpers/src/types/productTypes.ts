@@ -32,6 +32,23 @@ export interface ProductSignInPanel {
     }[];
 }
 
+/** Texts of one language, and its name when the app adds it. */
+export interface ProductLanguage {
+    /** Shown in the language menus. Needed for a language core does not have. */
+    readonly name?: string;
+    /** By path in core's dictionary (`packages/i18n/src/uiStrings.ts`): `"common.save"`. What is left out shows core's text, in English for an added language. */
+    readonly texts: Readonly<Record<string, string>>;
+}
+
+/**
+ * Settings core reads in the browser and on the server (`@moix197/product`).
+ * Nothing secret. Leave out what the app does not need.
+ */
+export interface ProductSettings {
+    /** Languages to add (`fr`), or core texts to replace (`en`, `es`). */
+    readonly languages?: Readonly<Record<string, ProductLanguage>>;
+}
+
 /** A public page of the app's own, for search engines. */
 export interface ProductSitemapEntry {
     readonly path: `/${string}`;

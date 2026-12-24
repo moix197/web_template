@@ -21,6 +21,7 @@ import { googleSignIn } from "@moix197/auth";
 import { SolidButton } from "@moix197/base-ui";
 import InputText from "@moix197/forms/src/components/InputText";
 import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
+import "@/config/languages";
 
 type BridgeContext =
     | { status: "loading" }

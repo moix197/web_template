@@ -5,7 +5,7 @@ import {
     LifecycleStatusValues,
     isValidIanaTimezone,
 } from "@moix197/helpers";
-import { SUPPORTED_LOCALES } from "@moix197/i18n/supportedLocales";
+import { SUPPORTED_LOCALES } from "../../config/languages";
 import {
     industryRegistry,
     LEGACY_INDUSTRY_KEYS,

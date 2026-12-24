@@ -5,4 +5,5 @@
  * nothing it imports may contain JSX.
  */
 export { brand } from "./brand";
+export { settings } from "./settings";
 export { signInPanel } from "./signInPanel";

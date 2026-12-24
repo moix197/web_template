@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { Suspense, useState, useCallback } from "react";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import "@/config/languages";
 import InputText from "@moix197/forms/src/components/InputText";
 import {
     Card,

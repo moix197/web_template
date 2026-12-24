@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { credentialSignIn } from "@moix197/auth";
 import { LoadingCont, SolidButton } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import "@/config/languages";
 import { toSafeRelativePath } from "@moix197/helpers";
 
 function VerifyEmailContent() {

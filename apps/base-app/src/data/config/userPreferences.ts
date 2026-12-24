@@ -1,5 +1,13 @@
 import { defineCategoryConfig } from "@moix197/helpers";
 import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
+// Relative import: the MCP server `require`s configs.ts without the `@/` alias.
+import { languageName, SUPPORTED_LOCALES } from "../../config/languages";
+
+/** Every language under its own name. */
+const localeOptions = SUPPORTED_LOCALES.map((locale) => ({
+    value: locale,
+    name: { en: languageName(locale), es: languageName(locale) },
+}));
 
 const userPreferences = defineCategoryConfig({
     data: {
@@ -66,10 +74,7 @@ const userPreferences = defineCategoryConfig({
                     label: { en: "Locale", es: "Idioma" },
                     type: "select",
                     validation: "text",
-                    options: [
-                        { value: "en", name: { en: "English", es: "English" } },
-                        { value: "es", name: { en: "Español", es: "Español" } },
-                    ],
+                    options: localeOptions,
                 },
             ],
         },
@@ -97,10 +102,7 @@ const userPreferences = defineCategoryConfig({
                     label: { en: "Locale", es: "Idioma" },
                     type: "select",
                     validation: "text",
-                    options: [
-                        { value: "en", name: { en: "English", es: "English" } },
-                        { value: "es", name: { en: "Español", es: "Español" } },
-                    ],
+                    options: localeOptions,
                 },
             ],
         },

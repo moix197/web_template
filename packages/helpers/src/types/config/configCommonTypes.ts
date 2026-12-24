@@ -6,8 +6,8 @@
 import type { ComponentType } from "react";
 import type { PermissionAction } from "@moix197/auth/src/types";
 
-/** A UI string translated per supported locale (`@moix197/i18n` `Locale`). */
-export type LocalizedText = { readonly en: string; readonly es: string };
+/** A UI string per language: core's two, plus any the app added (missing ones show English). */
+export type LocalizedText = { readonly en: string; readonly es: string; readonly [locale: string]: string };
 
 /** A label as configs write it: a plain string or a per-locale map. */
 export type ConfigText = string | LocalizedText;

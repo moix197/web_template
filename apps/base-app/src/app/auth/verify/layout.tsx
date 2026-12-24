@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { resolveInitialLocale } from "@moix197/i18n/server";
 import { PreAuthLocaleProvider } from "@moix197/i18n";
+import "@/config/languages";
 
 /**
  * Pre-auth layout for `/auth/verify`. Mirrors the login layout pattern exactly:
