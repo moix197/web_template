@@ -161,6 +161,18 @@ export interface ProductJob {
     readonly run: (context: ProductTaskContext) => Promise<void>;
 }
 
+/**
+ * A change to stored data, made once per database when the app starts, after
+ * core's own. It must finish well within 5 minutes (after that another instance
+ * may start it again), do no harm if it runs twice, and suit the release still
+ * running. Never edit, rename or remove one that shipped: add another.
+ */
+export interface ProductMigration {
+    /** `product-2026-01-31-what-it-does`; the prefix is required. */
+    readonly id: string;
+    readonly up: (context: ProductTaskContext) => Promise<void>;
+}
+
 /** A paid plan the app sells to its workspaces. Created once in a new database; later changes are made in the dashboard. */
 export interface ProductPlan {
     /** Capital letters, digits and `_`; not `FREE`, which core always creates. */
@@ -190,6 +202,8 @@ export interface ProductServerSettings {
     /** By category of one of the app's own industries. */
     readonly models?: Readonly<Record<string, ProductModel>>;
     readonly jobs?: readonly ProductJob[];
+    /** In the order they run, new ones last. A failing one keeps the app from serving until it succeeds. */
+    readonly migrations?: readonly ProductMigration[];
     /** The paid plans a new database starts with, instead of core's example one. */
     readonly plans?: readonly ProductPlan[];
 }

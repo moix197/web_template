@@ -11,6 +11,8 @@
  * - Finishes well inside one serverless invocation: split large backfills over
  *   several migrations, or move them to a queue job.
  * - Append-only. Ids are `YYYY-MM-DD-slug`. Never edit or reorder a shipped migration.
+ * - Only core's go here: the app's own are `migrations` in `packages/product/server.ts`
+ *   (ids `product-YYYY-MM-DD-slug`) and run after these.
  *
  * A throwing `up` marks its row `failed`, fails the bootstrap (503) and is
  * retried on the next bootstrap attempt; later migrations wait.
@@ -23,11 +25,14 @@ import Invoice from "@/data/models/Invoice.model";
 import MerchantAccount from "@/data/models/MerchantAccounts.model";
 import Subscription from "@/data/models/Subscription.model";
 import Transaction from "@/data/models/Transactions.model";
+import { serverSettings } from "@moix197/product/server";
+import { productTaskContext } from "@/lib/productTasks";
+import { combineMigrations } from "./combineMigrations";
 import { notificationDedupIndexMigration } from "./notificationDedupIndex";
 import { storeProviderSubscriptionIdsMigration } from "./storeProviderSubscriptionIds";
 import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
 
-export const migrations: readonly Migration[] = [
+const coreMigrations: readonly Migration[] = [
     unsetCommentEmailsMigration(() => Comment),
     notificationDedupIndexMigration(() => Notification.collection),
     storeProviderSubscriptionIdsMigration(() => ({
@@ -38,3 +43,5 @@ export const migrations: readonly Migration[] = [
         merchantAccounts: MerchantAccount.collection,
     })),
 ];
+
+export const migrations = combineMigrations(coreMigrations, serverSettings.migrations, productTaskContext);
