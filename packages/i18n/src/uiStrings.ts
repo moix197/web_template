@@ -595,6 +595,8 @@ const workspace = {
     upgradeNow:             { en: "Upgrade Now",                                     es: "Actualizar ahora" },
     failedToLoadWorkspace:  { en: "Failed to load workspace data",                   es: "Error al cargar los datos del espacio" },
     pleaseRefresh:          { en: "Please refresh the page to try again.",           es: "Por favor actualiza la página para intentarlo de nuevo." },
+    /** Above the list of the person's other workspaces when one does not open */
+    openAnother:            { en: "Open another workspace",                          es: "Abrir otro espacio" },
     viewExistingData:       { en: "view existing data",                              es: "ver los datos existentes" },
     /** Suffix on internal industries in the system owner's "New workspace" select */
     hiddenIndustrySuffix:   { en: "(hidden)",                                        es: "(oculta)" },
