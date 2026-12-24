@@ -113,10 +113,13 @@ export function getLatestOccurrenceInWindow(
     return latest.getTime() > windowStart.getTime() ? latest : null;
 }
 
+/** Minute, hour, day, month, weekday. The parser guesses a missing one, so `0 6 * *` would run at another time than meant. */
+const CRON_FIELDS = 5;
+
 export function isValidCronPattern(cronPattern: string): boolean {
     try {
         CronExpressionParser.parse(cronPattern, { tz: "UTC" });
-        return cronPattern.trim() !== "";
+        return cronPattern.trim().split(/\s+/).length === CRON_FIELDS;
     } catch {
         return false;
     }

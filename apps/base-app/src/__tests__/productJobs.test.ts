@@ -63,8 +63,23 @@ describe("product jobs", () => {
         expect(other).toHaveBeenCalledTimes(1);
     });
 
+    it("one that cannot be registered does not take the others with it", async () => {
+        const other = vi.fn(async () => undefined);
+        const { QueueManager, initializeProductJobs } = await load([job(), job(other, { name: "other" })]);
+        await QueueManager.removeAllRepeatingJobs("product_jobs"); // an earlier test's
+        vi.spyOn(QueueManager, "removeAllRepeatingJobs").mockRejectedValueOnce(new Error("redis down"));
+        vi.spyOn(QueueManager, "addRecurringJob").mockRejectedValueOnce(new Error("redis down"));
+        await initializeProductJobs(SYSTEM);
+        const results = await QueueManager.runDueRecurringJobs(NOON);
+        expect(results.map(({ jobName }) => jobName)).toEqual(["other"]);
+        expect(console.error).toHaveBeenCalledTimes(2);
+    });
+
     it.each([
         ["a schedule that is not cron", [job(undefined, { schedule: "every day" })], /"every day" is not a cron schedule/],
+        ["a schedule with four parts, which the parser would complete", [job(undefined, { schedule: "0 6 * *" })], /is not a cron schedule/],
+        ["a schedule with seconds", [job(undefined, { schedule: "0 0 6 * * *" })], /is not a cron schedule/],
+        ["a named schedule", [job(undefined, { schedule: "@daily" })], /is not a cron schedule/],
         ["an empty schedule", [job(undefined, { schedule: "" })], /is not a cron schedule/],
         ["two of the same name", [job(), job()], /used twice/],
         ["a name with other characters", [job(undefined, { name: "a:b" })], /lowercase words/],

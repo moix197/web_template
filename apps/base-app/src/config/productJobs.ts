@@ -41,13 +41,23 @@ async function runProductJob({ name }: QueueJob): Promise<void> {
     await job.run(productTaskContext());
 }
 
+/** Like core's jobs: one that cannot be registered is reported and the others go on. */
+async function reportFailure(what: string, run: () => Promise<unknown>): Promise<void> {
+    try {
+        await run();
+    } catch (error) {
+        console.error(`[Setup] Product jobs: ${what} failed:`, error);
+    }
+}
+
 /** Registers the worker and the schedules. Does nothing when the product has no jobs. */
 export async function initializeProductJobs(systemTenantId: string): Promise<void> {
     if (productJobs.length === 0) return;
     QueueManager.registerWorker(PRODUCT_QUEUE, runProductJob);
-    await QueueManager.removeAllRepeatingJobs(PRODUCT_QUEUE);
+    await reportFailure("removing the old schedules", () => QueueManager.removeAllRepeatingJobs(PRODUCT_QUEUE));
     for (const { name, schedule } of productJobs) {
-        await QueueManager.addRecurringJob(PRODUCT_QUEUE, name, { jobType: name, jobName: name, tenantId: systemTenantId, data: {} }, schedule);
+        const data = { jobType: name, jobName: name, tenantId: systemTenantId, data: {} };
+        await reportFailure(`registering "${name}"`, () => QueueManager.addRecurringJob(PRODUCT_QUEUE, name, data, schedule));
     }
-    console.log(`[Setup] ${productJobs.length} product job(s) registered`);
+    console.log(`[Setup] ${productJobs.length} product job(s) set up`);
 }
