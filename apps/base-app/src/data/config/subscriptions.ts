@@ -5,6 +5,7 @@ const subscriptions = defineCategoryConfig({
         singularName: { en: "Subscription", es: "Suscripcion" },
         pluralName: { en: "Subscriptions", es: "Suscripciones" },
         hideFromNav: true,
+        privateFields: ["planContents"],
     },
     itemsTable: {
         values: ["name", "totalAmount"],

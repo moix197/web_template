@@ -4,7 +4,7 @@ import { combineMigrations } from "@/migrations/combineMigrations";
 import { migrations } from "@/migrations";
 
 // Databases remember these: a changed one would run again
-const CORE_IDS = ["2026-12-14-unset-comment-emails", "2026-12-23-notification-dedup-index", "2026-12-23-store-provider-subscription-ids", "2026-12-24-move-reserved-workspace-addresses"];
+const CORE_IDS = ["2026-12-14-unset-comment-emails", "2026-12-23-notification-dedup-index", "2026-12-23-store-provider-subscription-ids", "2026-12-24-move-reserved-workspace-addresses", "2026-12-24-save-sold-plan-contents", "2026-12-25-plan-invoice-per-customer"];
 const context = { models: {}, model: vi.fn() } satisfies ProductTaskContext;
 const core = [{ id: "2026-01-01-core", up: async () => undefined }];
 const own = (id: string): ProductMigration => ({ id, up: vi.fn(async () => undefined) });

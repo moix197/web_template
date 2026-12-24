@@ -64,6 +64,7 @@ vi.mock("../config/scheduledJobs", () => ({
     getJobSchedule: vi.fn(),
     isJobEnabled: () => false,
     isNotificationDigestEnabled: () => false,
+    isUnfinishedPaymentsCheckEnabled: () => false,
 }));
 
 import { requireSystemTenantId } from "../lib/systemTenant";

@@ -128,6 +128,7 @@ const mockPipelineConfig: AiEmailPipelineConfig = {
     toneInstructions: {
         workshop: "Respond warmly and professionally.",
     },
+    industryContextScopes: { workshop: { repairs: { kind: "contactRef", field: "customer" } } },
 };
 
 function makeJobData(overrides: Partial<AiPipelineJobData> = {}): AiPipelineJobData {
@@ -1008,6 +1009,28 @@ describe("runDraftGeneration", () => {
         );
     });
 
+    it("writing a draft again sends no notes or ids from a context stored by an older version", async () => {
+        const deps = setUpGeneration(makeEmail());
+        const contextSnapshot = {
+            ...makeContextData(),
+            contactInfo: { _id: "SECRET-1", tenantId: "SECRET-2", displayName: "Alice", email: "client@example.com", notes: "SECRET-3" },
+            categories: [{ category: "repairs", items: [{ _id: "SECRET-4", title: "Bike", notes: "SECRET-5" }] }],
+        };
+        vi.mocked(deps.getDataFromDb).mockReset()
+            .mockResolvedValueOnce([makeDraft({ status: "regenerating", contextSnapshot })])
+            .mockResolvedValueOnce([makeEmail()])
+            .mockResolvedValueOnce([makeTenant()]);
+
+        await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
+
+        const [params] = vi.mocked(generateDraft).mock.calls[0]!;
+        expect(params.contextData.contactInfo).toEqual({ displayName: "Alice", email: "client@example.com" });
+        expect(params.contextData.categories).toEqual([{ category: "repairs", items: [{ title: "Bike" }] }]);
+        const prompt = buildGenerationPrompt(buildDraftGenerateInput(params));
+        expect(prompt.system + prompt.user).toContain("Alice");
+        expect(prompt.system + prompt.user).not.toContain("SECRET");
+    });
+
     function sentBody(): string {
         const [params] = vi.mocked(generateDraft).mock.calls[0]!;
         return params.email.body;
@@ -1539,7 +1562,7 @@ describe("runValidation", () => {
                     status: "generating",
                     draftReply: "We will email you at client@example.com or call 555-1234.",
                     confidenceScore: 0.9,
-                    contextSnapshot: { ...makeContextData(), contactInfo: { email: "client@example.com", phone: "555-1234" } },
+                    contextSnapshot: { ...makeContextData(), contactInfo: { email: "client@example.com", phones: [{ number: "555-1234" }] } },
                 }),
             ])
             .mockResolvedValueOnce([makeEmail()]);
@@ -2806,8 +2829,8 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
         const deps = makeDeps();
         const contextSnapshot: ContextData = {
             ...makeContextData(),
-            contactInfo: { email: "client@example.com", name: "Client" },
-            categories: [{ category: "repairs", items: [{ notes: "n".repeat(400) }] }],
+            contactInfo: { email: "client@example.com", displayName: "Client" },
+            categories: [{ category: "repairs", items: [{ description: "n".repeat(400) }] }],
             threadHistory: Array.from({ length: 5 }, (_, i) => ({
                 subject: `Earlier ${i}`,
                 from: "client@example.com",

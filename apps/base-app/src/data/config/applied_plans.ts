@@ -1,6 +1,7 @@
 import { FaFileContract } from "@react-icons/all-files/fa/FaFileContract";
 import { defineCategoryConfig } from "@moix197/helpers";
 import { defaultParent, parentLookup, planCreateHooks } from "../../lib/productExtras";
+import { PLAN_CONTENTS, planContentsValues } from "../../lib/soldPlanContents";
 
 const applied_plans = defineCategoryConfig({
     data: {
@@ -63,7 +64,10 @@ const applied_plans = defineCategoryConfig({
                 customPricing: false,
                 depositReceived: false,
             },
-            modifiedValues: [{ name: "appliedAt", rule: "now" }],
+            modifiedValues: [
+                { name: "appliedAt", rule: "now" },
+                { name: `${PLAN_CONTENTS}.savedAt`, rule: "now" },
+            ],
             fromDbValues: [
                 // The record it is sold on must exist; its `title` is kept as `projectTitle`
                 {
@@ -117,6 +121,7 @@ const applied_plans = defineCategoryConfig({
                             key: "currency",
                             value: "currency",
                         },
+                        ...planContentsValues,
                     ],
                 },
             ],
@@ -205,6 +210,7 @@ const applied_plans = defineCategoryConfig({
                 { name: "appliedAt" },
                 { name: "notes" },
                 { name: "projectTitle" },
+                { name: PLAN_CONTENTS },
             ],
         },
         create: {

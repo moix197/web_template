@@ -1,10 +1,11 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { paymentParents } from "@/lib/productPayments";
+import { copyPlanContents } from "@/lib/soldPlanContents";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
+import { addItemToDb, getDataFromDb, isDuplicateKeyError, updateItemFromDb } from "@moix197/db/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import { getConfigByCategory } from "@/data/config/configs";
 import { createFormValues, isObjectIdString, isRecord } from "@moix197/helpers";
@@ -12,10 +13,14 @@ import {
     providerRegistry,
     findOrCreatePaymentContact,
     findOrCreatePaymentInvoice,
+    invoicePriceOf,
+    isInvoicePrice,
     resolveCheckoutParent,
+    updateUnpaidInvoice,
     type CheckoutParent,
     type CheckoutSessionDoc,
     type DbDate,
+    type DbFilter,
     type DbId,
     type InvoiceDoc,
     type MerchantAccountDoc,
@@ -168,89 +173,69 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         models: basicModels,
     });
 
-    // DEDUPLICATION: Check for existing pending Invoice to prevent duplicate orders
-    let invoiceIdToUse = validatedValues.invoiceId;
-    const parentModelToCheck = parent.parentModel;
-    const parentIdToCheck = parent.parentId;
-    const amountToCheck = plan.totalPrice || plan.price;
-
-    if (!invoiceIdToUse) {
-        const existingInvoices = await getDataFromDb<InvoiceDoc>({
-            category: "invoices",
-            data: {
-                tenantId: tenantId,
-                payerCustomerId: contact._id.toString(),
-                parentModel: parentModelToCheck,
-                parent_id: parentIdToCheck,
-                amountDue: amountToCheck,
-                provider: providerName,
-                status: "pending",
-            },
+    // An item has one invoice: an unpaid one of this payer is used again.
+    const item: InvoiceItem = {
+        tenantId,
+        payerCustomerId: contact._id.toString(),
+        parentModel: parent.parentModel,
+        parent_id: parent.parentId,
+    };
+    const planCopy = { planName: plan.name, planContents: copyPlanContents(plan) };
+    const prepareInvoice = (invoiceId?: string) =>
+        findOrCreatePaymentInvoice({
+            tenantId,
+            invoiceId,
+            contactId: contact._id.toString(),
+            plan,
+            planCopy,
+            parentModel: parent.parentModel,
+            parentId: parent.parentId,
+            appParents: paymentParents.checkout,
+            provider: providerName,
             models: basicModels,
         });
 
-        const existingInvoice = existingInvoices?.[0];
-        if (existingInvoice) {
-            // Reused even without a session (deleted 30 minutes after checkout):
-            // an item has one invoice, so a second one could not be created.
-            invoiceIdToUse = existingInvoice._id.toString();
-            const existingCheckoutSessions = await getDataFromDb<CheckoutSessionRow>({
-                category: "checkoutSessions",
+    let invoiceIdToUse = validatedValues.invoiceId;
+    const unpaidInvoice = invoiceIdToUse ? undefined : await findUnpaidInvoice(item);
+    if (unpaidInvoice) {
+        const update = await updateUnpaidInvoice(
+            { tenantId, invoice: unpaidInvoice, price: invoicePriceOf(plan), planCopy, provider: providerName },
+            { getDataFromDb, addItemToDb, updateItemFromDb, models: basicModels },
+        );
+        if (update.state === "busy") {
+            return { err: true, message: "A payment for this invoice is already being processed" };
+        }
+        if (update.state === "settled") {
+            return { err: true, message: "This invoice is already settled. You were not charged again." };
+        }
+        // Reused even without a session (deleted 30 minutes after checkout).
+        invoiceIdToUse = update.invoice._id.toString();
+        const session = await findOpenSession(update.invoice, merchantAccount);
+        if (session) {
+            return {
+                message: "Using existing order",
                 data: {
-                    tenantId: tenantId,
-                    targetId: existingInvoice._id,
-                    targetModel: "Invoice",
-                    provider: providerName,
-                    status: "pending",
+                    orderId: session.providerSessionId,
+                    approvalUrl: session.approvalUrl,
+                    checkoutSessionId: session._id?.toString(),
                 },
-                models: basicModels,
-            });
-
-            if (
-                existingCheckoutSessions &&
-                existingCheckoutSessions.length > 0
-            ) {
-                for (const session of existingCheckoutSessions) {
-                    const isExpired =
-                        !session.expiresAt ||
-                        new Date(session.expiresAt) <= new Date();
-
-                    if (isExpired && session.status === "pending") {
-                        await updateItemFromDb({
-                            category: "checkoutSessions",
-                            id: session._id.toString(),
-                            data: { status: "expired" },
-                            models: basicModels,
-                            filterValues: { tenantId },
-                        });
-                    } else if (!isExpired && session.status === "pending") {
-                        // Found valid non-expired session - reuse it!
-                        return {
-                            message: "Using existing order",
-                            data: {
-                                orderId: session.providerSessionId,
-                                approvalUrl: session.approvalUrl,
-                                checkoutSessionId: session._id?.toString(),
-                            },
-                        };
-                    }
-                }
-            }
+            };
         }
     }
 
     // HELPER: Find or create Invoice for this payment
-    const invoice = await findOrCreatePaymentInvoice({
-        tenantId,
-        invoiceId: invoiceIdToUse,
-        contactId: contact._id.toString(),
-        plan,
-        parentModel: parent.parentModel,
-        parentId: parent.parentId,
-        appParents: paymentParents.checkout,
-        provider: providerName,
-        models: basicModels,
-    });
+    let invoice: InvoiceDoc;
+    try {
+        invoice = await prepareInvoice(invoiceIdToUse);
+    } catch (error) {
+        if (invoiceIdToUse || !isDuplicateKeyError(error)) throw error;
+        // The payer's other request was first, or the item's invoice is paid or somebody else's.
+        const winner = await findUnpaidInvoice(item);
+        if (!winner) {
+            return { err: true, message: "This item already has an invoice, so it can't be paid here again. Nothing was charged." };
+        }
+        invoice = await prepareInvoice(winner._id.toString());
+    }
 
     // SECURITY: charge exactly what the server-side invoice says is due.
     const chargeAmount = Number(invoice.amountDue);
@@ -316,6 +301,41 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
             checkoutSessionId: checkoutSession._id?.toString(),
         },
     };
+}
+
+type InvoiceItem = Pick<DbFilter, "tenantId" | "payerCustomerId" | "parentModel" | "parent_id">;
+
+/** The payer's unpaid invoice for an item, whatever its price or provider. */
+async function findUnpaidInvoice(item: InvoiceItem): Promise<InvoiceDoc | undefined> {
+    const invoices = await getDataFromDb<InvoiceDoc>({
+        category: "invoices",
+        data: { ...item, status: "pending" },
+        models: basicModels,
+    });
+    return invoices?.[0];
+}
+
+/** An order of the invoice that can still be approved: not expired, of this account and at today's price. */
+async function findOpenSession(invoice: InvoiceDoc, account: CheckoutMerchantAccountRow): Promise<CheckoutSessionRow | undefined> {
+    const tenantId = invoice.tenantId.toString();
+    const sessions = await getDataFromDb<CheckoutSessionRow>({
+        category: "checkoutSessions",
+        data: { tenantId, targetId: invoice._id, targetModel: "Invoice", provider: account.provider, status: "pending" },
+        models: basicModels,
+    });
+    for (const session of sessions ?? []) {
+        const isExpired = !session.expiresAt || new Date(session.expiresAt) <= new Date();
+        const isUsable = isInvoicePrice(invoice, session) && String(session.merchantAccountId) === String(account._id);
+        if (!isExpired && isUsable) return session;
+        await updateItemFromDb({
+            category: "checkoutSessions",
+            id: session._id.toString(),
+            data: { status: "expired" },
+            models: basicModels,
+            filterValues: { tenantId },
+        });
+    }
+    return undefined;
 }
 
 /** Tenant-scoped existence check for the checkout parent (plans are checked above). */

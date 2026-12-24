@@ -404,6 +404,7 @@ function BasicForm({
                   value={state[item.name]}
                   cb={inputCb}
                   keyToToggle={item.name}
+                  disabled={disabled || item.disabled}
                 ></SimpleToggle>
               </SingleInputParent>
             );

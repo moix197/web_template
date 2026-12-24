@@ -12,21 +12,11 @@
  */
 import { PaymentStatusValues } from "@moix197/helpers";
 import type { CaptureResponse, PaymentProvider } from "../interface";
-import { readStringField, toDate } from "../documents";
-import type {
-    AddItemToDb,
-    CaptureClaim,
-    GetDataFromDb,
-    InvoiceDoc,
-    ModelRegistry,
-    PaymentProviderName,
-    TransactionDoc,
-    UpdateItemFromDb,
-} from "../documents";
+import { toDate, type CaptureClaim, type InvoiceDoc, type TransactionDoc } from "../documents";
 import { CaptureRejectedError } from "./captureErrors";
+import { lookUpCapture, orderOfPayment, recordCapture, settleRecordedPayment, type CaptureLookupDeps, type CaptureOrder, type RecordedPayment } from "./captureLookup";
 import { isInvoiceChargeable } from "./invoiceStatus";
 import { claimAgeMs, newClaim, releaseClaim, writeClaim, type ClaimTarget } from "./recordClaim";
-import { processPaymentWebhook } from "./webhook";
 
 /** Longer than one capture can take (the PayPal client gives up after 30 s, twice with a new token). */
 export const CAPTURE_IN_FLIGHT_MS = 3 * 60 * 1000;
@@ -39,23 +29,9 @@ export const PENDING_CAPTURE_MS = 7 * 24 * 60 * 60 * 1000;
 
 const CHARGEABLE_STATUSES = PaymentStatusValues.filter(isInvoiceChargeable);
 
-/** The order to capture and the account it belongs to. */
-export interface CaptureOrder {
-    orderId: string;
-    provider: PaymentProviderName;
-    merchantAccountId: string;
-}
+type CaptureProvider = Pick<PaymentProvider, "capturePayment" | "findCapture">;
 
-export interface CaptureInvoiceDeps {
-    getDataFromDb: GetDataFromDb;
-    addItemToDb: AddItemToDb;
-    updateItemFromDb: UpdateItemFromDb;
-    models: ModelRegistry;
-    /** Provider client of a merchant account of the tenant; throws when it is gone. */
-    resolveProvider: (order: Omit<CaptureOrder, "orderId">) => Promise<Pick<PaymentProvider, "capturePayment" | "findCapture">>;
-}
-
-type RecordedPayment = Awaited<ReturnType<typeof processPaymentWebhook>>;
+export type CaptureInvoiceDeps = CaptureLookupDeps<CaptureProvider>;
 
 export type CaptureOutcome =
     /** The provider answered and the answer is recorded (paid, pending or failed). */
@@ -81,23 +57,29 @@ function claimTarget({ tenantId, invoice }: Attempt): ClaimTarget {
         category: "invoices",
         id: invoice._id.toString(),
         field: "captureClaim",
-        filter: { tenantId, status: { $in: CHARGEABLE_STATUSES } },
+        // The price too: the order charges what the invoice said when it was read.
+        filter: { tenantId, status: { $in: CHARGEABLE_STATUSES }, amountDue: invoice.amountDue, currency: invoice.currency ?? null },
     };
 }
 
 export async function captureInvoicePayment(attempt: Attempt): Promise<CaptureOutcome> {
+    // Before the claim: an account that is gone must not leave one behind.
+    const provider = await attempt.deps.resolveProvider(attempt.order);
     const claim: CaptureClaim = { ...newClaim(), ...attempt.order };
     const refused = await takeClaim(attempt, claim);
     if (refused) return refused;
 
     const target = claimTarget(attempt);
     // Read under the claim: whoever held it before has recorded its payment by now.
-    const earlier = await resolvePendingPayment(attempt);
+    // The recorded payment second: one that stops being pending in between is found there.
+    const earlier =
+        (await resolvePendingPayments(attempt, claim)) ??
+        ((await settleRecordedPayment(attempt)) ? ({ state: "settled" } satisfies CaptureOutcome) : null);
     if (earlier) {
         await releaseClaim(target, claim, attempt.deps);
         return earlier;
     }
-    const outcome = await captureOrder(attempt);
+    const outcome = await captureOrder(attempt, provider);
     // Recorded or refused: done. Anything else keeps the claim for the next attempt to resolve.
     if (outcome.state !== "unconfirmed") await releaseClaim(target, claim, attempt.deps);
     return outcome;
@@ -129,21 +111,6 @@ async function resolveLeftClaim(attempt: Attempt, held: CaptureClaim): Promise<C
     return outcome;
 }
 
-/** The capture of an earlier order, null when it has none, undefined when the provider cannot be asked. */
-async function lookUpCapture(attempt: Attempt, order: CaptureOrder): Promise<CaptureResponse | null | undefined> {
-    try {
-        return await (await attempt.deps.resolveProvider(order)).findCapture(order.orderId);
-    } catch (error) {
-        console.error("[payments] Could not check an earlier capture of an invoice", {
-            tenantId: attempt.tenantId,
-            invoiceId: String(attempt.invoice._id),
-            orderId: order.orderId,
-            error: error instanceof Error ? error.message : String(error),
-        });
-        return undefined;
-    }
-}
-
 /** Records what became of an earlier order; null when its money is not ours, so this attempt may go on. */
 async function recordEarlierCapture(attempt: Attempt, earlier: CaptureOrder, capture: CaptureResponse): Promise<CaptureOutcome | null> {
     const result = await recordCapture(attempt, earlier, capture);
@@ -152,9 +119,8 @@ async function recordEarlierCapture(attempt: Attempt, earlier: CaptureOrder, cap
     return { state: result.invoiceStatus === "paid" ? "settled" : "busy" };
 }
 
-async function captureOrder(attempt: Attempt): Promise<CaptureOutcome> {
-    const { order, deps } = attempt;
-    const provider = await deps.resolveProvider(order);
+async function captureOrder(attempt: Attempt, provider: CaptureProvider): Promise<CaptureOutcome> {
+    const { order } = attempt;
     let capture: CaptureResponse | null;
     try {
         capture = await provider.capturePayment(order.orderId);
@@ -167,27 +133,6 @@ async function captureOrder(attempt: Attempt): Promise<CaptureOutcome> {
     return { state: "recorded", capture, result: await recordCapture(attempt, order, capture) };
 }
 
-/** Shared with the webhook path: idempotent per capture, amount check, `paid` is kept. */
-function recordCapture(attempt: Attempt, order: CaptureOrder, capture: CaptureResponse): Promise<RecordedPayment> {
-    const { tenantId, invoice, deps } = attempt;
-    return processPaymentWebhook(
-        {
-            tenantId,
-            invoiceId: invoice._id.toString(),
-            captureId: capture.captureId,
-            amount: capture.amount,
-            currency: capture.currency,
-            status: capture.status,
-            provider: order.provider,
-            payerCustomerId: invoice.payerCustomerId?.toString(),
-            payerEmail: invoice.billToEmail,
-            meta: { source: "capture", orderId: order.orderId, merchantAccountId: String(order.merchantAccountId) },
-            models: deps.models,
-        },
-        deps
-    );
-}
-
 async function readInvoice({ tenantId, invoice, deps }: Attempt): Promise<InvoiceDoc | undefined> {
     const rows = await deps.getDataFromDb<InvoiceDoc>({
         category: "invoices",
@@ -197,29 +142,31 @@ async function readInvoice({ tenantId, invoice, deps }: Attempt): Promise<Invoic
     return rows?.[0];
 }
 
-/**
- * An earlier capture that was pending when recorded. It may have settled
- * without a notification reaching us, so the provider is asked; null when it
- * does not stand in the way.
- */
-async function resolvePendingPayment(attempt: Attempt): Promise<CaptureOutcome | null> {
-    const { tenantId, invoice, order, deps } = attempt;
+/** Earlier captures that were pending when recorded: the first that stands in the way, null when none does. */
+async function resolvePendingPayments(attempt: Attempt, claim: CaptureClaim): Promise<CaptureOutcome | null> {
+    const { tenantId, invoice, deps } = attempt;
     const pending = await deps.getDataFromDb<TransactionDoc>({
         category: "transactions",
         data: { tenantId, invoiceId: invoice._id.toString(), status: "pending" },
+        sort: { createdAt: -1 },
         models: deps.models,
     });
-    // One call to the provider at most: the claim must outlast this attempt.
-    const latest = pending.sort((a, b) => toDate(b.createdAt).getTime() - toDate(a.createdAt).getTime())[0];
-    if (!latest) return null;
+    for (const payment of pending) {
+        const outcome = await resolvePendingPayment(attempt, payment);
+        if (outcome) return outcome;
+        // The claim must outlast one call to the provider, not all of them.
+        claim.claimedAt = new Date();
+        if (!(await writeClaim(claimTarget(attempt), claim, claim, deps))) return { state: "busy" };
+    }
+    return null;
+}
 
-    const orderId = readStringField(latest.meta, "orderId");
-    const earlier = orderId
-        ? { ...order, orderId, merchantAccountId: readStringField(latest.meta, "merchantAccountId") ?? order.merchantAccountId }
-        : null;
+/** It may have settled without a notification reaching us, so the provider is asked. */
+async function resolvePendingPayment(attempt: Attempt, payment: TransactionDoc): Promise<CaptureOutcome | null> {
+    const earlier = orderOfPayment(payment);
     const capture = earlier && (await lookUpCapture(attempt, earlier));
     if (earlier && capture) return recordEarlierCapture(attempt, earlier, capture);
     // It was captured, so an order without a capture means the wrong account was asked.
-    const age = Date.now() - toDate(latest.createdAt).getTime();
+    const age = Date.now() - toDate(payment.createdAt).getTime();
     return age < PENDING_CAPTURE_MS ? { state: "busy" } : null;
 }

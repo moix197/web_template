@@ -59,7 +59,7 @@ describe("tenants afterNew subscriptions action", { timeout: 30_000 }, () => {
         const action = await loadSubscriptionAction({ SYSTEM_TENANT_ID: "", SYSTEM_DEFAULT_PLAN_ID: "" });
         setResolvedSystemIds({ tenantId: SYSTEM_TENANT, defaultPlanId: CACHED_PLAN });
         const { buildValuesFromConfig } = await import("@moix197/helpers/server");
-        const getCb = vi.fn().mockResolvedValue({ name: "FREE", entitlements: { seats: 1 } });
+        const getCb = vi.fn().mockResolvedValue({ name: "FREE", entitlements: { seats: 1 }, features: [{ description: "One seat" }] });
 
         const output = await buildValuesFromConfig(action, { _id: NEW_TENANT, name: "Acme" }, undefined, getCb, {});
 
@@ -71,6 +71,7 @@ describe("tenants afterNew subscriptions action", { timeout: 30_000 }, () => {
                 parent_id: NEW_TENANT,
                 planName: "FREE",
                 appliedEntitlements: { seats: 1 },
+                planContents: expect.objectContaining({ entitlements: { seats: 1 }, features: [{ description: "One seat" }], savedAt: expect.any(Date) }),
             }),
         );
     });

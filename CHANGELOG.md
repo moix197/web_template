@@ -4,6 +4,58 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
+## 1.1.0 (24 December 2026)
+
+### New
+
+- **Unfinished payments are looked up by themselves.** When the app stops in the middle of a payment, or the provider's message never arrives, a job asks PayPal what became of it and records the answer. It covers workspaces with their own PayPal app, which get no messages. It never charges, refunds or cancels anything.
+- **A sold plan keeps what it included.** Each sale of a plan now stores a copy of the plan's contents: its features, the lists your app adds to plans, and fields you added. Changing the plan later no longer changes what was sold. Email drafts use the copy. No screen of the template shows a sold plan's contents; one of your own should read `planContents` of the sale, not the plan. It can be missing (the plan was deleted before the update, or an old copy of the app sold it while the update ran): then show the plan as it is today, or say that the contents are unknown. Whoever may read sold plans also sees this copy, with the fields your app added to plans.
+- **One-time plan checkouts and subscriptions keep such a copy too**, on the invoice and on the subscription (`planContents`). For a subscription it is what the plan included when the customer chose it, or scheduled the change to it; renewals keep it. No screen shows it and no read returns it: your app's server code can read it. Invoices and subscriptions from before this version have no copy, except an unpaid one-time invoice whose customer opens the checkout again. If a scheduled change of plan is altered in an old copy of the app that still runs during the update, its `planContents` can be those of the plan chosen before.
+- **You can name the fields an email draft gets** of your app's own records: `fields` in the `aiEmail` rules, now for every kind of rule.
+- **`planFields` in `aiEmail`** names what a draft may say of the plans on offer besides core's fields, such as `"includedSessions.label"`. What you already name in the `details` of sold plans counts too.
+- **Members can pick a customer.** With the standard roles, a member now sees all contacts of their workspace: name, email, phones, type, roles, currency, status and the fields the app added. They cannot add, change or delete one. It counts for every member as soon as the app runs this version, also in existing workspaces. Viewers stay as they were, and so do roles an app wrote itself, unless they inherit from `member`.
+
+### Repaired
+
+- **A price, currency or payment provider that changes** while an invoice is unpaid no longer breaks the checkout: the invoice follows. An order started at the old price is not charged any more; the payer is asked to start again.
+- **Several customers of a workspace can buy the same one-time plan.** Before, the first one kept everybody else from buying it. The same customer can still buy it once.
+- **Several payments on hold for one invoice** are all looked up before anything new is charged, not only the newest.
+- **A payment that was recorded just before the app stopped** settles its invoice, instead of leaving it open to be paid again. A new customer who opens the checkout twice at the same moment gets one contact and one invoice, not two.
+- **Changing to another PayPal app** no longer hides a payment that was not finished.
+- **Scheduled downgrades:** an app that stops while one is scheduled or cancelled leaves no plan that ends with nothing after it. A scheduled plan waits while the workspace still has another plan, for example a free one you gave it, instead of making the workspace read-only. A plan renewed by hand gets its own end back when a downgrade is cancelled.
+- **MercadoPago:** a partial refund of an upgrade payment is recorded.
+- **Internal notes no longer reach the AI provider.** Email drafts sent the sender's whole contact record, with notes, tax number, addresses and ids. Now they send only the names, the kind of contact, the email address and the phone numbers. Invoices, plans and add-ons have such a list too. A field that is added later stays out. Drafts written again from an older stored context are limited in the same way; only a list your rules had already turned into one text keeps the values they named then.
+- **Your app's own records** are sent without notes, ids, write-only fields and the workspace when their rule names no `fields`. Notes and ids are known by their name (ids also by their form, 24 hexadecimal characters): a field called `remarks` is still sent, and so is everything else, such as names of colleagues. Naming `fields` is safer. If a draft needs a note, name it there.
+- Fields your app added to contacts, invoices or add-ons no longer reach the drafts. Fields and lists it added to plans only do when it names them (`planFields`).
+- `details` of sold plans can only name what the sale keeps: `desc`, `features`, `interval`, your lists and added fields. For the name and the price, name the sale's own `planName` and `totalPrice` in `fields`. Any other name is left out, with a warning at startup.
+- A long list in a draft's context is cut between two entries where possible, and ends in `…`.
+- **Stored contact fields that no form shows cannot be guessed.** Reads never returned a contact's tax id, notes, addresses or bank details; now filters on them are ignored too, for every role and also in `readWorkspaceItems`. A category can name such fields in `data.privateFields`.
+- "Create New" inside a choice of records only shows to people who may create one, and the status switch in a record's form cannot be clicked by someone who may only read it.
+
+What was already sent to the AI provider cannot be taken back. Contexts stored with older drafts still hold the full contact in your own database; they are not sent any more.
+
+### Removed
+
+- **Old pictures are gone** (38 MB): the sample book pages in `public/images/book/`, `public/images/bg/leather_bg.png` with the Tailwind class `bg-leatherBg`, and the test files in `public/uploads/`. Nothing in the template used them.
+
+**Check in your app**
+
+- **Did you add a field to contacts that members should not see?** Members now read it. Give the industry its own role set, without `contacts:read` for members, before you take this version.
+- **Do you have a role with `inherits: ["member"]`?** It gets the contacts too. List its permissions yourself if it should not.
+- **Does your code filter contacts** by one of the fields named in `privateFields` in `data/config/contacts.ts` (such as `taxId`, `companyName`, `tags` or `seqId`)? That filter no longer counts, so it answers with all contacts. Look the contact up on the server with `getDataFromDb` and the workspace's `tenantId` instead.
+- If the industry uses the standard roles, the list in `__tests__/product/` of what each role can read gains `contacts` for `member`. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`.
+- **Do your own tests compare `applied_plans` or `tenants` with a stored copy?** Both now also copy the plan's contents (`planContents`), with the lists your app adds to plans. Update the stored copy.
+- If your pages, or book pages and links stored in your database, use one of the old pictures, copy it to `public/product/` first and change the address.
+
+**New settings**
+
+- `ENABLE_UNFINISHED_PAYMENTS_CHECK` (default `true`) and `SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON` (default every 15 minutes): the new job.
+
+**Migrations**
+
+- `2026-12-24-save-sold-plan-contents`: plans sold before this version have no copy. **What they really included at the time is unknown.** They get what the plan includes at the moment of the update, marked with `originalUnknown`, so that later changes do not reach them. If a plan was changed after a sale, that copy is wrong; correct it by hand where it matters. A sale whose plan was deleted gets no copy.
+- `2026-12-25-plan-invoice-per-customer`: replaces one index of the invoices. It changes no invoice.
+
 ## 1.0.0 (December 2026)
 
 The first version that apps can start from and be updated from.

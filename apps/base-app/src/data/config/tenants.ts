@@ -1,3 +1,4 @@
+import { PLAN_CONTENTS, planContentsValues } from "../../lib/soldPlanContents";
 import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
 // Relative imports: the MCP server `require`s configs.ts without the `@/` alias.
 import { languageName, SUPPORTED_LOCALES } from "../../config/languages";
@@ -131,6 +132,7 @@ const tenants = defineCategoryConfig({
                 { name: "tenantId", rule: "systemTenantId" },
                 { name: "planId", rule: "systemDefaultPlanId" },
                 { name: "meta.trial.startDate", rule: "now" },
+                { name: `${PLAN_CONTENTS}.savedAt`, rule: "now" },
                 {
                     name: "meta.trial.endDate",
                     rule: "futureDate",
@@ -171,6 +173,7 @@ const tenants = defineCategoryConfig({
                             key: "intervalCount",
                             value: "intervalCount",
                         },
+                        ...planContentsValues,
                     ],
                 },
             ],

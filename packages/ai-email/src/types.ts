@@ -151,24 +151,32 @@ export interface AiEmailPipelineConfig {
  * - `senderEmail`: records whose `field` equals the sender contact's email.
  * - `scopedTo`: records attached (`scope`/`scopeId`) to the sender's
  *   `parentCategory` records (the parent must use a contact-based rule). Needs
- *   exactly one contact with the sender's address. With `fields`, only those are
- *   sent; `details` adds fields of the catalog record whose id is in `idField`.
+ *   exactly one contact with the sender's address. `details` adds fields of the
+ *   catalog record whose id is in `idField`.
  * - `catalog`: tenant-wide, non-customer data (plans, add-ons).
+ *
+ * With `fields`, only those reach the AI provider. Without, everything but
+ * notes, ids and the workspace does, so list them wherever possible: notes and
+ * ids are known by their name, so a `remarks` field is sent. `omit` is never
+ * sent, named or not.
  *
  * Categories without a rule are never queried (fail closed). All rules except
  * `catalog` need a known sender contact.
  */
-export type ContextScopeRule =
-    | { kind: "contact" }
-    | { kind: "contactRef"; field: string }
-    | { kind: "senderEmail"; field: string }
+export type ContextScopeRule = { omit?: readonly string[] } & (
+    | { kind: "contact"; fields?: readonly string[] }
+    | { kind: "contactRef"; field: string; fields?: readonly string[] }
+    | { kind: "senderEmail"; field: string; fields?: readonly string[] }
     | { kind: "scopedTo"; parentCategory: string; fields?: readonly string[]; details?: ContextDetails }
-    | { kind: "catalog" };
+    | { kind: "catalog"; fields?: readonly string[] }
+);
 
 /** What a catalog record (a plan) adds to the sender's record that points to it. */
 export interface ContextDetails {
     readonly category: string;
     readonly idField: string;
+    /** The record's own field with a copy of them; the catalog is asked only for a record without one. */
+    readonly savedIn?: string;
     readonly fields: readonly string[];
 }
 

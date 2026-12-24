@@ -28,10 +28,12 @@ vi.mock("../components/FormModal", () => {
 });
 
 import InputSelectSearchable from "../components/InputSelectSearchable";
+import type { FormsConfigMap } from "../types";
 
-const config = { contacts: { data: { singularName: "Contact" } } };
+const grants = (create: boolean) => ({ contacts: { create, read: true, update: false, delete: false } });
+const contacts = { data: { singularName: "Contact" } };
 
-function renderSelect(allowAddNew: boolean) {
+function renderSelect(allowAddNew: boolean, config: FormsConfigMap = { contacts: { ...contacts, perm: grants(true) } }) {
     render(
         <InputSelectSearchable
             name="contactId"
@@ -49,6 +51,16 @@ afterEach(cleanup);
 describe("InputSelectSearchable create popup", () => {
     it("does not load the popup when adding is not offered", async () => {
         renderSelect(false);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(modalModuleLoaded).not.toHaveBeenCalled();
+        expect(screen.queryByText(/create new/i)).toBeNull();
+    });
+
+    it.each([
+        ["may only read the category", { contacts: { ...contacts, perm: grants(false) } }],
+        ["has no right on the category", { contacts }],
+    ])("does not offer adding to someone who %s", async (_who, config) => {
+        renderSelect(true, config);
         await new Promise((resolve) => setTimeout(resolve, 20));
         expect(modalModuleLoaded).not.toHaveBeenCalled();
         expect(screen.queryByText(/create new/i)).toBeNull();

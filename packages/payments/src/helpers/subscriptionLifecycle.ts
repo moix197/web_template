@@ -21,6 +21,7 @@ import { writeSystemAuditLog } from "./systemAudit";
 import { SYSTEM_BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
 import { lapseTenantForNonPayment } from "./paymentRequiredLapse";
 import {
+    hasRunningActivePlan,
     pendingTenantSyncMarker,
     resolveTenantStatusForEndedSubscription,
     syncPendingTenantStatuses,
@@ -288,7 +289,8 @@ async function requireCheckoutForScheduledPlan(
  * - scheduledActivationDate <= now()
  *
  * Action: a FREE plan (price 0) is set "active" with a new period; a PAID
- * plan is not activated (see `requireCheckoutForScheduledPlan`).
+ * plan is not activated (see `requireCheckoutForScheduledPlan`). Neither
+ * happens while another plan of the workspace runs on (`hasRunningActivePlan`).
  *
  * @returns Number of subscriptions processed and failed
  */
@@ -326,6 +328,7 @@ export async function activateScheduledSubscriptions(
         // Process each subscription
         for (const subscription of subscriptions) {
             try {
+                if (await hasRunningActivePlan(subscription, deps)) continue;
                 if (!isFreeScheduledPlan(subscription)) {
                     if (await requireCheckoutForScheduledPlan(subscription, deps)) result.processed++;
                     continue;

@@ -8,6 +8,7 @@ const invoices = defineCategoryConfig({
         pluralName: { en: "Invoices", es: "Facturas" },
         icon: FaFileInvoiceDollar,
         hideFromNav: true,
+        privateFields: ["planName", "planContents"],
     },
     // An issued invoice is kept: void it instead.
     preventDelete: true,

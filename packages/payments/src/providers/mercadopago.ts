@@ -558,8 +558,9 @@ export class MercadoPagoProvider implements PaymentProvider {
      *      marks the transaction failed without touching the invoice.
      *
      * 4. Partial refund: MP keeps the payment `approved` and only raises
-     *    `transaction_amount_refunded` → `payment.refunded` with that total. Not for a
-     *    proration: its approval is announced only here, so it must be recorded first.
+     *    `transaction_amount_refunded` → `payment.refunded` with that total. A
+     *    proration stays case 1 and carries it as `refunded`: its approval is announced
+     *    only here, so the payment must be recorded first.
      *
      * 5. Non-proration payment with any other status → `ignored`: a renewal is
      *    announced by its charge (`parseSubscriptionChargeEvent`).
@@ -626,14 +627,17 @@ export class MercadoPagoProvider implements PaymentProvider {
 
         // Case 4: Partial refund — the total is cumulative, so repeats and gaps are safe.
         const refundedTotal = Number(payment.transaction_amount_refunded ?? 0);
-        if (mpStatus === "approved" && refundedTotal > 0 && !parsed?.isProration) {
+        const isPartlyRefunded = mpStatus === "approved" && refundedTotal > 0;
+        const lastRefund = Number(payment.refunds?.at(-1)?.amount ?? refundedTotal);
+        const refundEventId = `${providerEventId}:refunded-${refundedTotal}`;
+        if (isPartlyRefunded && !parsed?.isProration) {
             return {
                 type: "payment.refunded",
                 tenantId: systemTenantId,
-                providerEventId: `${providerEventId}:refunded-${refundedTotal}`,
+                providerEventId: refundEventId,
                 captureId: stablePaymentId,
                 paymentReference: externalRef || undefined,
-                amount: Number(payment.refunds?.at(-1)?.amount ?? refundedTotal),
+                amount: lastRefund,
                 refundedTotal,
                 occurredAt,
                 raw: rawBody,
@@ -662,12 +666,13 @@ export class MercadoPagoProvider implements PaymentProvider {
             return {
                 type: "subscription.payment_completed",
                 tenantId: systemTenantId,
-                providerEventId,
+                providerEventId: isPartlyRefunded ? refundEventId : providerEventId,
                 subscriptionId,
                 amount,
                 currency,
                 captureId: stablePaymentId,
                 referenceTenantId,
+                ...(isPartlyRefunded ? { refunded: { amount: lastRefund, total: refundedTotal } } : {}),
                 occurredAt,
                 raw: rawBody,
             };

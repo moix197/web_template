@@ -9,6 +9,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
     "userTenants",
   ],
   "kiosk/member": [
+    "contacts",
     "userPreferences",
     "userTenants",
   ],
@@ -107,6 +108,7 @@ exports[`RBAC field matrix (real registry + configs) > readable categories per r
   "workshop/guest": [],
   "workshop/member": [
     "appointments",
+    "contacts",
     "inspections",
     "repairs",
     "userPreferences",

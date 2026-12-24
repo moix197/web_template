@@ -361,6 +361,7 @@ async function addItemsWithTransaction({
 
     throw new Error(
         `Transaction failed: ${result.error?.message || "Unknown error"}`,
+        { cause: result.error },
     );
 }
 

@@ -25,6 +25,8 @@ interface SimpleToggleProps {
     keyToToggle?: string;
     valueToUpdate?: unknown;
     cb?: ToggleCallback;
+    /** Shows the state without letting the reader change it. */
+    disabled?: boolean;
 }
 
 function SimpleToggle({
@@ -34,6 +36,7 @@ function SimpleToggle({
     keyToToggle,
     valueToUpdate,
     cb,
+    disabled = false,
 }: SimpleToggleProps) {
     const [status, setStatus] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
@@ -87,7 +90,7 @@ function SimpleToggle({
                 </div>
                 <Switch
                     checked={status}
-                    disabled={isLoading}
+                    disabled={disabled || isLoading}
                     onCheckedChange={(checked) => {
                         fireToggleAction(checked);
                     }}

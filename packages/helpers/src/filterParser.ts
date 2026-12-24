@@ -153,8 +153,8 @@ export function sanitizeEqualityFilter(
  * Field-level read access of the caller, used to stop filters and sorts from
  * probing values the caller can't read.
  * - `readable`: fields the caller may read (`allowedFieldsForAction(..., "read")`).
- * - `declared`: every field the category declares in its forms
- *   (`getDeclaredCategoryFields`). A declared field missing from `readable` is
+ * - `declared`: every field the category declares in its forms or its
+ *   `data.privateFields` (`getDeclaredCategoryFields`). A declared field missing from `readable` is
  *   role-restricted: filtering or sorting on it is dropped.
  * Keys that are neither (structural references such as `scopeId`, `userId`,
  * `assignees.subjectId`, `memberId`) only get exact equality / `$in`, never a
@@ -197,11 +197,12 @@ function buildKeyAccessResolver(
 
 /**
  * Root names of every field a category declares in any form
- * (`values`, `fieldList`, `arrayList`). Feed to `FilterFieldAccess.declared`.
+ * (`values`, `fieldList`, `arrayList`) and of its `data.privateFields`. Feed to `FilterFieldAccess.declared`.
  */
 export function getDeclaredCategoryFields(cfgForCat: unknown): Set<string> {
     const forms = readProperty(cfgForCat, "forms");
-    const out = new Set<string>();
+    const privateFields = readProperty(readProperty(cfgForCat, "data"), "privateFields");
+    const out = new Set<string>(Array.isArray(privateFields) ? privateFields.map((name) => rootOf(String(name))) : []);
     const formList: unknown[] = Object.values(forms ?? {});
     for (const form of formList) {
         const lists = [

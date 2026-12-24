@@ -33,6 +33,7 @@ vi.mock("@moix197/db/server", async (original) => {
         addItemToDb: held(real.addItemToDb),
         updateItemFromDb: held(real.updateItemFromDb),
         deleteItemFromDb: held(real.deleteItemFromDb),
+        addItemsWithTransaction: held(real.addItemsWithTransaction),
     };
 });
 
@@ -75,7 +76,7 @@ async function expectConsistent() {
 }
 
 beforeAll(async () => {
-    db = await setupTestDb();
+    db = await setupTestDb({ transactions: true });
     await Subscription.init();
 });
 afterAll(async () => {
@@ -157,6 +158,51 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
         expect((await activeRow())?.cancelAt).toBeInstanceOf(Date);
     });
 
+    describe("a plan the provider no longer bills, renewed by hand", () => {
+        const start = Date.now();
+        const at = (days: number) => new Date(start + days * DAY);
+        const setActive = (fields: Record<string, unknown>) => Subscription.updateOne({ status: "active" }, { $set: fields });
+        const cancelIt = async () => cancelScheduled((await scheduledRow())?._id);
+
+        it("without an end date before the downgrade: it has none after cancelling it", async () => {
+            await setActive({ paypalCancelledAt: at(-30) });
+            await downgrade(cheap);
+            await downgrade(cheaper); // changing the choice does not forget it
+            const answer = await cancelIt();
+            expect(answer.err).toBeFalsy();
+            expect(answer.message).not.toContain("still ends");
+            await expectConsistent();
+        });
+
+        it("renewed after the downgrade was scheduled: it ends no earlier than what is paid", async () => {
+            await downgrade(cheap);
+            await setActive({ paypalCancelledAt: at(-1), currentPeriodEnd: at(45) });
+            expect((await cancelIt()).message).toContain("still ends");
+            expect((await activeRow())?.cancelAt).toEqual(at(45));
+        });
+
+        it("ending later than the downgrade: it gets its own end date back", async () => {
+            await setActive({ paypalCancelledAt: at(-1), cancelAt: at(60) });
+            await downgrade(cheap);
+            await cancelIt();
+            expect((await activeRow())?.cancelAt).toEqual(at(60));
+        });
+    });
+
+    it.each([["without an end", null], ["until a later day", new Date(Date.now() + 30 * DAY)]])("one past its date can be cancelled only while the active plan runs on, %s", async (_label, cancelAt) => {
+        await downgrade(cheap);
+        await Subscription.updateOne({ status: "scheduled" }, { $set: { scheduledActivationDate: new Date(Date.now() - DAY) } });
+        await Subscription.updateOne({ status: "active" }, { $set: { cancelAt: new Date(Date.now() - DAY) } });
+        const waiting = (await scheduledRow())?._id;
+        expect((await cancelScheduled(waiting)).err).toBe(true);
+        expect(await scheduledRow()).not.toBeNull();
+
+        await Subscription.updateOne({ status: "active" }, { $set: { cancelAt } });
+        expect((await cancelScheduled(waiting)).err).toBeFalsy();
+        await expectConsistent();
+        expect(await scheduledRow()).toBeNull();
+    });
+
     it("both orders work again afterwards: nothing stays locked", async () => {
         await downgrade(cheap);
         await cancelScheduled((await scheduledRow())?._id);
@@ -176,6 +222,37 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
 
         await Subscription.updateOne({ status: "active" }, { $set: claim(10 * 60_000) });
         expect((await downgrade(cheap)).err).toBeFalsy();
+        await expectConsistent();
+    });
+});
+
+describe("the app stops in the middle", () => {
+    /** Nothing is written any more from write `at` on. */
+    async function stopAt(at: number, request: () => Promise<unknown>) {
+        let writes = 0;
+        beforeWrite.run = async () => {
+            writes += 1;
+            if (writes >= at) throw new Error("the app stopped");
+        };
+        await request();
+        beforeWrite.run = async () => {};
+    }
+
+    it.each([1, 2, 3, 4, 5])("at write %i of scheduling a downgrade: no plan ends without a successor", async (at) => {
+        await stopAt(at, () => downgrade(cheap));
+        await expectConsistent();
+    });
+
+    it.each([1, 2, 3, 4, 5])("at write %i of changing a scheduled downgrade: the two records agree", async (at) => {
+        await downgrade(cheap);
+        await stopAt(at, () => downgrade(cheaper));
+        await expectConsistent();
+    });
+
+    it.each([1, 2, 3, 4, 5])("at write %i of cancelling one: the two records agree", async (at) => {
+        await downgrade(cheap);
+        const old = await scheduledRow();
+        await stopAt(at, () => cancelScheduled(old?._id));
         await expectConsistent();
     });
 });
@@ -223,5 +300,21 @@ describe("a new plan and a downgrade", () => {
         const [scheduled, upgrade] = [await scheduledRow(), await Subscription.findOne({ status: "payment_session_pending" }).lean()];
         expect([Boolean(scheduled), Boolean(upgrade)].filter(Boolean)).toHaveLength(1);
         await expectConsistent();
+    });
+});
+
+describe("what a scheduled plan includes", () => {
+    const include = (planId: Types.ObjectId, description: string) =>
+        mongoose.connection.collection("plans").updateOne({ _id: planId }, { $set: { features: [{ description, isActive: true }] } });
+    const copy = async () => (await Subscription.collection.findOne({ status: "scheduled" }))?.planContents;
+
+    it("is kept from the moment it is scheduled, and follows another choice", async () => {
+        await include(cheap, "Five seats");
+        await include(cheaper, "One seat");
+        await downgrade(cheap);
+        await include(cheap, "Nothing");
+        expect(await copy()).toEqual({ features: [{ description: "Five seats", isActive: true }], interval: "month", intervalCount: 1, savedAt: expect.any(Date) });
+        await downgrade(cheaper);
+        expect(await copy()).toMatchObject({ features: [{ description: "One seat" }] });
     });
 });

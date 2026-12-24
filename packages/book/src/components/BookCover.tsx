@@ -12,7 +12,6 @@ function BookCover({
                 bookCoverInner && "bookCoverInner"
             }`}
         >
-            {/*<ImageSmoother className="before:bg-leatherBg before:bg-cover opacity-50 z-10"></ImageSmoother>*/}
             <div className="z-20">
                 {title && (
                     <TitleSection className="text-gray-50">

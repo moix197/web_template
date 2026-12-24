@@ -524,7 +524,8 @@ export function parseFiltersAndSort(
     fieldAccess?: FilterFieldAccess
 ): ParsedFiltersAndSort;
 
-// Root names of every field in any of the category's forms (values / fieldList / arrayList).
+// Root names of every field in any of the category's forms (values / fieldList / arrayList)
+// and of its data.privateFields.
 export function getDeclaredCategoryFields(cfgForCat: unknown): Set<string>;
 ```
 
@@ -536,7 +537,7 @@ Read routes (`/api/getData`, `/api/getAssignedItems`) pass the caller's read acc
 |---|---|---|
 | `_id`, `tenantId`, `createdAt`, `updatedAt` | as usual | allowed |
 | In `readable` | as usual | allowed |
-| Declared in the category's forms but not readable | dropped | dropped |
+| Declared in the category's forms or in `data.privateFields`, but not readable | dropped | dropped |
 | Not declared (reference keys: `scopeId`, `userId`, `memberId`, `assignees.subjectId`, ...) | exact equality / `$in` of primitives only (no regex, no ranges) | dropped |
 
 Omitting `fieldAccess` keeps the old unrestricted behavior.

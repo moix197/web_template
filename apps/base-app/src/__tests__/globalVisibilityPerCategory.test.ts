@@ -72,12 +72,21 @@ describe("owners see their whole workspace", () => {
         expect(Object.values(scopeOf("notifications", "owner", industry))).toEqual([ME]);
     });
 
-    it.each([["kiosk", "cashier"], ["poc", "member"], ["poc", "viewer"], ["workshop", "technician"]])(
+    it.each([["kiosk", "cashier"], ["poc", "viewer"], ["workshop", "technician"]])(
         "%s %s stays limited to their own rows",
         (industry, role) => {
             expect(scopeOf("contacts", role, industry)).toEqual({ userTenantId: ME });
         },
     );
+});
+
+describe("a standard member", () => {
+    it("sees every contact of the workspace, and only its own rows of other lists", () => {
+        expect(scopeOf("contacts", "member", "poc")).toEqual({});
+        for (const category of ["invites", "invoices", "subscriptions"]) {
+            expect(scopeOf(category, "member", "poc"), category).toEqual({ userTenantId: ME });
+        }
+    });
 });
 
 describe('a role with globalVisibility: ["repairs"]', () => {

@@ -11,7 +11,8 @@
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
 import { assertInvoiceChargeable } from "./invoiceStatus";
 import { isCheckoutParentModel, type CheckoutParents } from "./checkoutParent";
-import type { ContactDoc, InvoiceDoc, ModelRegistry, PlanDoc } from "../documents";
+import { invoicePriceOf } from "./unpaidInvoice";
+import type { ContactDoc, InvoiceDoc, ModelRegistry, PlanCopy, PlanDoc } from "../documents";
 
 export interface FindOrCreateInvoiceParams {
     tenantId: string;
@@ -19,6 +20,8 @@ export interface FindOrCreateInvoiceParams {
     contactId: string; // Required: from Contact helper
     /** Plan object from DB (the fields the invoice copies). */
     plan: Pick<PlanDoc, "_id" | "price"> & Partial<Pick<PlanDoc, "totalPrice" | "discount" | "currency">>;
+    /** Kept on a new invoice, so a later change of the plan does not change what was sold. */
+    planCopy?: PlanCopy;
     parentModel?: string; // Defaults to "Plan"
     parentId?: string; // Defaults to plan._id
     /** The app's own checkout parents, next to `Plan`. */
@@ -44,6 +47,7 @@ export async function findOrCreatePaymentInvoice(
         invoiceId,
         contactId,
         plan,
+        planCopy,
         parentModel,
         parentId,
         appParents,
@@ -104,9 +108,8 @@ export async function findOrCreatePaymentInvoice(
             payerCustomerId: contactId,
             billToName: contact.displayName,
             billToEmail: contact.email,
-            amountDue: plan.totalPrice || plan.price,
-            discount: plan.discount || 0,
-            currency: plan.currency || "USD",
+            ...invoicePriceOf(plan),
+            ...planCopy,
             status: "pending",
             provider: provider,
             transactions: [],

@@ -77,10 +77,12 @@ describe("standard role preset", () => {
                     "visits:create",
                     "visits:read",
                     "visits:update",
+                    "contacts:read",
                     "tenants:read",
                     "userTenants:read",
                     "userPreferences:*",
                 ],
+                globalVisibility: ["contacts"],
             },
             viewer: {
                 key: "viewer",
