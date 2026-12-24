@@ -43,6 +43,8 @@ interface NotificationDropdownProps {
     canDelete?: boolean;
     /** Called with `true` as soon as notifications are marked read, and with `false` when saving them failed (some may be saved). */
     onReadChange?: (ids: string[], read: boolean) => void;
+    /** Called once a notification is deleted. */
+    onDeleted?: (id: string) => void;
 }
 
 type BadgeColor = NonNullable<React.ComponentProps<typeof Badge>["color"]>;
@@ -74,6 +76,7 @@ export function NotificationDropdown({
     onRefresh,
     canDelete = true,
     onReadChange,
+    onDeleted,
 }: NotificationDropdownProps) {
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
@@ -160,6 +163,7 @@ export function NotificationDropdown({
             });
 
             if (response.ok) {
+                onDeleted?.(notificationId);
                 onRefresh?.();
             }
         } catch (error) {

@@ -37,6 +37,8 @@ interface NotificationCenterProps {
     canDelete?: boolean;
     /** Called with `true` as soon as notifications are marked read, and with `false` when saving them failed (some may be saved). */
     onReadChange?: (ids: string[], read: boolean) => void;
+    /** Called once a notification is deleted. */
+    onDeleted?: (id: string) => void;
 }
 
 export function NotificationCenter({
@@ -46,6 +48,7 @@ export function NotificationCenter({
     onRefresh,
     canDelete,
     onReadChange,
+    onDeleted,
 }: NotificationCenterProps) {
     return (
         <Popover>
@@ -64,6 +67,7 @@ export function NotificationCenter({
                     onRefresh={onRefresh}
                     canDelete={canDelete}
                     onReadChange={onReadChange}
+                    onDeleted={onDeleted}
                 />
             </PopoverContent>
         </Popover>

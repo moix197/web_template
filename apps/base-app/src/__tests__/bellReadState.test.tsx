@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The bell after "mark read": right at once, with and without live updates, and right again when the save fails. */
+/** The bell after "mark read" and after deleting: right at once, with and without live updates, and right again when the save fails. */
 import React, { useContext } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -19,7 +19,7 @@ import TenantLayout from "@/app/dashboard/[tenantSlug]/layout";
 const makeRow = (_id: string) => ({
     _id, tenantId: "t1", title: `Title ${_id}`, message: "Text", type: "info", priority: "normal", read: false, createdAt: new Date().toISOString(),
 });
-const CONFIG = { categories: ["notifications", "userTenants"].map((name) => ({ name, config: {} })) };
+const CONFIG = { categories: ["notifications", "userTenants"].map((name) => ({ name, config: { perm: { notifications: { delete: true } } } })) };
 
 /** What the server holds, and how it answers. `savesFirst`: rows of a bulk save stored before it fails. */
 const server = { rows: [makeRow("a"), makeRow("b")], saves: true, reads: true, savesFirst: 0, gate: Promise.resolve() };
@@ -33,7 +33,13 @@ async function save(body: { id?: string; ids?: string[] }) {
     return server.saves ? answer(200, { result: {} }) : answer(500, { err: true, message: "no" });
 }
 
+async function remove({ id }: { id: string }) {
+    if (server.saves) server.rows = server.rows.filter((row) => row._id !== id);
+    return server.saves ? answer(200, { result: {} }) : answer(500, { err: true, message: "no" });
+}
+
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (/delete/i.test(url)) return remove(JSON.parse(String(init?.body)));
     if (/update/i.test(url)) return save(JSON.parse(String(init?.body)));
     if (!server.reads) return answer(500, { err: true, message: "no" });
     return answer(200, { result: { value: `${url}${String(init?.body)}`.includes("userTenants") ? [{ _id: "m1" }] : server.rows } });
@@ -47,7 +53,7 @@ function Probe() {
 const dashboard = () => seen.mock.lastCall![0];
 
 const bell = () => screen.getByLabelText(/^Notifications( \(|$)/, { selector: "button" }).getAttribute("aria-label");
-const row = (id: string) => screen.getByRole("button", { name: new RegExp(`Title ${id}`) });
+const row = (id: string) => screen.getByRole("button", { name: new RegExp(`^(Read|Unread) .*Title ${id}`, "i") });
 const isUnread = (id: string) => /^Unread/i.test(row(id).getAttribute("aria-label") ?? "");
 const cachedUnread = () => (dashboard().getCachedData("notifications") ?? []).filter((item) => !item.read).length;
 
@@ -139,6 +145,32 @@ describe("the bell after marking as read, without the live-updates server", () =
         // The save and the question after it
         await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(reads + 1));
         await waitFor(() => expect(bell()).toBe("Notifications (2 unread)"));
+    });
+});
+
+describe("deleting a notification, without the live-updates server", () => {
+    const deleteOne = () => fireEvent.click(screen.getByRole("button", { name: "Delete notification: Title a" }));
+
+    it("takes it off the list and the count at once, and keeps the other", async () => {
+        await openBell();
+        const requests = fetchMock.mock.calls.length;
+        deleteOne();
+        await waitFor(() => expect(bell()).toBe("Notifications (1 unread)"));
+        expect(screen.queryByRole("button", { name: /Title a/ })).toBeNull();
+        expect(isUnread("b")).toBe(true);
+        expect(dashboard().getCachedData("notifications")).toHaveLength(1);
+        // One request: the delete itself. The list is not read again.
+        expect(fetchMock.mock.calls.length).toBe(requests + 1);
+    });
+
+    it("keeps it when the server refuses", async () => {
+        await openBell();
+        server.saves = false;
+        deleteOne();
+        await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => /delete/.test(url))).toBe(true));
+        await act(async () => {});
+        expect(bell()).toBe("Notifications (2 unread)");
+        expect(row("a")).toBeTruthy();
     });
 });
 

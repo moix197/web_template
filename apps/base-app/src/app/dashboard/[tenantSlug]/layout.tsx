@@ -48,7 +48,7 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     // is still required to populate the cache that `useCategoryStatus` reads for
     // the error guard.
     const [, setCurrentUserTenant] = useState<unknown>(null);
-    const { notifications, setRead } = useOwnNotifications();
+    const { notifications, setRead, remove: removeNotification } = useOwnNotifications();
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
     const { locale } = useLocale();
 
@@ -133,6 +133,7 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                     tenantSlug={activeTenant?.slug}
                     notifications={notifications}
                     onNotificationsReadChange={setRead}
+                    onNotificationDeleted={removeNotification}
                     canDeleteNotifications={dashboardContext?.config?.notifications?.perm?.notifications?.delete === true}
                     onCommandPaletteOpen={() => setIsPaletteOpen(true)}
                     user={session?.user ? {

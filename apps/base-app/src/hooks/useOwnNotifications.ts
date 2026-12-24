@@ -10,10 +10,10 @@ const CATEGORY = "notifications";
 /**
  * The person's own notifications, for the bell. `setRead` shows a change at
  * once, so the bell does not depend on the live-updates server: `true` when a
- * save starts, `false` when it failed.
+ * save starts, `false` when it failed. `remove` takes a deleted one off the list.
  */
 export function useOwnNotifications() {
-    const { updateFrontData, clearCategoryCache } = useContext(DashboardDataContext);
+    const { updateFrontData, clearCategoryCache, removeItemFromFrontData } = useContext(DashboardDataContext);
     const [notifications, setNotifications] = useState<Notifications | null>(null);
 
     // Always a filter (never null), so the list is fetched and not taken from an empty main array
@@ -29,5 +29,13 @@ export function useOwnNotifications() {
         [updateFrontData, clearCategoryCache],
     );
 
-    return { notifications: notifications ?? [], setRead };
+    const remove = useCallback(
+        (id: string) => {
+            setNotifications((rows) => rows && rows.filter((row) => row._id !== id));
+            removeItemFromFrontData(CATEGORY, id, false);
+        },
+        [removeItemFromFrontData],
+    );
+
+    return { notifications: notifications ?? [], setRead, remove };
 }
