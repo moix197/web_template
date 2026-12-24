@@ -1,6 +1,8 @@
 // roles/registry.ts
 // Relative imports: the MCP server `require`s this file without the `@/` alias.
+import { serverSettings } from "@moix197/product/server";
 import { industryRegistry } from "../../industries/registry";
+import { addProductRoles } from "./productRoles";
 import { buildIndustryRoleRegistry } from "./standardRoles";
 
 export type Permission = string; // e.g. "plans:read", "plans:update", "tenants.fields:industry:update"
@@ -551,4 +553,8 @@ const customIndustryRoles: Record<
 export const industryRoleRegistry: Record<
   "weddings" | "gyms" | string,
   IndustryRoles
-> = buildIndustryRoleRegistry(industryRegistry, customIndustryRoles);
+> = addProductRoles(
+  buildIndustryRoleRegistry(industryRegistry, customIndustryRoles),
+  industryRegistry,
+  serverSettings.roles,
+);

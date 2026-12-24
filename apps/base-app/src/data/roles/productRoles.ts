@@ -1,0 +1,153 @@
+/**
+ * The roles the app adds (`packages/product/server.ts`), next to core's.
+ * Server-only. Relative imports: the MCP server loads the registry.
+ *
+ * What a role may touch is a list of what is allowed, not of what is refused:
+ * a category core adds later stays out of reach until it is listed here.
+ */
+import type { ProductRole } from "@moix197/helpers";
+import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
+import { isProtectedCategory } from "../../lib/protectedCategories";
+import type { IndustryRoles, RoleTemplate } from "./registry";
+
+type RolesByIndustry = Record<string, IndustryRoles>;
+
+/** Core categories a product role may work with, besides the industry's own. */
+const SHARED_CATEGORIES: readonly string[] = [
+    "contacts", "tasks", "comments", "notifications", "memberships", "fileSystem", "filterPresets", "userPreferences",
+    "expenses", "expensesModels", "plans", "addons", "applied_addons", "applied_expenses", "applied_plans",
+];
+/** The workspace, its members and their roles: only core's roles change them. Invites are core's alone. */
+const READ_ONLY_CATEGORIES: readonly string[] = ["tenants", "userTenants", "roles"];
+
+/** Names that mean something in core besides its role sets: account roles and names listed in category configs. */
+const OTHER_CORE_NAMES: readonly string[] = ["user", "banned", "visitor", "admin", "power_admin"];
+/** Core compares names without case, so `Owner` would be `owner`. */
+const ROLE_KEY_PATTERN = /^[a-z][A-Za-z0-9]*$/;
+/** `visits:read`, `visits:*`, `visits.fields:title:update`. */
+const PERMISSION_PATTERN = /^([A-Za-z][A-Za-z0-9_]*)(?:\.fields:[A-Za-z0-9_.]+)?:(create|read|update|delete|\*)$/;
+const ACTIONS: readonly string[] = ["create", "read", "update", "delete"];
+
+/** Every role name of core, lowercased: its configs grant rights to some of them by name. */
+export function reservedRoleNames(coreRoles: Readonly<RolesByIndustry>): ReadonlySet<string> {
+    const names = Object.values(coreRoles).flatMap((roles) => Object.keys(roles));
+    return new Set([...names, ...OTHER_CORE_NAMES].map((name) => name.toLowerCase()));
+}
+
+function identityProblem(role: ProductRole, roles: IndustryRoles, reserved: ReadonlySet<string>): string | null {
+    if (!ROLE_KEY_PATTERN.test(role.key)) return "the key must be letters and digits, starting with a lowercase letter";
+    if (reserved.has(role.key.toLowerCase())) return "core already uses this name";
+    if (Object.keys(roles).some((key) => key.toLowerCase() === role.key.toLowerCase())) return "the key is used twice";
+    const ownerRank = roles.owner?.rank ?? 0;
+    if (!(role.rank > 0 && role.rank < ownerRank)) return `the rank must be more than 0 and less than the owner's (${ownerRank})`;
+    return null;
+}
+
+function categoryProblem(category: string, action: string, own: readonly string[]): string | null {
+    if (isProtectedCategory(category)) return `no role of the product may touch "${category}"`;
+    if (own.includes(category) || SHARED_CATEGORIES.includes(category)) return null;
+    if (!READ_ONLY_CATEGORIES.includes(category)) return `"${category}" is not a category its roles can have`;
+    return action === "read" ? null : `"${category}" can only be read`;
+}
+
+function permissionProblem(permission: string, own: readonly string[]): string | null {
+    const [, category, action] = PERMISSION_PATTERN.exec(permission) ?? [];
+    if (!category || !action) return `the permission "${permission}" must look like "visits:read"`;
+    return categoryProblem(category, action, own);
+}
+
+const isNameList = (value: unknown): boolean => Array.isArray(value) && value.every((name) => typeof name === "string" && name !== "");
+
+/** In core an empty list means "no limit", which nobody writing `[]` expects. */
+function fieldListProblem(list: unknown): string | null {
+    const lists = Array.isArray(list) ? [list] : Object.values(list ?? {});
+    if (Array.isArray(list) ? list.length === 0 : lists.length === 0) return "a field list cannot be empty";
+    return lists.every(isNameList) ? null : "a field list must hold field names";
+}
+
+function fieldPermissionsProblem({ fieldPermissions = {} }: Pick<RoleTemplate, "fieldPermissions">, own: readonly string[]): string | null {
+    for (const [category, actions] of Object.entries(fieldPermissions)) {
+        for (const [action, list] of Object.entries(actions)) {
+            if (!ACTIONS.includes(action)) return `"${action}" is not an action`;
+            // Listed fields are granted even without the category's own permission
+            const problem = categoryProblem(category, action, own) ?? fieldListProblem(list);
+            if (problem) return `fieldPermissions "${category}": ${problem}`;
+        }
+    }
+    return null;
+}
+
+function grantsProblem(role: RoleTemplate, own: readonly string[]): string | null {
+    for (const permission of role.permissions) {
+        const problem = permissionProblem(permission, own);
+        if (problem) return problem;
+    }
+    for (const category of role.globalVisibility ?? []) {
+        const problem = category === "*" ? 'globalVisibility must name each category, not "*"' : categoryProblem(category, "read", own);
+        if (problem) return problem;
+    }
+    return fieldPermissionsProblem(role, own);
+}
+
+/** The role and all it inherits from; throws on a name that is no role of the industry. */
+function withInherited(role: RoleTemplate, roles: IndustryRoles, seen: Set<RoleTemplate> = new Set()): Set<RoleTemplate> {
+    if (seen.has(role)) return seen;
+    seen.add(role);
+    for (const key of role.inherits ?? []) {
+        const parent = Object.hasOwn(roles, key) ? roles[key] : undefined;
+        if (!parent) throw new Error(`it inherits from "${key}", which is not a role of this industry`);
+        withInherited(parent, roles, seen);
+    }
+    return seen;
+}
+
+function assertGrants(role: RoleTemplate, roles: IndustryRoles, own: readonly string[]): void {
+    for (const source of withInherited(role, roles)) {
+        const problem = grantsProblem(source, own);
+        if (problem) throw new Error(source === role ? problem : `through "${source.key}": ${problem}`);
+    }
+}
+
+function addToIndustry(core: IndustryRoles, added: readonly ProductRole[], own: readonly string[], reserved: ReadonlySet<string>): IndustryRoles {
+    const roles = { ...core };
+    const named = (role: { key: string }, check: () => void) => {
+        try {
+            check();
+        } catch (error) {
+            throw new Error(`role "${role.key}": ${error instanceof Error ? error.message : String(error)}`);
+        }
+    };
+    for (const role of added) {
+        named(role, () => {
+            const problem = identityProblem(role, roles, reserved);
+            if (problem) throw new Error(problem);
+        });
+        roles[role.key] = role as RoleTemplate;
+    }
+    // After all are in: a role may inherit from one listed later
+    for (const role of added) named(role, () => assertGrants(role as RoleTemplate, roles, own));
+    return roles;
+}
+
+/** Core's roles plus the product's. Throws, stopping startup, on a role that asks for more than it may have. */
+export function addProductRoles(
+    coreRoles: Readonly<RolesByIndustry>,
+    industries: Pick<IndustryRegistry, "byKey">,
+    productRoles: Readonly<Record<string, readonly ProductRole[]>> = {},
+): RolesByIndustry {
+    const result: RolesByIndustry = { ...coreRoles };
+    const reserved = reservedRoleNames(coreRoles);
+    for (const [industry, added] of Object.entries(productRoles)) {
+        const core = Object.hasOwn(coreRoles, industry) ? coreRoles[industry] : undefined;
+        const entry = Object.hasOwn(industries.byKey, industry) ? industries.byKey[industry] : undefined;
+        if (industry === "system" || !core || !entry) {
+            throw new Error(`packages/product/server.ts, roles "${industry}": roles can only be added to an industry of workspaces`);
+        }
+        try {
+            result[industry] = addToIndustry(core, added, Object.keys(entry.categories), reserved);
+        } catch (error) {
+            throw new Error(`packages/product/server.ts, roles of "${industry}", ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    return result;
+}

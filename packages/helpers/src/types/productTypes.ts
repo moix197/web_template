@@ -151,6 +151,31 @@ export interface ProductTaskContext {
     readonly models: Readonly<Record<string, Model<Record<string, unknown>>>>;
 }
 
+/** The fields a role may use: `["*"]` for all, never empty. By parent category for items that hang from another (`comments`). */
+export type ProductFieldList = readonly string[] | Readonly<Record<string, readonly string[]>>;
+
+/**
+ * A role people of one industry can have, next to core's. It can work with the
+ * industry's own categories and core's everyday ones, and read the workspace
+ * and its members. Billing, credentials, history, invites and managing members
+ * stay with core's roles; asking for one stops startup.
+ */
+export interface ProductRole {
+    /** Stored with each member, so do not rename it. Not a name core uses. */
+    readonly key: string;
+    readonly label: string;
+    /** More than 0 and less than the owner's 100; member is 50, viewer 10. Members manage only those ranked at or below them. */
+    readonly rank: number;
+    /** Other roles of the industry whose rights it also has. */
+    readonly inherits?: readonly string[];
+    /** `"visits:read"`, `"visits:*"`. What is not listed is refused. */
+    readonly permissions: readonly string[];
+    /** The only fields it may use, by category and action. */
+    readonly fieldPermissions?: Readonly<Record<string, Readonly<Partial<Record<"create" | "read" | "update" | "delete", ProductFieldList>>>>>;
+    /** Categories where it sees every item, not only those it takes part in. */
+    readonly globalVisibility?: readonly string[];
+}
+
 /** Work the app repeats on a schedule. */
 export interface ProductJob {
     /** Lowercase words joined by `-`. */
@@ -201,6 +226,8 @@ export interface ProductServerSettings {
     readonly envRules?: readonly ProductEnvRule[];
     /** By category of one of the app's own industries. */
     readonly models?: Readonly<Record<string, ProductModel>>;
+    /** Roles to add, by industry. */
+    readonly roles?: Readonly<Record<string, readonly ProductRole[]>>;
     readonly jobs?: readonly ProductJob[];
     /** In the order they run, new ones last. A failing one keeps the app from serving until it succeeds. */
     readonly migrations?: readonly ProductMigration[];
