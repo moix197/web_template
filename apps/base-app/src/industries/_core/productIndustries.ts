@@ -29,8 +29,8 @@ function toIndustryDefinition(industry: ProductIndustry): IndustryDefinition {
     }
     return {
         visibility: "public",
-        generatedModels: Object.keys(industry.categories),
         ...industry,
+        generatedModels: Object.keys(industry.categories),
         roles: "standard",
     };
 }

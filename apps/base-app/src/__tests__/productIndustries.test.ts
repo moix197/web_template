@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { CategoryConfig, ProductIndustry, ProductSettings } from "@moix197/helpers";
+import type { CategoryConfig, ProductIndustry, ProductServerSettings, ProductSettings } from "@moix197/helpers";
 
 const visits = {
     data: { name: "visits", singularName: { en: "Visit", es: "Visita" }, pluralName: { en: "Visits", es: "Visitas" }, scope: "all" },
@@ -11,7 +11,8 @@ const visits = {
 
 const clinic: ProductIndustry = { key: "clinic", label: { en: "Clinic", es: "Clínica" }, categories: { visits } };
 
-const m = vi.hoisted(() => ({ settings: {} as ProductSettings }));
+const m = vi.hoisted(() => ({ settings: {} as ProductSettings, serverSettings: {} as ProductServerSettings }));
+vi.mock("@moix197/product/server", () => ({ serverSettings: m.serverSettings }));
 vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: m.settings }));
 
 async function load(industry: ProductIndustry) {
@@ -81,5 +82,34 @@ describe("refused product industries", () => {
         await expect(import("@/data/config/configs")).rejects.toThrow(/collides with common category "contacts"/);
         await load(withVisits({ data: { ...visits.data, name: "auditLogs" } }, "auditLogs"));
         await expect(import("@/data/models/models")).rejects.toThrow(/already a hand-written model/);
+    });
+});
+
+describe("a model written in server.ts", () => {
+    const stages = { fields: { title: { type: "String" }, stages: [{ name: "String", done: "Boolean" }] }, indexes: [{ fields: { title: 1 }, unique: true }] } as const;
+    async function visitsModel(models: ProductServerSettings["models"]) {
+        await load(clinic);
+        const mongoose = await import("mongoose");
+        delete mongoose.default.models.GeneratedCategory_visits;
+        Object.assign(m.serverSettings, { models });
+        const { basicModels } = await import("@/data/models/models");
+        return (basicModels as unknown as Record<string, typeof basicModels.contacts>).visits!;
+    }
+    afterAll(() => void Object.assign(m.serverSettings, { models: undefined }));
+
+    it("stores its own fields, and core still ties it and its indexes to the workspace", async () => {
+        const model = await visitsModel({ visits: stages });
+        expect(model.schema.path("stages")).toBeDefined();
+        expect(model.schema.path("tenantId").isRequired).toBe(true);
+        expect(model.schema.indexes().map(([fields]) => Object.keys(fields))).toEqual([["tenantId", "seqId"], ["tenantId", "createdAt"], ["tenantId", "title"]]);
+    });
+
+    it.each<[string, ProductServerSettings["models"], RegExp]>([
+        ["its own tenantId", { visits: { fields: { ...stages.fields, tenantId: { type: "String" } } } }, /"tenantId" is a reserved name/],
+        ["an index across workspaces", { visits: { fields: { title: { type: "String", unique: true } } } }, /spans workspaces/],
+        ["a form field it does not store", { visits: { fields: { stages: ["String"] } } }, /"title" is not one of its fields/],
+        ["a core category", { visits: stages, invoices: stages }, /"invoices": no industry of the product/],
+    ])("refuses %s", async (_name, models, message) => {
+        await expect(visitsModel(models)).rejects.toThrow(message);
     });
 });

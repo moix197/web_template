@@ -19,7 +19,7 @@ function isAlreadyAdded(model: Model<unknown>, name: string): boolean {
  * and collection. Core's paths, hooks and indexes stay as they are. Models are
  * shared by every server bundle of the process: fields already added are kept.
  */
-export function addFieldsToModel<TModel extends Model<never>>(model: TModel, category: string, fields: readonly FieldDef[]): TModel {
+export function addFieldsToModel<TModel extends { readonly modelName: string }>(model: TModel, category: string, fields: readonly FieldDef[]): TModel {
     const target = model as unknown as Model<unknown>;
     const missing = fields.filter(({ name }) => !isAlreadyAdded(target, name));
     if (missing.length === 0) return model;

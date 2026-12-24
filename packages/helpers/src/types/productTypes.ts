@@ -43,16 +43,12 @@ export interface ProductLanguage {
 
 /**
  * An industry of the app's own: core's shape, with these defaults. It gets the
- * standard owner / member / viewer roles, plus the ones `server.ts` adds.
+ * standard owner / member / viewer roles, plus the ones `server.ts` adds. Core
+ * builds each category's data model from its forms, or from `models` in `server.ts`.
  */
-export interface ProductIndustry extends Omit<IndustryDefinition, "roles" | "visibility"> {
+export interface ProductIndustry extends Omit<IndustryDefinition, "roles" | "visibility" | "generatedModels"> {
     /** `"public"` when left out: people can choose it for a new workspace. */
     readonly visibility?: IndustryVisibility;
-    /**
-     * Categories whose data model core builds from the config: all of them when
-     * left out. A category that needs more has its model in `server.ts`.
-     */
-    readonly generatedModels?: readonly string[];
 }
 
 /** A simple field the app adds to a core category: stored, in its forms, and shown to whoever may read the item. */
@@ -132,6 +128,18 @@ export interface ProductEnvRule {
 }
 
 /**
+ * What a category stores, when its forms use fields core cannot build a model
+ * from (lists, nested values, files). Core adds the workspace, the number, the
+ * dates and their indexes.
+ */
+export interface ProductModel {
+    /** A Mongoose schema definition; types by name (`"String"`, `"ObjectId"`) need no import. */
+    readonly fields: Readonly<Record<string, unknown>>;
+    /** Always per workspace: `unique` means unique in one workspace. */
+    readonly indexes?: readonly { readonly fields: Readonly<Record<string, 1 | -1>>; readonly unique?: boolean }[];
+}
+
+/**
  * Settings only the server reads (`@moix197/product/server`). They never reach
  * the browser. Leave out what the app does not need.
  */
@@ -140,4 +148,6 @@ export interface ProductServerSettings {
     readonly sitemap?: readonly ProductSitemapEntry[];
     /** Environment variables to check at startup, after core's own. */
     readonly envRules?: readonly ProductEnvRule[];
+    /** By category of one of the app's own industries. */
+    readonly models?: Readonly<Record<string, ProductModel>>;
 }

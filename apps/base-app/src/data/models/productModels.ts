@@ -1,7 +1,7 @@
 /** What the product folder changes in the model registry (`models.ts`). Server-only. */
 import type { Model } from "mongoose";
-import { addFieldsToModel } from "@moix197/db";
-import type { CategoryConfigMap, ProductCategoryChange } from "@moix197/helpers";
+import { addFieldsToModel, type GeneratedModelSpec } from "@moix197/db";
+import type { CategoryConfigMap, ProductCategoryChange, ProductModel } from "@moix197/helpers";
 import { toFieldDef } from "../../lib/categoryChanges";
 
 type ModelMap = Readonly<Record<string, Model<never>>>;
@@ -22,4 +22,15 @@ export function extendCoreModels(
         extended[key] = addFieldsToModel(model, category, addFields.map(toFieldDef));
     }
     return extended;
+}
+
+/** The registry's specs, with the models `server.ts` writes. Only for the product's own categories. */
+export function withWrittenModels(
+    specs: readonly GeneratedModelSpec[],
+    productCategories: readonly string[],
+    models: Readonly<Record<string, ProductModel>> = {},
+): GeneratedModelSpec[] {
+    const unknown = Object.keys(models).find((category) => !productCategories.includes(category));
+    if (unknown !== undefined) throw new Error(`packages/product/server.ts, models "${unknown}": no industry of the product has this category`);
+    return specs.map((spec) => (Object.hasOwn(models, spec.category) ? { ...spec, model: models[spec.category] } : spec));
 }
