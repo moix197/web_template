@@ -4,6 +4,7 @@ import { useDashboardData } from "@moix197/dashboard";
 import type { DashboardItem } from "@moix197/dashboard";
 import { useState } from "react";
 import { useTenantData } from "@moix197/workspaces";
+import { authSignOut } from "@moix197/auth";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 function DashboardContent() {
@@ -27,6 +28,7 @@ function DashboardContent() {
                     confirmText={uiStrings.nav.createWorkspaceConfirm[locale]}
                     href="/dashboard/workspaces/new"
                     isLoading={false}
+                    otherAction={{ text: uiStrings.auth.logOut[locale], onClick: authSignOut }}
                 />
             )}
         </>

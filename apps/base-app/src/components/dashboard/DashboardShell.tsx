@@ -5,6 +5,7 @@ import {
   SidebarProvider,
   SidebarInset,
   ContentAreaSkeleton,
+  TopBar,
 } from "@moix197/base-ui";
 import { Notification } from "@moix197/notifications";
 import {
@@ -25,7 +26,7 @@ import type { DashboardPageSeed } from "@/lib/dashboardSeed";
 import { LocaleProvider, resolveLocaleFromPreference, uiStrings, useLocale } from "@moix197/i18n";
 import { FaHome } from "@react-icons/all-files/fa/FaHome";
 import { FaServer } from "@react-icons/all-files/fa/FaServer";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useTenantData } from "@moix197/workspaces";
 import {
   readProperty,
@@ -90,6 +91,7 @@ function DashboardLayoutContent({
   const { session } = useUserSessionData();
   const { availableTenants, branding } = useDashboardRoot(); // Get tenant list from DashboardContext (single source of truth)
   const router = useRouter();
+  const { tenantSlug } = useParams();
   const { activeTenant, configState } = useTenantData();
   const { locale } = useLocale();
 
@@ -308,6 +310,10 @@ function DashboardLayoutContent({
           isLoading={shouldShowSkeleton}
         />
         <SidebarInset className="bg-fourth  text-secondary flex-1 min-h-fit">
+          {/* The pages of a workspace bring their own (`[tenantSlug]/layout.tsx`) */}
+          {!tenantSlug && session?.user && (
+            <TopBar user={session.user} onLogout={() => authSignOut()} />
+          )}
           {shouldShowSkeleton || (!rendersPage && !isHydrated) ? <ContentAreaSkeleton /> : children}
         </SidebarInset>
       </SidebarProvider>

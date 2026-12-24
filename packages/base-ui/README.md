@@ -587,5 +587,5 @@ Callbacks passed to `useAutoSave` now resolve with `Promise<AutoSaveResult>` (wa
 
 - No explicit `any` in this package. Shared shapes come from `@moix197/helpers` (`CustomActionDef`, `CommandPaletteConfigDef`, `ItemsTableColumnDef`, `DataRecord`, `ConfigIcon`, ...).
 - Components that read config texts from the dashboard context receive locale-resolved configs (`resolveConfigLocales` has turned `{ en, es }` into strings): use `ResolvedConfigTexts<T>` from helpers (e.g. `ResolvedCustomAction` in `src/types/customActions.ts`).
-- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`; missing or `null` texts fall back to `ConfirmationModal`'s defaults.
+- `SolidButton` forwards the standard button attributes (`ButtonProps`) to the inner `Button`; `confirmationData` is `{ titleText?, bodyText?, confirmText?, closeText?, actionColor? }`; missing or `null` texts fall back to `ConfirmationModal`'s defaults. `ConfirmationModal` also takes `otherAction` (`{ text, onClick }`), a second button that Escape or a click outside never runs (the dashboard's dialogs sign out with it).
 - `SelectionGridRelatedWrapper` reads `SelectionGridComponentProps` (locale-resolved `componentProps` of the related section).

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { uiStrings } from "@moix197/i18n";
 import { readCode, readLink, waitForMail } from "../../support/mail";
 import { readAppName, type Person } from "../../support/people";
@@ -15,6 +16,12 @@ async function askForLink({ page, email }: Person): Promise<void> {
     await expect(page.getByRole("heading", { name: auth.checkYourEmail.en })).toBeVisible();
 }
 
+async function expectSignedOut(page: Page): Promise<void> {
+    await expect(page).toHaveURL(/\/login|\/$/);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+}
+
 test("somebody new signs up with the mailed link and signs out again", async ({ newVisitor }) => {
     const visitor = await newVisitor();
     const { page, email } = visitor;
@@ -26,14 +33,21 @@ test("somebody new signs up with the mailed link and signs out again", async ({ 
     await expect(page.getByText(nav.noWorkspaceWelcome.en)).toBeVisible();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // The menu to sign out is on the pages of a workspace.
-    const workspace = await visitor.createWorkspace();
-    await page.goto(`/dashboard/${workspace.slug}`);
+    // The welcome covers the page, so it offers to sign out itself.
+    await page.getByRole("button", { name: auth.logOut.en, exact: true }).click();
+    await expectSignedOut(page);
+});
+
+test("the menu to sign out is on the pages with and without a workspace", async ({ newPerson }) => {
+    const person = await newPerson();
+    const { page } = person;
+    await page.goto("/dashboard/workspaces/new");
+    await expect(page.getByRole("button", { name: /^User menu for/ })).toHaveCount(1);
+    const workspace = await person.createWorkspace();
+    await person.open(workspace);
     await page.getByRole("button", { name: /^User menu for/ }).click();
     await page.getByText(auth.logOut.en, { exact: true }).click();
-    await expect(page).toHaveURL(/\/login|\/$/);
-    await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/login/);
+    await expectSignedOut(page);
 });
 
 test("a wrong, used or old link does not sign anybody in", async ({ newVisitor }) => {
