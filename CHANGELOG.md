@@ -16,8 +16,14 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **The home page no longer logs refused requests** (403) for members, viewers and other roles without the right to notifications.
 - **`npm run template:update` is clearer.** It names the branch it merges into before it starts, and says at the end to read "Check in your app" in this file. The commit no longer lists conflicts in files the command settled itself; only those left to you are named. The command runs your app's own copy, so this shows from the update after this one.
 
+### Updated
+
+- `cron-parser` 5.11 and `fitty` 2.4.3. A schedule with a day like `15W` now stops with an error; it was read as the 15th before.
+- The GitHub actions behind the checks and both deploy workflows: `checkout` 7, `setup-node` 7, `docker/login-action` 4, `docker/metadata-action` 6, `appleboy/ssh-action` 1.2.
+
 **Check in your app**
 
+- **Do you deploy with these workflows?** Deploy to staging first and look at the log. The actions need a GitHub runner of version 2.327.1 or newer (GitHub's own are; one you host yourself may not be), and the deploy step now downloads its ssh program from GitHub.
 - **Should the daily summary not go to members, viewers or your own roles?** `ENABLE_NOTIFICATION_DIGEST=false` switches it off for everybody. There is no switch per role.
 - **Do your notifications say something a member may not know?** They were stored for that person before, but the bell did not show them. Look at whom your `sendNotification` hooks name as `recipients`.
 - **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays. To mark as read it needs `read` and `readAt` under `update`.
