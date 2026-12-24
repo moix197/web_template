@@ -100,7 +100,7 @@ Everything that makes this app a particular product lives in four reserved folde
 | Page colours, light and dark; quick menu, message box and sign-in links | `packages/product/theme.css` |
 | Menu, footer and social links of the public pages | `packages/product/navigation.ts` |
 | Landing page texts (they mention the name too) | `packages/product/landing.ts`, `faq.tsx` |
-| Text next to the sign-in form | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
+| Text next to the sign-in form, plain or `{ en, es }` | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
 | Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
 | Icons (keep the file names) and own images | `apps/base-app/public/product/` |
 | Industries with their categories, what plans, expenses and add-ons are sold on, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
@@ -393,6 +393,8 @@ Shows upcoming items sorted by a date field (future dates only).
 ```
 
 ### Configuration
+
+A `title` and the `label` of a column are plain text, or one per language: `title: { en: "Next visits", es: "Próximas visitas" }`. A box stays folded when the person changes language; its key comes from the English title.
 
 Create a dedicated home config file for your industry (e.g., `packages/product/workshop/home.ts`):
 

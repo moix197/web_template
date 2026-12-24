@@ -5,6 +5,7 @@ import { useTenantTimezone } from "../../hooks/useTenantTimezone";
 import type { ComponentProps } from "react";
 import { SectionBorder, TableHover } from "@moix197/base-ui";
 import { slugify } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import type { DashboardFilters } from "../../types/dashboard.types";
 import { ListLoadError } from "../ListLoadError";
 import { WidgetSkeleton } from "./WidgetSkeleton";
@@ -12,6 +13,8 @@ import { linkPrefixFromPattern } from "./widgetLinks";
 
 interface RecentItemsWidgetProps {
     title: string;
+    /** Key of the box's stored folded state; from the title when left out. */
+    sectionId?: string;
     category: string;
     limit?: number;
     filters?: DashboardFilters;
@@ -26,6 +29,7 @@ interface RecentItemsWidgetProps {
 
 export function RecentItemsWidget({
     title,
+    sectionId = slugify(title),
     category,
     limit = 5,
     filters = {},
@@ -37,7 +41,7 @@ export function RecentItemsWidget({
 }: RecentItemsWidgetProps) {
     const state = useWidgetData(category, filters);
     const tenantTz = useTenantTimezone();
-    const sectionId = slugify(title);
+    const { locale } = useLocale();
     const sectionBorderProps = {
         title,
         collapsible: true as const,
@@ -76,7 +80,7 @@ export function RecentItemsWidget({
             <SectionBorder {...sectionBorderProps} className="h-full">
                 {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
                 <div className="text-center py-8 text-gray-500">
-                    No items found
+                    {uiStrings.common.noItemsFound[locale]}
                 </div>
             </SectionBorder>
         );

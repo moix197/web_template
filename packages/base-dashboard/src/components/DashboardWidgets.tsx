@@ -14,8 +14,11 @@ import { useUserPreferences } from "../hooks/useUserPreferences";
 import {
     getBoxState,
     buildBoxPatch,
+    slugify,
     type BoxPatch,
+    type ConfigText,
 } from "@moix197/helpers";
+import { translateString, useLocale } from "@moix197/i18n";
 
 /** Widget layout from the home config. */
 type WidgetLayout = { className?: string };
@@ -59,6 +62,7 @@ type DisplayFieldDef = NonNullable<WidgetInputProps["displayFields"]>[number];
 function requireDisplayFields(
     fields: WidgetInputProps["displayFields"],
     context: WidgetContext,
+    locale: string,
 ): { key: string; label: string; type?: string }[] {
     if (fields === undefined) {
         throw new TypeError("Cannot read properties of undefined (reading 'map')");
@@ -66,7 +70,7 @@ function requireDisplayFields(
     return fields.map((field: DisplayFieldDef) => ({
         ...field,
         key: requireWidgetText(field.key, context, "displayFields.key"),
-        label: requireWidgetText(field.label, context, "displayFields.label"),
+        label: requireWidgetText(translateString(field.label, locale), context, "displayFields.label"),
         type: interpolateOptional(field.type, context),
     }));
 }
@@ -75,14 +79,15 @@ function requireDisplayFields(
 export interface DashboardWidgetDef {
     type: "recent" | "stats" | "upcoming";
     props: {
-        title: string;
+        /** Plain text, or one per language. */
+        title: ConfigText;
         category: string;
         statType?: "count" | "sum" | "average";
         field?: string;
         icon?: string;
         limit?: number;
         dateField?: string;
-        displayFields?: ReadonlyArray<{ key: string; label: string; type?: string }>;
+        displayFields?: ReadonlyArray<{ key: string; label: ConfigText; type?: string }>;
         linkPattern?: string;
         filters?: Readonly<Record<string, unknown>>;
     };
@@ -104,6 +109,7 @@ export function DashboardWidgets({
     config,
 }: DashboardWidgetsProps) {
     const { preferences, updatePreference } = useUserPreferences();
+    const { locale } = useLocale();
 
     // Stable callbacks — read/write box open-state via the preferences document.
     const getPersistedState = useCallback(
@@ -133,7 +139,9 @@ export function DashboardWidgets({
         const { props } = widget;
         // Read per known type, so an unknown type stays a no-op.
         const shared = () => ({
-            title: requireWidgetText(props.title, context, "title"),
+            title: requireWidgetText(translateString(props.title, locale), context, "title"),
+            // From the English title: a box stays folded when the language changes.
+            sectionId: slugify(requireWidgetText(translateString(props.title, "en"), context, "title")),
             category: requireWidgetText(props.category, context, "category"),
             filters: interpolateFilters(props.filters, context),
             getPersistedState,
@@ -145,7 +153,7 @@ export function DashboardWidgets({
                     <RecentItemsWidget
                         {...shared()}
                         limit={props.limit}
-                        displayFields={requireDisplayFields(props.displayFields, context)}
+                        displayFields={requireDisplayFields(props.displayFields, context, locale)}
                         linkPattern={interpolateOptionalLink(props.linkPattern, context)}
                         config={config}
                     />
@@ -165,7 +173,7 @@ export function DashboardWidgets({
                         {...shared()}
                         dateField={interpolateOptional(props.dateField, context)}
                         limit={props.limit}
-                        displayFields={requireDisplayFields(props.displayFields, context)}
+                        displayFields={requireDisplayFields(props.displayFields, context, locale)}
                         linkPattern={interpolateOptionalLink(props.linkPattern, context)}
                     />
                 );

@@ -52,6 +52,11 @@ const common = {
     searchOrJumpTo: { en: "Search or jump to...", es: "Buscar o ir a..." },
     loadingRelatedItems: { en: "Loading related items...", es: "Cargando elementos relacionados..." },
     // --- Phase 9.5 additions ---
+    /** An empty home box, and one that lists what comes next */
+    noItemsFound:   { en: "No items found", es: "No se encontraron elementos" },
+    noUpcomingItems: { en: "No upcoming items", es: "No hay próximos elementos" },
+    /** Under the number of a home box that counts */
+    totalItems:     { en: "Total items",    es: "Elementos en total" },
     allItems:       { en: "All items",      es: "Todos los elementos" },
     clear:          { en: "Clear",          es: "Limpiar" },
     clearAll:       { en: "Clear all",      es: "Limpiar todo" },

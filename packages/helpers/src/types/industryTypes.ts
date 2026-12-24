@@ -2,7 +2,7 @@
  * What an industry declares. Core's own industries (`apps/base-app/src/industries`)
  * and the product's (`@moix197/product`) use the same shape. Type-only.
  */
-import type { CategoryConfigMap, ConfigLiteralMap, LocalizedText } from "./config";
+import type { CategoryConfigMap, ConfigLiteralMap, ConfigText, LocalizedText } from "./config";
 
 /**
  * - `billing`: platform billing (subscriptions, checkout and invoices in the system tenant).
@@ -23,14 +23,15 @@ export interface DashboardWidget {
         className?: string; // Tailwind classes like "col-span-1 md:col-span-2 lg:col-span-3"
     };
     props: {
-        title: string;
+        /** Plain text, or one per language. */
+        title: ConfigText;
         category: string;
         statType?: "count" | "sum" | "average";
         field?: string;
         icon?: string;
         limit?: number;
         dateField?: string;
-        displayFields?: Array<{ key: string; label: string; type?: string }>;
+        displayFields?: Array<{ key: string; label: ConfigText; type?: string }>;
         linkPattern?: string;
         /** Item filter; `{userTenantId}`-style placeholders are resolved at read time. */
         filters?: ConfigLiteralMap;

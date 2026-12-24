@@ -925,6 +925,6 @@ The context default uses an unchecked cast (`null as unknown as DashboardContext
 
 #### `DashboardWidgets` rendering change
 
-Each widget type (`RecentItemsWidget`, `StatsWidget`, `UpcomingItemsWidget`) is now rendered with typed, interpolated props resolved from the config. Each switch case in `renderWidget` builds widget-specific typed props, so TypeScript catches missing or mistyped fields before runtime.
+A `title` and a `displayFields` label may be plain text or `{ en, es }` (`ConfigText`); `DashboardWidgets` picks the language and gives each widget a `sectionId` from the English title. Each widget type (`RecentItemsWidget`, `StatsWidget`, `UpcomingItemsWidget`) is now rendered with typed, interpolated props resolved from the config. Each switch case in `renderWidget` builds widget-specific typed props, so TypeScript catches missing or mistyped fields before runtime.
 
 `StatsWidget` resolves its `icon` name through `getWidgetIcon` (`widgets/widgetIcons.ts`, an explicit map; add a name there to use another icon). A widget `linkPattern` keeps `{_id}` through the config-level interpolation; `UpcomingItemsWidget` fills `{field}` placeholders from each row, and `RecentItemsWidget` uses the pattern minus its trailing `{_id}` as the table's id-less link prefix.
