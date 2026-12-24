@@ -39,6 +39,8 @@ describe("server-only product settings", () => {
             `const x = await import("@moix197/product/server");`,
         ]) expect(importsOf(file, source).files).toEqual([SERVER_SETTINGS]);
         expect(importsOf("packages/product/index.ts", `export * from "./server";`).files).toEqual([SERVER_SETTINGS]);
-        expect(importsOf(file, `import type { X } from "@moix197/product/server";`).files).toEqual([]);
+        for (const clause of ["X", "{ X }", "{\n    X,\n}", "* as X"]) expect(importsOf(file, `import type ${clause} from "@moix197/product/server";`).files).toEqual([]);
+        // No semicolons: the type must not hide the line after it
+        expect(importsOf(file, `export type X = { a: number }\nexport { serverSettings } from "@moix197/product/server"`).files).toEqual([SERVER_SETTINGS]);
     });
 });

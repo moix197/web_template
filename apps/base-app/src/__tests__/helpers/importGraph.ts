@@ -6,7 +6,8 @@ const REPO = path.resolve(__dirname, "../../../../..");
 export const APP = "apps/base-app/src";
 const SKIPPED_FOLDERS = new Set(["node_modules", ".next", "dist", ".turbo", "coverage", "__tests__"]);
 const EXTENSIONS = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
-const TYPE_ONLY = /\b(?:import|export)\s+type\s+[^;"']*?\bfrom\s*["'][^"']+["']/g;
+/** Only a whole `import type` / `export type … from`: never past a type declaration into the next import. */
+const TYPE_ONLY = /\b(?:import|export)\s+type\s+(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\}|[\w$]+)\s*from\s*["'][^"']+["']/g;
 const IMPORT = /\b(?:from|import|require)\s*\(?\s*(?:\/\*.*?\*\/\s*)?["'`]([^"'`\n]+)["'`]/g;
 
 export const read = (file: string) => readFileSync(path.join(REPO, file), "utf8");
