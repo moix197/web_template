@@ -27,6 +27,13 @@ const config: Config = {
                 action: "var(--color-action)",
                 "action-hover": "var(--color-action-hover)",
                 link: "var(--color-link)",
+                button: "var(--color-button)",
+                "button-text": "var(--color-button-text)",
+                "button-hover": "var(--color-button-hover)",
+                "button-hover-text": "var(--color-button-hover-text)",
+                "third-dark-text": "var(--color-third-dark-text)",
+                "third-text": "var(--color-third-text)",
+                "accent-text": "var(--color-accent-text)",
                 info: {
                     DEFAULT: "var(--color-info)",
                     border: "var(--color-info-border)",

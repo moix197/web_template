@@ -252,4 +252,15 @@ describe("the way to the settings", () => {
         vi.stubEnv("ENABLED_INDUSTRIES", "workshop");
         expect(await findSettingsPath(String(ana._id))).toBe(open.path);
     });
+
+    it("skips a workspace whose industry the app no longer has", async () => {
+        const ana = await makePerson();
+        const old = await join(ana);
+        // Written past the model, as left by an older version of the app
+        await Tenant.collection.updateOne({ _id: old.tenant._id }, { $set: { industry: "acme" } });
+        await User.updateOne({ _id: ana._id }, { lastSelectedTenantId: old.tenant._id });
+        expect(await findSettingsPath(String(ana._id))).toBe("/dashboard");
+        const open = await join(ana);
+        expect(await findSettingsPath(String(ana._id))).toBe(open.path);
+    });
 });

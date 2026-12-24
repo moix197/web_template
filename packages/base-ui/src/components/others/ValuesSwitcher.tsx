@@ -120,7 +120,7 @@ function ValuesSwitcher({
                                         <SolidButton
                                             href={item?.url}
                                             key={`switcher_item_${index}`}
-                                            className={` bg-gray-700 hover:bg-third p-4 last:mb-0 justify-start whitespace-nowrap`}
+                                            className={` bg-gray-700 p-4 last:mb-0 justify-start whitespace-nowrap`}
                                         >
                                             {item?.label}
                                         </SolidButton>

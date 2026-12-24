@@ -558,13 +558,23 @@ describe("/api/update write-once records", () => {
 describe("/api/delete records to keep", () => {
     const CATEGORIES = ["transactions", "userActivity", "queueJobHistory", "invoices"];
 
-    // An industry without the payments feature has no `transactions` config at all.
-    it.each(CATEGORIES)("refuses %s for a system owner, also when the industry lacks its config", async (category) => {
-        m.configs = {};
+    it.each(CATEGORIES)("refuses %s for a system owner, also when its config forgets preventDelete", async (category) => {
+        m.configs = { [category]: makeCategoryConfig({ data: { model: category, scope: "all" } }) };
         setRequest({ category, id: ITEM_A }, makeUserTenant({ role: "owner" }));
         m.ctx!.userToken = { id: "u1", role: "owner" };
 
         await expect(run(deletePost)).rejects.toMatchObject({ statusCode: 403, translationKey: "errors.deleteNotAllowed" });
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    // An industry without the payments feature has no `transactions` config at all.
+    it.each(CATEGORIES)("answers for %s as for any unknown category when the industry lacks its config", async (category) => {
+        m.configs = {};
+        setRequest({ category, id: ITEM_A }, makeUserTenant({ role: "owner" }));
+        m.ctx!.userToken = { id: "u1", role: "owner" };
+
+        await expect(run(deletePost)).rejects.toMatchObject({ params: { key: "errors.categoryNotFound", statusCode: 404 } });
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
         expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
     });
 

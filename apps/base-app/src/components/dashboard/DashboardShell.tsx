@@ -18,6 +18,7 @@ import {
   AuthProvider,
   SessionInvalidationListener,
   UserSessionDataContainer,
+  authSignOut,
   useUserSessionData,
 } from "@moix197/auth";
 import type { DashboardPageSeed } from "@/lib/dashboardSeed";
@@ -38,9 +39,10 @@ import type {
   ResolvedClientCategoryConfig,
   ResolvedClientConfigMap,
 } from "@moix197/dashboard";
-import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 import { buildCategoryHref } from "@/components/dashboard/buildCategoryHref";
+import { WorkspaceLoadErrorScreen } from "@/components/dashboard/WorkspaceLoadErrorScreen";
 import { useSeedOnce } from "@/components/dashboard/useSeedOnce";
+import { workspaceLoadErrorText } from "@/components/dashboard/workspaceLoadErrorText";
 import { ThemeSyncer } from "@/components/ThemeSyncer";
 import { BrandingSyncer } from "@/components/BrandingSyncer";
 import { DashboardLocaleBridge } from "@/components/DashboardLocaleBridge";
@@ -128,17 +130,25 @@ function DashboardLayoutContent({
 
   const userTenantId = currentUserTenant?.[0]?._id;
 
+  const openWorkspace = (slug: string) => {
+    // Remembered as the one to open on the next visit
+    if (session?.user?.id) {
+      setUserLastTenantSlug(session.user.id, slug);
+    }
+    router.push(`/dashboard/${slug}`);
+  };
+
   // Surface userTenants fetch errors explicitly instead of leaving the layout
   // in an infinite skeleton. Non-redirect fallback — the user stays on the
   // same URL so they can retry with a refresh.
   if (userTenantsStatus.phase === "error") {
     return (
-      <div className="flex h-screen bg-primary items-center justify-center p-6">
-        <WorkspaceLoadErrorAlert
-          error={userTenantsStatus.error}
-          className="max-w-xl"
-        />
-      </div>
+      <WorkspaceLoadErrorScreen
+        error={workspaceLoadErrorText(configState, userTenantsStatus.error)}
+        otherWorkspaces={availableTenants.filter(({ _id }) => _id !== activeTenant?._id)}
+        onOpenWorkspace={({ slug }) => openWorkspace(slug)}
+        onSignOut={authSignOut}
+      />
     );
   }
 
@@ -288,11 +298,7 @@ function DashboardLayoutContent({
             activeItem: activeTenant,
             cb: async (tenant) => {
               if (tenant?._id == activeTenant?._id) return;
-              // Save the selected tenant to user-specific localStorage
-              if (session?.user?.id) {
-                setUserLastTenantSlug(session.user.id, tenant?.slug);
-              }
-              router.push(`/dashboard/${tenant?.slug}`);
+              openWorkspace(tenant?.slug);
             },
           }}
           title={branding.appName}

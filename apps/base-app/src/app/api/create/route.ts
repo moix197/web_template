@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
+import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import type { IdLike } from "@moix197/helpers";
@@ -52,12 +53,11 @@ async function create(): Promise<CreateResponse> {
   const { userToken, userTenant } = ctx;
   // Option B: only this write guard skips for bootstrap categories (no active tenant yet).
   // assertWorkspaceWritable exempts only known billing-off industries from the freeze.
-  const cfgForCreate = getConfigByCategory(
-    userTenant?.tenantId?.industry || null,
-  )[body.category];
-  if (!canCreateWithoutActiveTenant(cfgForCreate)) {
+  const configs = getConfigByCategory(userTenant?.tenantId?.industry || null);
+  if (!canCreateWithoutActiveTenant(configs[body.category])) {
     assertWorkspaceWritable(userTenant, body.category, []);
   }
+  requireCategoryConfig(configs, body.category);
   const {
     activeTenantConfigs,
     cfgForCat,

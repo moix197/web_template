@@ -134,17 +134,17 @@ export function homeTs(key: string): string {
 const widgets: HomeConfig["dashboardWidgets"][string] = [
     {
         type: "stats",
-        props: { title: "Total items", category: ${lit(items)}, statType: "count" },
+        props: { title: { en: "Total items", es: "Total de elementos" }, category: ${lit(items)}, statType: "count" },
     },
     {
         type: "recent",
         props: {
-            title: "Recent activities",
+            title: { en: "Recent activities", es: "Actividades recientes" },
             category: ${lit(activities)},
             limit: 5,
             displayFields: [
-                { key: "title", label: "Title" },
-                { key: "dueDate", label: "Due date" },
+                { key: "title", label: { en: "Title", es: "Título" } },
+                { key: "dueDate", label: { en: "Due date", es: "Vence" } },
             ],
             linkPattern: "/dashboard/{tenantSlug}/${activities}/{_id}",
         },

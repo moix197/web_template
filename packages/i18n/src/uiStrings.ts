@@ -52,6 +52,11 @@ const common = {
     searchOrJumpTo: { en: "Search or jump to...", es: "Buscar o ir a..." },
     loadingRelatedItems: { en: "Loading related items...", es: "Cargando elementos relacionados..." },
     // --- Phase 9.5 additions ---
+    /** An empty home box, and one that lists what comes next */
+    noItemsFound:   { en: "No items found", es: "No se encontraron elementos" },
+    noUpcomingItems: { en: "No upcoming items", es: "No hay próximos elementos" },
+    /** Under the number of a home box that counts */
+    totalItems:     { en: "Total items",    es: "Elementos en total" },
     allItems:       { en: "All items",      es: "Todos los elementos" },
     clear:          { en: "Clear",          es: "Limpiar" },
     clearAll:       { en: "Clear all",      es: "Limpiar todo" },
@@ -595,6 +600,8 @@ const workspace = {
     upgradeNow:             { en: "Upgrade Now",                                     es: "Actualizar ahora" },
     failedToLoadWorkspace:  { en: "Failed to load workspace data",                   es: "Error al cargar los datos del espacio" },
     pleaseRefresh:          { en: "Please refresh the page to try again.",           es: "Por favor actualiza la página para intentarlo de nuevo." },
+    /** Above the list of the person's other workspaces when one does not open */
+    openAnother:            { en: "Open another workspace",                          es: "Abrir otro espacio" },
     viewExistingData:       { en: "view existing data",                              es: "ver los datos existentes" },
     /** Suffix on internal industries in the system owner's "New workspace" select */
     hiddenIndustrySuffix:   { en: "(hidden)",                                        es: "(oculta)" },
@@ -762,6 +769,8 @@ const errors = {
     bulkUpdateTooManyIds:   { en: "Invalid request: at most {{max}} ids per bulk update",        es: "Solicitud inválida: como máximo {{max}} ids por actualización masiva" },
     /** Thrown when the category query parameter is not in the allowed system-category list */
     invalidCategory:        { en: "Invalid category provided",                                   es: "Categoría proporcionada no válida" },
+    /** Thrown when a write names a category the workspace does not have; the same words whether or not it exists elsewhere */
+    categoryNotFound:       { en: "Category not found",                                          es: "Categoría no encontrada" },
     /** Thrown when the userTenant membership is inactive in the selected workspace */
     userNotActiveInWorkspace: { en: "The user is not currently active in the selected workspace", es: "El usuario no está activo en el espacio de trabajo seleccionado" },
     /** Thrown when the tenantId query parameter is missing from getUserTenantForSocket */
@@ -859,8 +868,6 @@ const errors = {
 
     // --- Phase 5: Category B — pdf/extract-and-update ---
 
-    /** Thrown when config is not found for the given category */
-    pdfConfigNotFound:      { en: "Config not found for category: {{category}}",                 es: "Configuración no encontrada para la categoría: {{category}}" },
     /** Thrown when the user lacks permission to update the item */
     pdfUpdatePermissionDenied: { en: "You don't have permission to update this item",            es: "No tienes permiso para actualizar este elemento" },
     /** Thrown when pdfExtraction is not configured for the category */

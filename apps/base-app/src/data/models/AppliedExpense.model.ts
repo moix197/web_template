@@ -1,5 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
 import { getNextSeqId } from "@moix197/db";
+import { EXPENSE_CADENCES } from "../choices";
 import Counter from "./Counter.model";
 
 export interface AppliedExpenseDoc {
@@ -77,7 +78,7 @@ const AppliedExpenseSchema = new Schema<AppliedExpenseDoc>(
         },
         cadence: {
             type: String,
-            enum: ["one_time", "per_hour", "per_unit", "monthly", "annual"],
+            enum: EXPENSE_CADENCES,
         },
         category: { type: String, trim: true },
         vendorDisplay: { name: String, email: String, phone: String },

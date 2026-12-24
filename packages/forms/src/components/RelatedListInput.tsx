@@ -138,10 +138,10 @@ function RelatedListInput({
     // Get button color class
     function getButtonColor(color: string | undefined): string {
         const colorMap: Record<string, string> = {
-            green: "bg-green-700 hover:bg-green-600",
-            red: "bg-red-700 hover:bg-red-600",
-            blue: "bg-blue-700 hover:bg-blue-600",
-            yellow: "bg-yellow-700 hover:bg-yellow-600",
+            green: "bg-green-700 hover:bg-green-800",
+            red: "bg-red-700 hover:bg-red-800",
+            blue: "bg-blue-700 hover:bg-blue-800",
+            yellow: "bg-yellow-700 hover:bg-yellow-800",
         };
         return colorMap[String(color)] || "bg-gray-700 hover:bg-gray-600";
     }
@@ -153,7 +153,7 @@ function RelatedListInput({
             {relatedItem?.allowAddNew && !showInlineForm && (
                 <div className="pb-6 border-gray-700">
                     <SolidButton
-                        className="w-full bg-blue-700 hover:bg-blue-600"
+                        className="w-full bg-blue-700 hover:bg-blue-800"
                         onClick={() => {
                             if (relatedItem?.useInlineForm) {
                                 setShowInlineForm(true);
@@ -402,10 +402,10 @@ function RelatedListInput({
         <div className="w-full">
             <SectionBorder>
                 <SolidButton
-                    className="w-full bg-fourth"
+                    className="w-full !bg-fourth hover:!bg-gray-hover"
                     onClick={() => setOpenModal(true)}
                 >
-                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-secondary">
+                    <span className="flex justify-between items-center w-full">
                         <span>
                             <span className="text-[10px] ">review </span>
                             {toDisplayText(relatedItem?.label)}

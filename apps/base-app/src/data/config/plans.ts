@@ -2,6 +2,7 @@ import { FaArchive } from "@react-icons/all-files/fa/FaArchive";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 import { defineCategoryConfig } from "@moix197/helpers";
 import { planListNames, productExtras } from "../../lib/productExtras";
+import { PLAN_INTERVAL_OPTIONS, UNLIMITED_PLAN_OPTION } from "../choices";
 
 const plans = defineCategoryConfig({
   data: {
@@ -167,7 +168,7 @@ const plans = defineCategoryConfig({
           name: "currency",
           label: { en: "Currency", es: "Moneda" },
           placeholder: { en: "Select the pla currency", es: "Selecciona la moneda del plan" },
-          defaultValue: "usd",
+          defaultValue: "USD",
           type: "select",
           validation: "text",
           options: [
@@ -183,13 +184,7 @@ const plans = defineCategoryConfig({
           defaultValue: "once",
           type: "select",
           validation: "text",
-          options: [
-            { value: "once", name: { en: "Once", es: "Una vez" } },
-            { value: "unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "month", name: { en: "monthly", es: "mensual" } },
-            { value: "year", name: { en: "annual", es: "anual" } },
-          ],
+          options: [...PLAN_INTERVAL_OPTIONS],
         },
 
         /*{
@@ -343,14 +338,7 @@ const plans = defineCategoryConfig({
           placeholder: { en: "Select the interval of your plan", es: "Selecciona el intervalo de tu plan" },
           type: "searchableSelect",
           validation: "text",
-          options: [
-            { value: "once", name: { en: "once", es: "una vez" } },
-            { value: "day", name: { en: "Day", es: "Dia" } },
-            { value: "week", name: { en: "Week", es: "Semana" } },
-            { value: "month", name: { en: "Month", es: "Mes" } },
-            { value: "year", name: { en: "Year", es: "Ano" } },
-            { value: "unlimited", name: { en: "unlimited", es: "ilimitado" } },
-          ],
+          options: [...PLAN_INTERVAL_OPTIONS, UNLIMITED_PLAN_OPTION],
         },
         ...(productExtras
           ? [

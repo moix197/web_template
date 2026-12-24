@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Button } from "./Button";
 import type { ButtonProps } from "./Button";
+import { getButtonTextClasses } from "./buttonColours";
 import { Link } from "@moix197/next-ui";
 import { ConfirmationModal } from "../modals/ConfirmationModal";
 import { HoverTooltip } from "../popovers/HoverTooltip";
@@ -144,8 +145,8 @@ const SolidButton = ({
     const base =
         "whitespace-nowrap cursor-pointer flex uppercase w-full focus:ring-0 ring-0 disabled:opacity-60 disabled:cursor-not-allowed";
     const defaults =
-        "text-white bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:text-secondary dark:hover:text-primary text-xs min-h-auto min-w-auto";
-    const finalClassName = `${base} ${defaults} ${className}`;
+        "bg-button hover:bg-button-hover text-xs min-h-auto min-w-auto";
+    const finalClassName = `${base} ${defaults} ${getButtonTextClasses(className)} ${className}`;
 
     const buttonProps = {
         className: finalClassName,

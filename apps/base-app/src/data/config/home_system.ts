@@ -12,7 +12,7 @@ export const homeSystemConfig: HomeConfig = {
             {
                 type: "stats",
                 props: {
-                    title: "Total Books",
+                    title: { en: "Total Books", es: "Total de Libros" },
                     category: "books",
                     statType: "count",
                     icon: "FaBook",
@@ -21,13 +21,13 @@ export const homeSystemConfig: HomeConfig = {
             {
                 type: "recent",
                 props: {
-                    title: "Recent Books",
+                    title: { en: "Recent Books", es: "Libros Recientes" },
                     category: "books",
                     limit: 5,
                     displayFields: [
-                        { key: "title", label: "Title" },
-                        { key: "author", label: "Author" },
-                        { key: "status", label: "Status" },
+                        { key: "title", label: { en: "Title", es: "Título" } },
+                        { key: "author", label: { en: "Author", es: "Autor" } },
+                        { key: "status", label: { en: "Status", es: "Estado" } },
                     ],
                     linkPattern: "/dashboard/{tenantSlug}/books/{_id}",
                 },
@@ -35,7 +35,7 @@ export const homeSystemConfig: HomeConfig = {
             {
                 type: "stats",
                 props: {
-                    title: "Total Tenants",
+                    title: { en: "Total Tenants", es: "Total de Espacios" },
                     category: "tenants",
                     statType: "count",
                     icon: "FaBuilding",
@@ -46,7 +46,7 @@ export const homeSystemConfig: HomeConfig = {
             {
                 type: "stats",
                 props: {
-                    title: "Total Books",
+                    title: { en: "Total Books", es: "Total de Libros" },
                     category: "books",
                     statType: "count",
                 },
@@ -56,7 +56,7 @@ export const homeSystemConfig: HomeConfig = {
             {
                 type: "stats",
                 props: {
-                    title: "Total Books",
+                    title: { en: "Total Books", es: "Total de Libros" },
                     category: "books",
                     statType: "count",
                 },

@@ -5,6 +5,7 @@ const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { LifecycleStatusValues } from "@moix197/helpers";
+import { PLAN_INTERVALS } from "../choices";
 import { addPlanFields } from "./planFields";
 
 /**
@@ -37,7 +38,7 @@ const planSchema = new Schema(
         currency: { type: String, default: "USD", uppercase: true },
         interval: {
             type: String,
-            enum: ["once", "unit", "hour", "month", "year", "unlimited"],
+            enum: PLAN_INTERVALS,
             default: "once",
         },
         intervalCount: { type: Number, default: 1 }, // every N intervals

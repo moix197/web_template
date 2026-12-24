@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { Suspense, useState, useCallback } from "react";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { translateString, uiStrings, useLocale } from "@moix197/i18n";
 import "@/config/languages";
 import InputText from "@moix197/forms/src/components/InputText";
 import {
@@ -271,10 +271,10 @@ function LoginContent() {
             <div className="hidden md:flex items-center justify-center bg-primary px-8 py-12">
                 <div className="max-w-xl mx-auto w-full">
                     <h2 className="text-3xl lg:text-4xl font-bold text-secondary mb-4">
-                        {signInPanel.title}
+                        {translateString(signInPanel.title, locale)}
                     </h2>
                     <p className="text-secondary/60 text-base mb-8">
-                        {signInPanel.subtitle}
+                        {translateString(signInPanel.subtitle, locale)}
                     </p>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         {signInPanel.features.map((feature, i) => {
@@ -287,10 +287,10 @@ function LoginContent() {
                                     <Icon className="h-5 w-5 text-third shrink-0 mt-0.5" />
                                     <div>
                                         <p className="font-bold text-third text-sm">
-                                            {feature.title}
+                                            {translateString(feature.title, locale)}
                                         </p>
                                         <p className="text-xs text-secondary/60">
-                                            {feature.description}
+                                            {translateString(feature.description, locale)}
                                         </p>
                                     </div>
                                 </div>

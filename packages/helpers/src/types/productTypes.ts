@@ -4,7 +4,7 @@
  */
 import type { Model, Schema, Types } from "mongoose";
 import type { AiIntent } from "./aiEmailTypes";
-import type { ConfigIcon, ConfigLiteralMap, FieldListSection, FieldOption, LocalizedText, ValidationRuleName } from "./config";
+import type { ConfigIcon, ConfigLiteralMap, ConfigText, FieldListSection, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryRoleSource, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
@@ -24,14 +24,14 @@ export interface ProductBrand {
     readonly emailColor?: string;
 }
 
-/** The panel next to the sign-in form. */
+/** The panel next to the sign-in form. Each text is plain, or one per language (`{ en, es }`). */
 export interface ProductSignInPanel {
-    readonly title: string;
-    readonly subtitle: string;
+    readonly title: ConfigText;
+    readonly subtitle: ConfigText;
     readonly features: readonly {
         readonly icon: ConfigIcon;
-        readonly title: string;
-        readonly description: string;
+        readonly title: ConfigText;
+        readonly description: ConfigText;
     }[];
 }
 

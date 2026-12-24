@@ -89,6 +89,10 @@ type SideNavProps = {
   isLoading?: boolean;
 };
 
+/** The menu is dark in both modes, so its small buttons need the menu's light text. */
+const NAV_ACTION_TEXT =
+  "text-primary dark:text-secondary hover:text-primary dark:hover:text-secondary";
+
 function SideNav({
   navItems = [] as NavItem[],
   workspaceData,
@@ -354,7 +358,7 @@ function SideNav({
                           key={`nav-action-${actionIndex}`}
                           asChild
                           showOnHover
-                          className="md:opacity-100 hover:text-third"
+                          className={cn(NAV_ACTION_TEXT, "md:opacity-100")}
                         >
                           <Link
                             href={action.href}
@@ -367,6 +371,7 @@ function SideNav({
                         <SidebarMenuAction
                           key={`nav-action-${actionIndex}`}
                           showOnHover
+                          className={NAV_ACTION_TEXT}
                           onClick={action.onClick}
                         >
                           {action.icon && <action.icon />}

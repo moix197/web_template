@@ -51,19 +51,24 @@ export async function openWorkspace(industry: string, plan: Record<string, unkno
     return { owner, tenantId, rivalId: rival._id, catalog, addPerson, add };
 }
 
-/** What `/api/create` answers to this person. */
-export async function create(person: Row, tenantId: Id, category: string, data: Record<string, unknown>) {
-    const { POST } = await import("@/app/api/create/route");
+/** What a route answers to this person. */
+export async function post(path: string, route: (request: Request) => Promise<Response>, person: Row, body: Record<string, unknown>) {
     const { name, value } = await encodeSessionToken({
         token: { id: String(person._id), sub: String(person._id), name: String(person.name), email: String(person.account), role: String(person.role) },
         secureCookie: false,
         maxAgeSeconds: 3600,
         secret: TEST_SECRET,
     });
-    const response = await POST(new Request("http://localhost/api/create", {
+    const response = await route(new Request(`http://localhost/api/${path}`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie: `${name}=${value}` },
-        body: JSON.stringify({ category, data, activeTenant: { _id: String(tenantId) } }),
+        body: JSON.stringify(body),
     }));
     return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+/** What `/api/create` answers to this person. */
+export async function create(person: Row, tenantId: Id, category: string, data: Record<string, unknown>) {
+    const { POST } = await import("@/app/api/create/route");
+    return post("create", POST, person, { category, data, activeTenant: { _id: String(tenantId) } });
 }

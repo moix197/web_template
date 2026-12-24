@@ -1,6 +1,7 @@
 // models/Book.model.ts
 import mongoose from "mongoose";
 import type { InferSchemaType, Model } from "mongoose";
+import { BOOK_PAGE_TYPES } from "../choices";
 
 const bookSchema = new mongoose.Schema(
     {
@@ -100,7 +101,7 @@ const bookSchema = new mongoose.Schema(
                 title: { type: String, required: true },
                 type: {
                     type: String,
-                    enum: ["frontCover", "backCover", "page"],
+                    enum: BOOK_PAGE_TYPES,
                     required: true,
                 },
                 content: { type: String, required: true },
