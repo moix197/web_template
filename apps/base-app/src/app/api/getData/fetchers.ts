@@ -1,3 +1,4 @@
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { redactJobHistoryRecord } from "@moix197/queue/src/jobDataRedaction";
 import { basicModels } from "@/data/models/models";
 import {
@@ -762,7 +763,8 @@ async function canReadItem(
         limit: 1,
         skip: undefined,
     });
-    return Array.isArray(rows) && rows.length > 0;
+    // A read pinned to the caller's own membership answers with that one, whichever was asked for
+    return Array.isArray(rows) && rows.some((row) => String(readProperty(row, "_id")) === itemId.toLowerCase());
 }
 
 // Children link to their parent through the `scope` / `scopeId` convention

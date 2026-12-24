@@ -105,6 +105,13 @@ describe("parent-scoped comments (technician/apprentice: comments.read { appoint
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 
+    it("reads nothing when the parent read answers with another record than the one asked for", async () => {
+        mocks.parentRows = [{ _id: OTHER_APPOINTMENT }];
+        const result = await readAs("apprentice", "comments", { parentCategory: "appointments", parentItemId: APPOINTMENT });
+        expect(result.allowed).toBe(false);
+        expect(dbCalls("comments")).toEqual([]);
+    });
+
     it.each(["not-an-id", "", `${APPOINTMENT}x`])("rejects a non-ObjectId parentItemId %j", async (parentItemId) => {
         const result = await readAs("apprentice", "comments", { parentCategory: "appointments", parentItemId });
         expect(result.allowed).toBe(false);
