@@ -1,6 +1,7 @@
 // Scheduled Job Helpers
 // Business logic for global recurring jobs
 
+import { getMailConfig } from "../config";
 import { sendCustomEmail } from "../mailer";
 import { processInBatchesWithProgress } from "@moix197/helpers";
 import { logger } from "@moix197/observability/server";
@@ -535,7 +536,7 @@ function generateNotificationDigestEmail(
             const linkHtml = notif.relatedItem?.category
                 ? `
                 <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/${escapeHtml(notif.relatedItem.category)}/${escapeHtml(notif.relatedItem.itemId)}"
-                   style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                   style="color: ${getMailConfig().accentColor}; text-decoration: none; font-weight: 500;">
                     ${translateString(content.viewLabel, locale)} &rarr;
                 </a>
             `
@@ -595,7 +596,7 @@ function generateNotificationDigestEmail(
 
                     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
                         <a href="${baseUrl}/dashboard"
-                           style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                           style="display: inline-block; background: ${getMailConfig().accentColor}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                             ${translateString(content.viewAllLabel, locale)}
                         </a>
                     </div>
@@ -662,7 +663,7 @@ function generateTasksDigestEmail(user: DigestUser, tasks: DigestTask[], locale:
                         ${translateString(content.dueLabel, locale)} ${dueDate} &bull; ${translateString(content.priorityLabel, locale)} ${escapeHtml(task.priority || "normal")} &bull; ${translateString(content.statusLabel, locale)} ${escapeHtml(task.status || "pending")}
                     </div>
                     <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/tasks/${escapeHtml(task._id)}"
-                       style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                       style="color: ${getMailConfig().accentColor}; text-decoration: none; font-weight: 500;">
                         ${translateString(content.viewTaskLabel, locale)} &rarr;
                     </a>
                 </div>
@@ -702,7 +703,7 @@ function generateTasksDigestEmail(user: DigestUser, tasks: DigestTask[], locale:
 
                     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
                         <a href="${baseUrl}/dashboard"
-                           style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                           style="display: inline-block; background: ${getMailConfig().accentColor}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                             ${translateString(content.viewAllLabel, locale)}
                         </a>
                     </div>

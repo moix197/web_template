@@ -17,6 +17,8 @@ export interface ProductBrand {
     readonly themeColor: string;
     /** Installed-app splash screen (hex). */
     readonly backgroundColor: string;
+    /** Buttons and links in emails (6-digit hex); blue when not set. */
+    readonly emailColor?: string;
 }
 
 /** The panel next to the sign-in form. */

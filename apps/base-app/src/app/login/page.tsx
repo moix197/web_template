@@ -139,7 +139,7 @@ function LoginContent() {
             return (
                 <div className="text-center py-4">
                     <div className="flex justify-center mb-4">
-                        <HiOutlineMail className="h-12 w-12 text-blue-500" />
+                        <HiOutlineMail className="h-12 w-12 text-link" />
                     </div>
                     <h3 className="text-lg font-semibold mb-2">
                         {uiStrings.auth.enterYourCode[locale]}
@@ -172,7 +172,7 @@ function LoginContent() {
                     </p>
                     <SolidButton
                         onClick={handleTryDifferentEmail}
-                        className="!bg-transparent !text-blue-500 text-sm mt-4 hover:underline !p-0 !shadow-none"
+                        className="!bg-transparent !text-link text-sm mt-4 hover:underline !p-0 !shadow-none"
                     >
                         {uiStrings.auth.tryDifferentEmail[locale]}
                     </SolidButton>
@@ -198,7 +198,7 @@ function LoginContent() {
                 </p>
                 <SolidButton
                     onClick={handleTryDifferentEmail}
-                    className="!bg-transparent !text-blue-500 text-sm mt-6 hover:underline !p-0 !shadow-none"
+                    className="!bg-transparent !text-link text-sm mt-6 hover:underline !p-0 !shadow-none"
                 >
                     {uiStrings.auth.tryDifferentEmail[locale]}
                 </SolidButton>

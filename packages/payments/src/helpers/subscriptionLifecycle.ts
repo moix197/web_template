@@ -28,6 +28,7 @@ import {
 import { checkDateNotification, escapeHtml } from "@moix197/helpers";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
+import { getMailConfig } from "@moix197/mailer/config";
 import type { InitializePaymentProvider } from "./subscription";
 import {
     toDate,
@@ -565,7 +566,7 @@ function generateTrialExpiredEmailBody(
             </p>
 
             <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${tenantSlug}/tenants/${tenantId}"
-               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+               style="background:${getMailConfig().accentColor};color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
                 Upgrade to Restore Full Access
             </a>
 
@@ -603,7 +604,7 @@ function generateTrialExpiredEmailBodyEs(
             </p>
 
             <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${tenantSlug}/tenants/${tenantId}"
-               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+               style="background:${getMailConfig().accentColor};color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
                 Actualizar para Restaurar el Acceso Completo
             </a>
 
@@ -632,7 +633,7 @@ function generateTrialWarningEmailBody(
             <p>Your free trial for ${tenantName} will expire in <strong>${daysRemaining} days</strong> on ${expiryDate}.</p>
             <p>Upgrade now to continue enjoying all features without interruption.</p>
             <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${tenantSlug}/tenants/${tenantId}"
-               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+               style="background:${getMailConfig().accentColor};color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
                 View Plans & Upgrade
             </a>
             <p style="margin-top: 24px; color: #666; font-size: 14px;">
@@ -660,7 +661,7 @@ function generateTrialWarningEmailBodyEs(
             <p>Tu período de prueba gratuito para ${tenantName} vencerá en <strong>${daysRemaining} días</strong> el ${expiryDate}.</p>
             <p>Actualiza ahora para seguir disfrutando de todas las funciones sin interrupciones.</p>
             <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${tenantSlug}/tenants/${tenantId}"
-               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+               style="background:${getMailConfig().accentColor};color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
                 Ver Planes y Actualizar
             </a>
             <p style="margin-top: 24px; color: #666; font-size: 14px;">

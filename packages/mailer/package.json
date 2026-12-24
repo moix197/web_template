@@ -5,6 +5,7 @@
   "main": "index.ts",
   "exports": {
     ".": "./index.ts",
+    "./config": "./config.ts",
     "./server": "./server.ts"
   },
   "scripts": {

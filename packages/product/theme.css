@@ -13,6 +13,13 @@
     --color-error-strong: theme(colors.red.800);
     --color-success: theme(colors.green.600);
     --color-success-strong: theme(colors.green.800);
+    --color-action: theme(colors.blue.600); /* quick-menu button */
+    --color-action-hover: theme(colors.blue.700);
+    --color-link: theme(colors.blue.500); /* sign-in links */
+    --color-info: theme(colors.blue.50); /* message box */
+    --color-info-border: theme(colors.blue.500 / 50%);
+    --color-info-foreground: theme(colors.blue.900);
+    --color-info-icon: theme(colors.blue.600);
 
     /* shadcn/ui variables - HSL format (Hue Saturation% Lightness%) */
     --background: 0 0% 98%; /* matches --color-primary #f9f9f9 */
@@ -57,6 +64,11 @@
     --color-error-strong: theme(colors.red.800);
     --color-success: theme(colors.green.300);
     --color-success-strong: theme(colors.green.600);
+    --color-action: theme(colors.blue.500);
+    --color-action-hover: theme(colors.blue.600);
+    --color-info: theme(colors.blue.900 / 20%);
+    --color-info-foreground: theme(colors.blue.300);
+    --color-info-icon: theme(colors.blue.400);
 
     /* shadcn/ui dark mode variables - HSL format */
     --background: 217 33% 10%; /* matches --color-primary gray.800 */

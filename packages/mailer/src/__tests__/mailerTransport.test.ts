@@ -22,6 +22,7 @@ vi.mock("@moix197/observability/server", () => ({
 }));
 
 import { getMailConfig, setMailConfig } from "../config";
+import { buildInviteEmailContent } from "../helpers/inviteEmailContent";
 import {
     createTransport,
     parseSmtpUrl,
@@ -49,6 +50,7 @@ function makeMailConfig(overrides: Partial<MailConfigShape> = {}): MailConfigSha
         emailFrom: "from@example.com",
         smtpUrl: "",
         appName: "App",
+        accentColor: "#3b82f6",
         ...overrides,
     };
 }
@@ -340,6 +342,27 @@ describe("app name", () => {
         expect(sendMail).toHaveBeenLastCalledWith(expect.objectContaining({ subject: "Sign in to Acme" }));
         expect(buildBrandedEmail("<p>x</p>")).toContain("you're part of Acme.");
         vi.unstubAllEnvs();
+    });
+});
+
+describe("accent colour", () => {
+    const TENANT = { name: "Studio", language: "en" };
+
+    it("colours the sign-in, invite and branded emails", async () => {
+        useMailConfig({ smtpUrl: "smtp://mailpit:1025" });
+        setMailConfig({ accentColor: "#aa0011" });
+        await sendVerificationEmail({ to: "to@example.com", magicLink: "https://app.example.com/l" });
+        const [mail] = sendMail.mock.lastCall as unknown as [{ html: string }];
+        for (const html of [mail.html, buildInviteEmailContent(TENANT, "https://app.example.com/i").body, buildBrandedEmail("<p>x</p>")]) {
+            expect(html).toContain("#aa0011");
+            expect(html).not.toContain("#3b82f6");
+        }
+    });
+
+    it.each(["red", "#fff", `#aa0011;background:url(//evil)`, `"><script>`])("ignores %j, which is not a 6-digit hex colour", (accentColor) => {
+        useMailConfig();
+        setMailConfig({ accentColor });
+        expect(getMailConfig().accentColor).toBe("#3b82f6");
     });
 });
 

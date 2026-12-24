@@ -6,6 +6,8 @@ const config = {
 	smtpUrl: "",
 	/** Name shown in emails that are not given one; the app sets its brand. */
 	appName: "App",
+	/** Buttons, links and headings of emails that are not given a colour (6-digit hex). */
+	accentColor: "#3b82f6",
 };
 
 type MailConfig = typeof config;
@@ -17,6 +19,7 @@ function setMailConfig({
 	emailFrom = "",
 	smtpUrl = "",
 	appName = "",
+	accentColor = "",
 }) {
 	if (awsAccessKeyId) {
 		config.awsAccessKeyId = awsAccessKeyId;
@@ -40,6 +43,11 @@ function setMailConfig({
 
 	if (appName) {
 		config.appName = appName;
+	}
+
+	// Ends up inside style attributes: anything but a plain hex colour is ignored
+	if (/^#[0-9a-f]{6}$/i.test(accentColor)) {
+		config.accentColor = accentColor;
 	}
 }
 

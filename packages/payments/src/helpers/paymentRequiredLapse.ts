@@ -9,6 +9,7 @@
  * @package @moix197/payments
  */
 import { escapeHtml } from "@moix197/helpers";
+import { getMailConfig } from "@moix197/mailer/config";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
 import { updateTenantStatusFromPlan, type UpdateTenantStatusDeps } from "./tenantStatus";
@@ -62,7 +63,7 @@ function paymentRequiredBody(lang: "en" | "es", p: PaymentRequiredContentParams,
                 <p style="margin: 8px 0 0 0; color: #92400e; font-size: 14px;">${t.detail}</p>
             </div>
             <a href="${process.env.NEXT_PUBLIC_APP_URL}/dashboard/${h.tenantSlug}/tenants/${h.tenantId}"
-               style="background:#3b82f6;color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
+               style="background:${getMailConfig().accentColor};color:white;padding:12px 24px;text-decoration:none;border-radius:8px;display:inline-block;margin-top:16px;">
                 ${t.cta}
             </a>
         </div>

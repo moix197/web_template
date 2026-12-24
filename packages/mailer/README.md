@@ -31,7 +31,7 @@ await sendCustomEmail({
 
 ### Transport configuration (`SMTP_URL` or AWS SES)
 
-`setupMailer()` (`apps/base-app/src/config/setupMailer.ts`) only stores config (the transport values, the sender and `appName`, the brand name used by emails that are not given one); it never validates or throws, so boot is unaffected. The transport is chosen at **send time** by `getMailer()` → `createTransport(getMailConfig())` (`src/transport.ts`):
+`setupMailer()` (`apps/base-app/src/config/setupMailer.ts`) only stores config (the transport values, the sender, `appName`, the brand name used by emails that are not given one, and `accentColor`, the `#rrggbb` colour of buttons and links in emails without a brand colour of their own; anything else keeps the default blue); it never validates or throws, so boot is unaffected. The transport is chosen at **send time** by `getMailer()` → `createTransport(getMailConfig())` (`src/transport.ts`):
 
 | Config | Transport |
 |---|---|

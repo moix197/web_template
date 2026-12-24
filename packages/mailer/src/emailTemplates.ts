@@ -12,11 +12,9 @@ import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
 import { getMailConfig } from "./config";
 
-const DEFAULT_BRAND_COLOR = "#3b82f6";
-
 /** Only 6-digit hex colors are accepted (adjustBrightness parses them). */
 function safeBrandColor(color?: string): string {
-    return color && /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_BRAND_COLOR;
+    return color && /^#[0-9a-f]{6}$/i.test(color) ? color : getMailConfig().accentColor;
 }
 
 /**

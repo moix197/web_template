@@ -9,4 +9,5 @@ export const brand: ProductBrand = {
 	tagline: "Wedding Video Project Management",
 	themeColor: "#1EE5C2",
 	backgroundColor: "#0a0a0a",
+	emailColor: "#3b82f6",
 };

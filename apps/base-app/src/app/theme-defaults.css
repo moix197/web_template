@@ -1,0 +1,18 @@
+/* Colours added after the first apps: their values when an app's `theme.css` does not set them. */
+:root {
+    --color-action: theme(colors.blue.600);
+    --color-action-hover: theme(colors.blue.700);
+    --color-link: theme(colors.blue.500);
+    --color-info: theme(colors.blue.50);
+    --color-info-border: theme(colors.blue.500 / 50%);
+    --color-info-foreground: theme(colors.blue.900);
+    --color-info-icon: theme(colors.blue.600);
+}
+
+.dark {
+    --color-action: theme(colors.blue.500);
+    --color-action-hover: theme(colors.blue.600);
+    --color-info: theme(colors.blue.900 / 20%);
+    --color-info-foreground: theme(colors.blue.300);
+    --color-info-icon: theme(colors.blue.400);
+}
