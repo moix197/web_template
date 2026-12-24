@@ -5,11 +5,14 @@ import { expect, test } from "../../support/test";
 const contact = makeContact("Secret Customer");
 
 /** Everything the app sends to this page from now on, whether it is shown or not. */
-function listenTo(page: Page): () => Promise<string> {
+async function listenTo(page: Page): Promise<() => Promise<string>> {
     const texts: Promise<string>[] = [];
-    page.on("response", (response) => {
-        // A page that is left behind takes its answers with it.
-        if (response.url().includes("/api/")) texts.push(response.text().catch(() => ""));
+    await page.route("**/api/**", async (route) => {
+        // Read before the page gets it: a page that is left loses the answers it did not read yet.
+        const answer = route.fetch();
+        texts.push(answer.then((response) => response.text()));
+        // The page that asked may be gone by now.
+        await route.fulfill({ response: await answer }).catch(() => {});
     });
     return async () => (await Promise.all(texts)).join("\n");
 }
@@ -31,7 +34,7 @@ test("the owner of one workspace cannot open another's by its address", async ({
     const [annas, bobs] = [await ann.createWorkspace(), await bob.createWorkspace()];
     const { _id } = await ann.create("contacts", annas, contact);
     const { page } = bob;
-    const readAnswers = listenTo(page);
+    const readAnswers = await listenTo(page);
 
     expectPageError(/status of (401|403|404)/);
     for (const address of ["", "/contacts", `/contacts/${_id}`]) {
