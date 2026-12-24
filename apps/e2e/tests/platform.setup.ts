@@ -1,5 +1,6 @@
 import { SYSTEM_OWNER } from "../setup/app";
 import { secretOf } from "../standins/paypal/api";
+import { hasPayments } from "../support/appSettings";
 import type { Person, Workspace } from "../support/people";
 import { SESSION_FILE, savePlatform, type PlatformPlan } from "../support/platform";
 import { expect, test } from "../support/test";
@@ -22,6 +23,7 @@ async function offerPlan(owner: Person, workspace: Workspace, name: string, pric
 }
 
 test("the owner of the platform connects PayPal and offers two plans", async ({ newPerson }) => {
+    test.skip(!hasPayments, "This app switched billing or payments off");
     const owner = await newPerson({ email: SYSTEM_OWNER });
     const system = (await owner.list("tenants")).find(({ slug }) => slug === "system");
     if (!system) throw new Error("The owner of the platform does not see its workspace");

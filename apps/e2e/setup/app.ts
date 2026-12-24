@@ -5,14 +5,16 @@ import path from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { WEBHOOK_ID } from "../standins/paypal/messages";
 import { cleanEnv } from "./cleanEnv.mjs";
+import { testSettings } from "../support/appSettings";
 import { openOwnDatabase, type TestDatabase } from "./database";
 
 export const SYSTEM_OWNER = "system-owner@example.com";
 /** Playwright empties `.output/results` itself; the app's log and uploads are beside it. */
-const OUTPUT = path.join(import.meta.dirname, "../.output");
+export const OUTPUT = path.join(import.meta.dirname, "../.output");
 const BUILT_APP = path.join(import.meta.dirname, "../../base-app/.next/standalone/apps/base-app");
 const SOURCE = path.join(import.meta.dirname, "../../base-app");
 const START_LIMIT_MS = 60_000;
+const STOP_LIMIT_MS = 10_000;
 
 interface AppOptions {
     port: number;
@@ -26,6 +28,8 @@ function appSettings({ port, smtpPort, paypalPort, database }: AppOptions): Reco
     const url = `http://127.0.0.1:${port}`;
     const secret = randomBytes(32).toString("hex");
     return {
+        // First, so that the app cannot replace one of core's.
+        ...testSettings.environment,
         PORT: String(port),
         HOSTNAME: "127.0.0.1",
         BASE_URL: url,
@@ -63,7 +67,11 @@ async function waitUntilHealthy(url: string, server: ChildProcess): Promise<void
 function stopApp(server: ChildProcess): Promise<void> {
     if (server.exitCode !== null || server.signalCode !== null) return Promise.resolve();
     return new Promise((resolve) => {
-        server.once("exit", () => resolve());
+        const force = setTimeout(() => server.kill("SIGKILL"), STOP_LIMIT_MS);
+        server.once("exit", () => {
+            clearTimeout(force);
+            resolve();
+        });
         server.kill();
     });
 }

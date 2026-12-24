@@ -1,6 +1,7 @@
 import { uiStrings } from "@moix197/i18n";
 import { expectAccessible } from "../../support/accessibility";
-import { unique } from "../../support/people";
+import { contactTexts } from "../../support/appSettings";
+import { makeContact, unique } from "../../support/people";
 import { rowOf } from "../../support/screens";
 import { expect, test } from "../../support/test";
 
@@ -20,7 +21,7 @@ test("the main pages of the dashboard are accessible", async ({ newPerson }) => 
     const owner = await newPerson();
     const workspace = await owner.createWorkspace();
     const name = unique("Grace");
-    const { _id } = await owner.create("contacts", workspace, { displayName: name, email: "grace@example.com", kind: "person", defaultCurrency: "USD", roles: ["customer"] });
+    const { _id } = await owner.create("contacts", workspace, makeContact(name));
     const { page } = owner;
 
     await owner.open(workspace);
@@ -32,11 +33,11 @@ test("the main pages of the dashboard are accessible", async ({ newPerson }) => 
     await expectAccessible(page, "a list");
 
     await owner.open(workspace, `/contacts/${_id}`);
-    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(name);
+    await expect(page.getByRole("textbox", { name: contactTexts.name, exact: true })).toHaveValue(name);
     await expectAccessible(page, "an item");
 
     await owner.open(workspace, "/contacts/new");
-    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: contactTexts.name, exact: true })).toBeVisible();
     await expectAccessible(page, "a form for a new item");
 
     await owner.open(workspace, "/manage");

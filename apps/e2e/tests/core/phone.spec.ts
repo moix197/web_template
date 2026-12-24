@@ -1,6 +1,7 @@
 import { devices, type Page } from "@playwright/test";
 import { uiStrings } from "@moix197/i18n";
 import { readLink, waitForMail } from "../../support/mail";
+import { contactTexts } from "../../support/appSettings";
 import { unique } from "../../support/people";
 import { expect, test } from "../../support/test";
 
@@ -27,13 +28,16 @@ test("signing in and adding a contact on a phone", async ({ newVisitor }) => {
     // The side menu is closed on a phone.
     await expect(page.getByRole("link", { name: nav.home.en, exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: nav.toggleNavigationMenu.en }).tap();
-    await page.getByRole("button", { name: "Library" }).tap();
-    await page.getByRole("link", { name: /^contacts$/i }).tap();
-    await expect(page).toHaveURL(/\/contacts$/);
-    await expectFits(page);
+    await expect(page.getByRole("link", { name: nav.home.en, exact: true })).toBeVisible();
+    if (contactTexts.menu) {
+        await page.getByRole("button", { name: "Library" }).tap();
+        await page.getByRole("link", { name: contactTexts.menu, exact: true }).tap();
+        await expect(page).toHaveURL(/\/contacts$/);
+        await expectFits(page);
+    }
 
     const name = unique("Grace");
     await person.open(workspace, "/contacts/new");
-    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await page.getByRole("textbox", { name: contactTexts.name, exact: true }).fill(name);
     await expectFits(page);
 });

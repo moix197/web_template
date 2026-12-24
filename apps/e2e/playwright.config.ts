@@ -13,6 +13,8 @@ export default defineConfig({
     retries: 0,
     forbidOnly: isCi,
     timeout: 60_000,
+    // Before the CI job's own limit, so that the report is still written.
+    globalTimeout: 10 * 60_000,
     expect: { timeout: 15_000 },
     reporter: [["list"], ["html", { open: "never", outputFolder: "./.output/report" }], ...(isCi ? [["github"] as const] : [])],
     use: {
@@ -26,8 +28,9 @@ export default defineConfig({
     },
     projects: [
         { name: "setup", testMatch: "platform.setup.ts" },
-        { name: "core", testDir: "./tests/core", dependencies: ["setup"] },
-        { name: "example app", testDir: "./tests/example", dependencies: ["setup"] },
-        { name: "this app", testDir: "./tests/product", dependencies: ["setup"] },
+        { name: "payments", testMatch: "core/payments.spec.ts", dependencies: ["setup"] },
+        { name: "core", testDir: "./tests/core", testIgnore: "payments.spec.ts" },
+        { name: "example app", testDir: "./tests/example" },
+        { name: "this app", testDir: "./tests/product" },
     ],
 });

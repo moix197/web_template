@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, type APIResponse, type BrowserContext, type Page } from "@playwright/test";
 import { isRecord } from "../setup/isRecord";
+import { testSettings } from "./appSettings";
 import { readCode, readLink, waitForMail } from "./mail";
 import { readSetting } from "./settings";
 
@@ -14,6 +15,11 @@ export type Item = Record<string, unknown> & { _id: string };
 
 /** Different in every test and every run, so tests never meet each other's data. */
 export const unique = (word: string) => `${word} ${randomBytes(4).toString("hex")}`;
+
+/** A contact who can buy, with what the app requires on top. */
+export const makeContact = (displayName: string) => ({
+    displayName, email: "grace@example.com", kind: "person", defaultCurrency: "USD", roles: ["customer"], ...testSettings.contact,
+});
 
 const isItem = (value: unknown): value is Item => isRecord(value) && typeof value._id === "string";
 
@@ -111,8 +117,9 @@ export class Person {
         return (await this.readList("roles", workspace)).filter(isRecord).map(({ value }) => String(value));
     }
 
-    /** Invites `guest` through the app and lets them accept by the mailed link's token. */
-    async addMember(guest: Person, workspace: Workspace, role: string): Promise<void> {
+    /** Invites `guest` through the app and lets them accept by the mailed link's token. Returns the id of the new membership. */
+    async addMember(guest: Person, workspace: Workspace, role: string): Promise<string> {
+        const before = (await this.list("userTenants", workspace)).map(({ _id }) => _id);
         const invited = await this.post("/api/generateWorkspaceInvite", { activeTenant: { _id: workspace.id }, data: { account: guest.email, role } });
         expect(invited.body.err, `inviting: ${String(invited.body.message)}`).toBeFalsy();
         // The first mail was the sign-in code.
@@ -120,13 +127,25 @@ export class Person {
         const { token, tenantId } = Object.fromEntries(link.searchParams);
         const accepted = await guest.post("/api/acceptinvite", { token, tenantId });
         expect(accepted.body.err, `accepting: ${String(accepted.body.message)}`).toBeFalsy();
+        const added = (await this.list("userTenants", workspace)).find(({ _id }) => !before.includes(_id));
+        if (!added) throw new Error("The new member is not in the list of members");
+        return added._id;
     }
 }
 
-/** Fails unless the app refused: an error status or `err`. */
-export function expectRefused({ status, body }: Answer, what: string): void {
-    expect(status >= 400 || body.err === true, `${what} is refused, the app said ${status} ${JSON.stringify(body)}`).toBe(true);
+const REFUSED = [200, 400, 401, 403, 404];
+
+/** Fails unless the app said no. A crash (500) or too many requests (429) is no refusal. */
+export function expectRefused({ status, body }: Answer, what: string, statuses = REFUSED): void {
+    expect(statuses.includes(status) && body.err === true, `${what} is refused, the app said ${status} ${JSON.stringify(body)}`).toBe(true);
 }
+
+/**
+ * KNOWN GAP: somebody outside the workspace, or who touches its last owner, gets
+ * the answer of a crash (500), not of a refusal. So a test that uses this must
+ * also show that the same request works for the right person, or that nothing changed.
+ */
+export const expectRefusedLikeCrash = (answer: Answer, what: string) => expectRefused(answer, what, [...REFUSED, 500]);
 
 /** The app's name, from the manifest every visitor can read. */
 export async function readAppName(person: Person): Promise<string> {

@@ -1,18 +1,12 @@
 // The example product (`packages/product/services`): orders, their visits and the plans sold on them.
 // An app that replaced it skips these; its own tests go in `tests/product`.
 import type { Locator } from "@playwright/test";
-import { expectRefused, unique, type Item, type Person, type Workspace } from "../../support/people";
+import { EXAMPLE_INDUSTRY, hasExampleProduct } from "../../support/appSettings";
+import { expectRefused, makeContact, unique, type Item, type Person, type Workspace } from "../../support/people";
 import { choose, rowOf } from "../../support/screens";
 import { expect, test } from "../../support/test";
 
-const EXAMPLE = "services";
-
-test.beforeEach(async ({ newPerson }) => {
-    const industries = await (await newPerson()).listIndustries();
-    test.skip(!industries.includes(EXAMPLE), "This app replaced the example product");
-});
-
-const customer = (displayName: string) => ({ displayName, email: "grace@example.com", kind: "person", defaultCurrency: "USD", roles: ["customer"] });
+test.skip(!hasExampleProduct, "This app replaced the example product");
 
 /** An order's visits belong to it by `scopeId`. */
 const addVisit = (owner: Person, workspace: Workspace, order: Item, title: string) => owner.create("visits", workspace, { title, scopeId: order._id, status: "pending" });
@@ -35,7 +29,7 @@ async function submit({ page }: Person, form: Locator, added: string): Promise<v
 
 test("from a new contact to an order, a visit and a sold plan", async ({ newPerson }) => {
     const owner = await newPerson();
-    const workspace = await owner.createWorkspace(EXAMPLE);
+    const workspace = await owner.createWorkspace(EXAMPLE_INDUSTRY);
     const { page } = owner;
     const [name, title, planName] = [unique("Grace"), unique("Repair"), unique("Yearly")];
     await owner.create("plans", workspace, {
@@ -76,7 +70,7 @@ test("from a new contact to an order, a visit and a sold plan", async ({ newPers
 
 test("a visit is done: the change stays", async ({ newPerson }) => {
     const owner = await newPerson();
-    const workspace = await owner.createWorkspace(EXAMPLE);
+    const workspace = await owner.createWorkspace(EXAMPLE_INDUSTRY);
     const order = await owner.create("orders", workspace, { title: unique("Repair"), status: "active" });
     await addVisit(owner, workspace, order, "First look");
     const { page } = owner;
@@ -93,8 +87,8 @@ test("a visit is done: the change stays", async ({ newPerson }) => {
 
 test("a member works on orders, a viewer only reads them, an assistant only reports on visits", async ({ newPerson }) => {
     const [owner, member, viewer, assistant] = [await newPerson(), await newPerson(), await newPerson(), await newPerson()];
-    const workspace = await owner.createWorkspace(EXAMPLE);
-    const contact = await owner.create("contacts", workspace, customer("Grace"));
+    const workspace = await owner.createWorkspace(EXAMPLE_INDUSTRY);
+    const contact = await owner.create("contacts", workspace, makeContact("Grace"));
     const order = await owner.create("orders", workspace, { title: "Repair", customer: contact._id, status: "active" });
     const visit = await addVisit(owner, workspace, order, "First look");
     await owner.addMember(member, workspace, "member");

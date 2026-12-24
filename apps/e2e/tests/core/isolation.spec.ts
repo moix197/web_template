@@ -1,35 +1,78 @@
-import { uiStrings } from "@moix197/i18n";
-import { expectRefused } from "../../support/people";
+import type { Page } from "@playwright/test";
+import { expectRefused, expectRefusedLikeCrash, makeContact, type Answer, type Item, type Person, type Workspace } from "../../support/people";
 import { expect, test } from "../../support/test";
 
-const contact = { displayName: "Secret Customer", email: "customer@example.com", kind: "person", defaultCurrency: "USD", roles: ["customer"] };
+const contact = makeContact("Secret Customer");
 
-test("the owner of one workspace cannot open, change or delete another's data by its address", async ({ newPerson, expectPageError }) => {
+/** Everything the app sends to this page from now on, whether it is shown or not. */
+function listenTo(page: Page): () => Promise<string> {
+    const texts: Promise<string>[] = [];
+    page.on("response", (response) => {
+        // A page that is left behind takes its answers with it.
+        if (response.url().includes("/api/")) texts.push(response.text().catch(() => ""));
+    });
+    return async () => (await Promise.all(texts)).join("\n");
+}
+
+/** Every way to ask for contacts by the workspace's id. */
+const readContacts = (person: Person, { id }: Workspace): Record<string, () => Promise<Answer>> => ({
+    getData: () => person.get("/api/getData", { category: "contacts", activeTenantId: id }),
+    getBulkData: () => person.post("/api/getBulkData", { activeTenantId: id, requests: [{ category: "contacts" }] }),
+    getAssignedItems: () => person.get("/api/getAssignedItems", { category: "contacts", activeTenantId: id }),
+});
+
+const renameContact = (person: Person, workspace: Workspace, { _id }: Item, displayName: string): Record<string, () => Promise<Answer>> => ({
+    update: () => person.update("contacts", workspace, _id, { displayName }),
+    bulkUpdate: () => person.post("/api/bulkUpdate", { category: "contacts", activeTenant: { _id: workspace.id }, ids: [_id], data: { displayName } }),
+});
+
+test("the owner of one workspace cannot open another's by its address", async ({ newPerson, expectPageError }) => {
+    const [ann, bob] = [await newPerson(), await newPerson()];
+    const [annas, bobs] = [await ann.createWorkspace(), await bob.createWorkspace()];
+    const { _id } = await ann.create("contacts", annas, contact);
+    const { page } = bob;
+    const readAnswers = listenTo(page);
+
+    expectPageError(/status of (401|403|404)/);
+    for (const address of ["", "/contacts", `/contacts/${_id}`]) {
+        await bob.open(annas, address);
+        await expect(page, "Bob is sent to his own workspace").toHaveURL(new RegExp(`/dashboard/${bobs.slug}$`));
+        await expect(page.getByText(annas.name)).toHaveCount(0);
+    }
+    // Her customer, inside his own workspace.
+    const asked = page.waitForResponse((response) => response.url().includes("category=contacts"));
+    await bob.open(bobs, `/contacts/${_id}`);
+    expect(await (await asked).json()).toMatchObject({ result: { value: [] } });
+    await expect(page.getByText(contact.displayName)).toHaveCount(0);
+
+    const answers = await readAnswers();
+    expect(answers, "the app answered this page").toContain(bobs.id);
+    expect(answers).not.toContain(contact.displayName);
+    expect(answers).not.toContain(annas.name);
+});
+
+test("the owner of one workspace cannot read, change or delete another's data without the screens", async ({ newPerson }) => {
     const [ann, bob] = [await newPerson(), await newPerson()];
     const [annas, bobs] = [await ann.createWorkspace(), await bob.createWorkspace()];
     const secret = await ann.create("contacts", annas, contact);
 
-    // On the screens: Ann's workspace, her customer in it, and her customer inside Bob's own workspace.
-    expectPageError(/status of (401|403|404)/);
-    for (const address of [`/${annas.slug}`, `/${annas.slug}/contacts`, `/${annas.slug}/contacts/${secret._id}`, `/${bobs.slug}/contacts/${secret._id}`]) {
-        await bob.page.goto(`/dashboard${address}`);
-        await expect(bob.page.getByRole("button", { name: `${uiStrings.nav.workspace.en} ${bobs.name}` })).toBeVisible();
-        await expect(bob.page.getByRole("link", { name: uiStrings.nav.home.en })).toBeVisible();
-        await expect(bob.page.getByText(contact.displayName)).toHaveCount(0);
-        await expect(bob.page.getByText(annas.name)).toHaveCount(0);
-    }
-
-    // Without the screens: every way to read or write, naming her workspace or his own.
-    expectRefused(await bob.get("/api/getData", { category: "contacts", activeTenantId: annas.id }), "reading her contacts");
-    expectRefused(await bob.get("/api/getFilteredConfigs", { tenantSlug: annas.slug }), "opening her workspace");
+    for (const [route, ask] of Object.entries(readContacts(bob, annas))) expectRefusedLikeCrash(await ask(), `reading her contacts with ${route}`);
+    expectRefusedLikeCrash(await bob.get("/api/getFilteredConfigs", { tenantSlug: annas.slug }), "opening her workspace");
+    expectRefusedLikeCrash(await bob.post("/api/create", { category: "contacts", activeTenant: { _id: annas.id }, data: contact }), "adding a contact to her workspace");
     for (const workspace of [annas, bobs]) {
-        expectRefused(await bob.update("contacts", workspace, secret._id, { displayName: "Changed" }), "changing her contact");
-        expectRefused(await bob.remove("contacts", workspace, secret._id), "deleting her contact");
+        for (const [route, ask] of Object.entries(renameContact(bob, workspace, secret, "Changed"))) expectRefusedLikeCrash(await ask(), `changing her contact with ${route}`);
+        expectRefusedLikeCrash(await bob.remove("contacts", workspace, secret._id), "deleting her contact");
     }
-    expectRefused(await bob.post("/api/create", { category: "contacts", activeTenant: { _id: annas.id }, data: contact }), "adding a contact to her workspace");
-
+    const byFilter = { activeTenantId: bobs.id, requests: [{ category: "contacts", filters: JSON.stringify({ _id: secret._id }) }] };
+    expect((await bob.post("/api/getBulkData", byFilter)).body).toMatchObject({ result: { results: { contacts: { value: [] } } } });
     expect(await bob.list("contacts", bobs)).toEqual([]);
     expect(await ann.list("contacts", annas)).toEqual([expect.objectContaining({ _id: secret._id, displayName: contact.displayName })]);
+
+    // The same requests work for Ann, so they were refused because of who asked.
+    for (const [route, ask] of Object.entries({ ...readContacts(ann, annas), ...renameContact(ann, annas, secret, "By Ann") })) {
+        expect(await ask(), `Ann with ${route}`).toMatchObject({ status: 200, body: { err: false } });
+    }
+    expect((await ann.remove("contacts", annas, secret._id)).body.err).toBeFalsy();
 });
 
 test("a visitor who is not signed in sees no workspace", async ({ newPerson, newVisitor }) => {

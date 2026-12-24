@@ -146,7 +146,8 @@ jobs:
         run: npm run test:e2e
 
       - name: Keep the report, screenshots and traces of a failure
-        if: failure()
+        # A job that reaches its time limit counts as cancelled
+        if: failure() || cancelled()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: browser-tests-report

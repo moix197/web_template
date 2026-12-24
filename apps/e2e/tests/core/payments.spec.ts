@@ -1,11 +1,14 @@
 import { isRecord } from "../../setup/isRecord";
 import { secretOf } from "../../standins/paypal/api";
+import { hasPayments } from "../../support/appSettings";
 import { connectAccountByHand } from "../../support/connectAccountByHand";
 import { readSetting } from "../../support/settings";
 import { unique, type Item, type Person, type Workspace } from "../../support/people";
 import { readPlatform, type PlatformPlan } from "../../support/platform";
 import { confirm } from "../../support/screens";
 import { expect, test } from "../../support/test";
+
+test.skip(!hasPayments, "This app switched billing or payments off");
 
 const CURRENT = "Current Plan";
 
@@ -26,13 +29,9 @@ async function listTakenMessages(about: string): Promise<Message[]> {
     return messages.filter(({ answers }) => answers.at(-1) === 200);
 }
 
-/** An app can switch billing off for an industry; its workspaces then have no plan. */
 async function openPlans(owner: Person, workspace: Workspace): Promise<void> {
     await owner.open(workspace, "/manage");
-    await expect(owner.page.getByRole("tab", { name: "General" })).toBeVisible();
-    const tab = owner.page.getByRole("tab", { name: "Subscriptions" });
-    test.skip((await tab.count()) === 0, "The workspaces of this app have no plans");
-    await tab.click();
+    await owner.page.getByRole("tab", { name: "Subscriptions" }).click();
     await expect(owner.page.getByRole("button", { name: CURRENT })).toBeVisible();
 }
 
@@ -135,9 +134,10 @@ async function addPayPalAccount(owner: Person, workspace: Workspace): Promise<st
 }
 
 test("an owner connects the PayPal account of their workspace", async ({ newPerson }) => {
-    test.fail(true, "KNOWN FAILURE: only the owner of the platform can connect an account, and only one of the platform. So no workspace can take a one-time payment.");
     const owner = await newPerson();
     const id = await addPayPalAccount(owner, await owner.createWorkspace());
+    // Only from here on: what comes before must work.
+    test.fail(true, "KNOWN FAILURE: only the owner of the platform can connect an account, and only one of the platform. So no workspace can take a one-time payment.");
     expect((await owner.get("/api/payments/merchant-accounts/connect", { id })).body).toMatchObject({ err: false });
 });
 

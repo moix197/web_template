@@ -4436,7 +4436,7 @@ rs.status()                         # Then, inside mongosh: replica set status
 
 ```bash
 npm run test:e2e                                   # build, then all tests
-npm run test:e2e -- --no-build                     # the build that is there already
+npm run test:e2e -- --no-build                     # with the build of the last run
 npm run test:e2e -- --no-build payments            # only files with this word in the name
 npm run test:e2e -- --no-build -g "phone"          # only tests with this word in the title
 npx playwright show-report apps/e2e/.output/report # the last report: a screenshot and a trace of every failure
@@ -4460,7 +4460,18 @@ The first run downloads the browser and the database program. The app's own log 
 | `example/` | The example product; skipped in an app without the `services` industry | template |
 | `product/` | The app's own pages | app; the template never creates it |
 
-Core tests must pass in an app that replaced the example product. One that needs something an app can switch off, such as the standard roles or billing, skips and says why.
+Core tests must pass in an app that replaced the example product. What an app can replace or switch off is skipped, and the report says why: the standard roles (`roles: "custom"`), and payments when `billing` or `payments` is off. The tests read that from `packages/product/settings.ts`, never from the page, so a page that lost something fails. They also follow renamed or hidden contacts and replaced texts.
+
+An app that requires more than core says so in `apps/e2e/tests/product/settings.ts`:
+
+```ts
+import type { AppTestSettings } from "../../support/appSettings";
+
+export default {
+    environment: { MAPS_KEY: "made-up" }, // variables the app requires; never a real value
+    contact: { source: "web" }, // fields the app made required in contacts
+} satisfies AppTestSettings;
+```
 
 **Writing one**
 
@@ -4487,7 +4498,7 @@ test("a planner adds a project for a client", async ({ newPerson }) => {
 - Find things by role and label. Wait for what should appear (`await expect(...)`), never for a time.
 - Test few things, those that hurt most when they break; details belong in unit tests.
 - Failed tests are not tried again: one that only passes the second time is broken. For a bug you cannot fix now, keep the test and mark it with `test.fail(true, "KNOWN FAILURE: ...")`; it turns red once the bug is gone.
-- What is accepted today is in two places: `support/knownErrors.ts` (page errors) and `KNOWN_GAPS` in `support/accessibility.ts`.
+- What is accepted today is in three places: `support/knownErrors.ts` (page errors), `KNOWN_GAPS` in `support/accessibility.ts`, and `expectRefusedLikeCrash` in `support/people.ts` (a stranger to a workspace is refused with status 500).
 
 Email and PayPal have stand-ins. MercadoPago, Google sign-in, Gmail, AI drafts, file storage in Supabase and live updates have none, so no browser test covers them.
 

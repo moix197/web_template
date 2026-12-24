@@ -114,7 +114,7 @@ The config key is `headerActions` (mirrors `customActions` terminology). At rend
 
 ### Related lists without live updates
 
-`ArrayList` and `RelatedItemWithList` do not depend on live updates (`NEXT_PUBLIC_REALTIME_DRIVER=none`) to show the person's own work: an added or deleted row shows at once, a changed one when its form closes. They clear the cache of the category for that. Do not clear it while a form is open: the list reloads and closes the form.
+`ArrayList` and `RelatedItemWithList` do not depend on live updates (`NEXT_PUBLIC_REALTIME_DRIVER=none`) to show the person's own work: an added or deleted row shows at once, a changed one when its form closes. The exception is a row changed in place with `showListInput` or `renderGroup`, which no core category uses: it shows after the page is opened again. They clear the cache of the category for that. Do not clear it while a form is open: the list reloads and closes the form.
 
 ---
 

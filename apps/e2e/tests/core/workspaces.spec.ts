@@ -1,10 +1,19 @@
 import { uiStrings } from "@moix197/i18n";
 import { readLink, waitForMail } from "../../support/mail";
-import { expectRefused, unique } from "../../support/people";
+import { hasStandardRoles } from "../../support/appSettings";
+import { expectRefused, expectRefusedLikeCrash, unique, type Person, type Workspace } from "../../support/people";
 import { confirm, rowOf } from "../../support/screens";
 import { expect, test } from "../../support/test";
 
 const { nav } = uiStrings;
+
+/** Roles besides the owner's. Of an app with a set of its own that has fewer than `needed`, there is nothing to test. */
+async function listOtherRoles(owner: Person, workspace: Workspace, needed: number): Promise<string[]> {
+    const [, ...others] = await owner.listRoles(workspace);
+    test.skip(!hasStandardRoles && others.length < needed, "The app's own set has too few roles");
+    expect(others.length).toBeGreaterThanOrEqual(needed);
+    return others;
+}
 
 test("somebody makes a workspace", async ({ newPerson }) => {
     const { page } = await newPerson();
@@ -20,7 +29,7 @@ test("somebody makes a workspace", async ({ newPerson }) => {
 test("the owner invites somebody, changes their role and removes them", async ({ newPerson, expectPageError }) => {
     const [owner, guest] = [await newPerson(), await newPerson()];
     const workspace = await owner.createWorkspace();
-    const [, firstRole = "", newRole = ""] = await owner.listRoles(workspace);
+    const [firstRole = "", newRole = ""] = await listOtherRoles(owner, workspace, 2);
     const { page } = owner;
 
     await owner.open(workspace, "/manage");
@@ -53,7 +62,7 @@ test("the owner invites somebody, changes their role and removes them", async ({
     await rowOf(page, guest.email).getByRole("button", { name: "Delete" }).click();
     await confirm(page);
     await expect(page.getByText(guest.email)).toHaveCount(0);
-    expectRefused(await guest.get("/api/getFilteredConfigs", { tenantSlug: workspace.slug }), "opening the workspace after the removal");
+    expectRefusedLikeCrash(await guest.get("/api/getFilteredConfigs", { tenantSlug: workspace.slug }), "opening the workspace after the removal");
     // Their open page asks the server again and is told no.
     expectPageError(/status of (401|403)/);
     await guest.open(workspace);
@@ -63,7 +72,7 @@ test("the owner invites somebody, changes their role and removes them", async ({
 test("an invitation works only for the invited address, and once", async ({ newPerson }) => {
     const [owner, guest, stranger] = [await newPerson(), await newPerson(), await newPerson()];
     const workspace = await owner.createWorkspace();
-    const [, role = ""] = await owner.listRoles(workspace);
+    const [role = ""] = await listOtherRoles(owner, workspace, 1);
     const invited = await owner.post("/api/generateWorkspaceInvite", { activeTenant: { _id: workspace.id }, data: { account: guest.email, role } });
     expect(invited.body.err, String(invited.body.message)).toBeFalsy();
     const { searchParams } = new URL(readLink(await waitForMail(guest.email, 2), "/dashboard/acceptinvite"));

@@ -8,12 +8,12 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 
 ### New
 
-- **Browser tests.** `npm run test:e2e` builds the app and uses it in a real browser: signing in, workspaces, roles, payments with a stand-in for PayPal, English and Spanish, a phone and basic accessibility. It uses a throwaway database and made-up settings, never your own. CI runs it in a job of its own. Your app adds tests of its own pages in `apps/e2e/tests/product/`. See "Browser tests" in the README.
+- **Browser tests.** `npm run test:e2e` builds the app and uses it in a real browser: signing in, workspaces, roles, payments with a stand-in for PayPal, English and Spanish, a phone and basic accessibility. It uses a throwaway database and made-up settings, never your own. CI runs it in a job of its own. Your app adds tests of its own pages in `apps/e2e/tests/product/`; if it requires environment variables or contact fields of its own, name made-up values in `settings.ts` there. See "Browser tests" in the README.
 
 ### Repaired
 
 - **Subscribing with PayPal works again.** The PayPal button gave PayPal the app's own number of the subscription instead of PayPal's, so PayPal could not open it.
-- **Lists inside a record show what you added, changed or deleted at once,** also in an app without live updates (such as on Vercel). A changed row shows when its form is closed. The choice of plans is read again after a plan is added or changed.
+- **Lists inside a record show what you added, changed or deleted at once,** also in an app without live updates (such as on Vercel). A changed row shows when its form is closed. (Lists of your own with `showListInput` or `renderGroup` still need live updates to show a row changed in place.) The choice of plans is read again after a plan is added or changed.
 - **The home page of the platform's owner** no longer asks for books, which that role may not read.
 - **Screen readers can name** form fields, switches, the icon buttons of lists and of the side menu, and the button that removes a chosen option. The page also says which language it is in; before, it always said English.
 
