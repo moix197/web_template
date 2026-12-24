@@ -6,7 +6,7 @@ import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeConte
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
-import { validateCreateValues } from "@/lib/extraParents";
+import { lockPlanParent, validateCreateValues } from "@/lib/extraParents";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -48,6 +48,7 @@ const deps = {
   basicModels,
   connectToDatabase,
   validateValues: validateCreateValues,
+  beforeWrite: lockPlanParent,
   allowedFieldsForAction,
 };
 
