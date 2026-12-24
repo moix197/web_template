@@ -362,7 +362,8 @@ describe("money that is recorded, or on its way, is never charged again", () => 
         const age = async (days: number) => {
             const date = new Date(Date.now() - days * 24 * 3_600_000);
             await Invoice.collection.updateMany({ captureClaim: { $exists: true } }, { $set: { "captureClaim.claimedAt": date } });
-            await Transactions.collection.updateMany({}, { $set: { createdAt: date } });
+            await Transactions.collection.updateMany({}, { $set: { createdAt: date }, $unset: { recheck: "" } });
+            await Invoice.collection.updateMany({}, { $unset: { "captureClaim.recheck": "" } });
         };
         await age(6);
         expect((await tryCheckout()).message).toContain("already being processed");
@@ -371,6 +372,37 @@ describe("money that is recorded, or on its way, is never charged again", () => 
         expect(orderAmounts.get(order)?.amount).toBe(80);
         expect(await capture(order)).toMatchObject({ data: { invoiceStatus: "paid" } });
         lookUp.mockRestore();
+    });
+
+    it("a payment PayPal still has on hold keeps the old price at any age", async () => {
+        const old = await checkout();
+        captureStatus = "pending";
+        await capture(old);
+        await setPrice(80);
+        await Transactions.collection.updateMany({}, { $set: { createdAt: new Date(Date.now() - 8 * 24 * 3_600_000) } });
+        expect((await tryCheckout()).message).toContain("already being processed");
+        // Asked again within the minute: nothing new is known, so nothing changes either.
+        expect((await tryCheckout()).message).toContain("already being processed");
+        expect((await invoices())[0]?.amountDue).toBe(57);
+    });
+
+    it("a capture of version 1.0.0 that PayPal knows and never made does not hold up a new price", async () => {
+        const old = await checkout();
+        capturePayment.mockRejectedValueOnce(new Error("timeout"));
+        await capture(old);
+        const left = { $set: { "captureClaim.claimedAt": new Date(Date.now() - 3_600_000) }, $unset: { "captureClaim.providerApp": "" } };
+        await Invoice.collection.updateMany({}, left);
+        await setPrice(80);
+        expect(orderAmounts.get(await checkout())?.amount).toBe(80);
+    });
+
+    it("a member with two contacts keeps paying as the first one", async () => {
+        await checkout();
+        await mongoose.connection.collection("contacts").updateMany({}, { $set: { createdAt: new Date(Date.now() - 3_600_000) } });
+        const second = { _id: new mongoose.Types.ObjectId("000000000000000000000001"), tenantId, userTenantId, displayName: "Second", email: "second@example.com" };
+        await mongoose.connection.collection("contacts").insertOne({ ...second, createdAt: new Date() });
+        await checkout();
+        expect(await invoices()).toHaveLength(1);
     });
 
     it("a waiting customer is not held up by the job's pauses, and PayPal is asked at most once a minute", async () => {

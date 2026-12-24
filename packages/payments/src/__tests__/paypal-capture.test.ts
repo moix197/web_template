@@ -5,7 +5,7 @@
  */
 import paypal from "@paypal/checkout-server-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CaptureRejectedError } from "../helpers/captureErrors";
+import { CaptureRejectedError, OrderNotFoundError } from "../helpers/captureErrors";
 import { PayPalProvider } from "../providers/paypal";
 
 const provider = new PayPalProvider({ pp_client_id: "id", pp_client_secret: "secret" }, "t1", "sandbox");
@@ -89,11 +89,11 @@ describe("findCapture", () => {
         expect(await provider.findCapture("O-1")).toEqual({ captureId: "CAP-1", status, amount: 57, currency: "USD" });
     });
 
-    it("an approved order, or one PayPal dropped, was not captured", async () => {
+    it("an approved order was not captured; one it does not know is told apart", async () => {
         execute.mockResolvedValueOnce(order(undefined, "APPROVED"));
         expect(await provider.findCapture("O-1")).toBeNull();
         execute.mockRejectedValueOnce(httpError(404, "INVALID_RESOURCE_ID"));
-        expect(await provider.findCapture("O-1")).toBeNull();
+        await expect(provider.findCapture("O-1")).rejects.toBeInstanceOf(OrderNotFoundError);
     });
 
     it("never says 'not captured' when it cannot know", async () => {

@@ -5,7 +5,7 @@
  *
  * @package @moix197/payments
  */
-import { isRecord, type InvoiceDoc, type PaymentProviderName, type PlanDoc, type TransactionDoc } from "../documents";
+import { isRecord, toDate, type InvoiceDoc, type PaymentProviderName, type PlanDoc, type TransactionDoc } from "../documents";
 import { PENDING_CAPTURE_MS } from "./captureInvoice";
 import { settleRecordedPayment } from "./captureLookup";
 import { isInvoiceChargeable } from "./invoiceStatus";
@@ -48,16 +48,20 @@ async function readInvoice(tenantId: string, id: string, deps: UnfinishedPayment
     return (await deps.getDataFromDb<InvoiceDoc>({ category: "invoices", data: { _id: id, tenantId }, models: deps.models }))[0];
 }
 
-/** Like the capture itself, it stops waiting for one nobody can look up any more after `PENDING_CAPTURE_MS`. */
-async function hasPaymentUnderway(tenantId: string, invoice: InvoiceDoc, deps: UnfinishedPaymentsDeps): Promise<boolean> {
-    if (invoice.captureClaim && claimAgeMs(invoice.captureClaim) < PENDING_CAPTURE_MS) return true;
+/**
+ * Like the capture itself, it stops waiting after `PENDING_CAPTURE_MS` for a
+ * payment that was asked about just now without an answer (`unanswered`).
+ * "Still on hold" is an answer: that money may arrive, whatever its age.
+ */
+async function hasPaymentUnderway(tenantId: string, invoice: InvoiceDoc, unanswered: string[], deps: UnfinishedPaymentsDeps): Promise<boolean> {
+    const isGivenUp = (id: string, ageMs: number) => ageMs >= PENDING_CAPTURE_MS && unanswered.includes(id);
+    if (invoice.captureClaim && !isGivenUp(String(invoice._id), claimAgeMs(invoice.captureClaim))) return true;
     const pending = await deps.getDataFromDb<TransactionDoc>({
         category: "transactions",
-        data: { tenantId, invoiceId: String(invoice._id), status: "pending", createdAt: { $gt: new Date(Date.now() - PENDING_CAPTURE_MS) } },
-        limit: 1,
+        data: { tenantId, invoiceId: String(invoice._id), status: "pending" },
         models: deps.models,
     });
-    return pending.length > 0;
+    return pending.some(({ _id, createdAt }) => !isGivenUp(String(_id), Date.now() - toDate(createdAt).getTime()));
 }
 
 /** Gives an unpaid invoice today's price and provider. Charges nothing. */
@@ -70,11 +74,11 @@ export async function updateUnpaidInvoice(
     if (isCurrent(invoice)) return { state: "ready", invoice };
 
     const id = String(invoice._id);
-    await checkUnfinishedPayments(deps, new Date(), { tenantId, invoiceId: id });
+    const { unanswered } = await checkUnfinishedPayments(deps, new Date(), { tenantId, invoiceId: id });
     const current = await readInvoice(tenantId, id, deps);
     if (!current || !isInvoiceChargeable(current.status)) return { state: "settled" };
     if (isCurrent(current)) return { state: "ready", invoice: current };
-    if (await hasPaymentUnderway(tenantId, current, deps)) return { state: "busy" };
+    if (await hasPaymentUnderway(tenantId, current, unanswered, deps)) return { state: "busy" };
     if (await settleRecordedPayment({ tenantId, invoice: current, deps })) return { state: "settled" };
 
     const write = await deps.updateItemFromDb({

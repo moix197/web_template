@@ -17,6 +17,7 @@ import type {
     TransactionDoc,
     UpdateItemFromDb,
 } from "../documents";
+import { OrderNotFoundError } from "./captureErrors";
 import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
 import { processPaymentWebhook } from "./webhook";
 
@@ -49,10 +50,24 @@ export interface CaptureLookup {
 
 export type RecordedPayment = Awaited<ReturnType<typeof processPaymentWebhook>>;
 
+/**
+ * `findCapture` for a stored order: null only when it certainly has no capture.
+ * An unknown order counts as such when the account's app is known to have made
+ * it (`resolveCaptureProvider` checked that); otherwise the error stays.
+ */
+export async function findOrderCapture(provider: Pick<PaymentProvider, "findCapture">, order: CaptureOrder): Promise<CaptureResponse | null> {
+    try {
+        return await provider.findCapture(order.orderId);
+    } catch (error) {
+        if (error instanceof OrderNotFoundError && order.providerApp) return null;
+        throw error;
+    }
+}
+
 /** The capture of an earlier order, null when it has none, undefined when the provider cannot be asked. */
 export async function lookUpCapture({ tenantId, invoice, deps }: CaptureLookup, order: CaptureOrder): Promise<CaptureResponse | null | undefined> {
     try {
-        return await (await deps.resolveProvider(order)).findCapture(order.orderId);
+        return await findOrderCapture(await deps.resolveProvider(order), order);
     } catch (error) {
         console.error("[payments] Could not check an earlier capture of an invoice", {
             tenantId,

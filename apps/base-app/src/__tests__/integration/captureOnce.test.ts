@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { type Types } from "mongoose";
 import { clearCollections, setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
-import { CaptureRejectedError, providerRegistry, type CaptureResponse, type PaymentProvider } from "@moix197/payments/server";
+import { CaptureRejectedError, OrderNotFoundError, providerRegistry, type CaptureResponse, type PaymentProvider } from "@moix197/payments/server";
 import CheckoutSession from "@/data/models/CheckoutSession.model";
 import Invoice from "@/data/models/Invoice.model";
 import Transactions from "@/data/models/Transactions.model";
@@ -302,7 +302,10 @@ describe("the workspace changes to another PayPal app during an unfinished payme
             const visible = (orderId: string) => orderApp.get(orderId) === merchantAccount.credentials?.pp_client_id;
             const provider: Pick<PaymentProvider, "capturePayment" | "findCapture"> = {
                 capturePayment,
-                findCapture: async (orderId) => (visible(orderId) ? findCapture(orderId) : null),
+                findCapture: async (orderId) => {
+                    if (!visible(orderId)) throw new OrderNotFoundError(orderId);
+                    return findCapture(orderId);
+                },
             };
             return provider as PaymentProvider;
         });
@@ -326,6 +329,20 @@ describe("the workspace changes to another PayPal app during an unfinished payme
         await useApp("app-1");
         expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("not charged again") });
         expect((await readInvoice()).status).toBe("paid");
+    });
+
+    it("the same for a capture of version 1.0.0, which does not name its app", async () => {
+        await Invoice.collection.updateOne({ _id: invoiceId }, { $unset: { "captureClaim.providerApp": "" } });
+        await useApp("app-2");
+        orderApp.set("B", "app-2");
+        expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("could not confirm") });
+        expect(capturePayment).not.toHaveBeenCalled();
+    });
+
+    it("the same app no longer knows the order: PayPal dropped it uncaptured, so the next one is charged", async () => {
+        orderApp.delete("A");
+        captured.clear();
+        expect(await capture("B")).toMatchObject({ data: { invoiceStatus: "paid" } });
     });
 
     it("the old app never comes back: not blocked for ever", async () => {

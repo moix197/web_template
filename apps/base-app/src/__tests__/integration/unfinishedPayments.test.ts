@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import mongoose, { type Types } from "mongoose";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { clearCollections, setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
-import { checkUnfinishedPayments, providerAppOf, providerRegistry, type CaptureResponse, type PaymentProvider } from "@moix197/payments/server";
+import { checkUnfinishedPayments, OrderNotFoundError, providerAppOf, providerRegistry, type CaptureResponse, type PaymentProvider } from "@moix197/payments/server";
 import Invoice from "@/data/models/Invoice.model";
 import Transactions from "@/data/models/Transactions.model";
 import { basicModels } from "@/data/models/models";
@@ -88,7 +88,8 @@ beforeEach(async () => {
             await whileAsking();
             if (failFor(app)) throw new Error("503 from PayPal");
             const order = orders.get(orderId);
-            return order?.app === app ? order.capture : null;
+            if (order?.app !== app) throw new OrderNotFoundError(orderId);
+            return order.capture;
         };
         return new Proxy({} as PaymentProvider, { get: (_target, name) => (name === "findCapture" ? findCapture : name === "then" ? undefined : forbidden) });
     });
@@ -118,8 +119,9 @@ describe("a capture that was started and never answered", () => {
         expect(await Transactions.countDocuments()).toBe(0);
     });
 
-    it("one of version 1.0.0, which does not name its PayPal app: \"no capture\" may come from another app, so it is kept", async () => {
+    it("one of version 1.0.0, which does not name its PayPal app: \"not found\" may come from another app, so it is kept", async () => {
         const id = await addDeadCapture(await addWorkspace(), "A", null);
+        orders.set("A", { app: "earlier-app", capture: null });
         await Invoice.updateOne({ _id: id }, { $unset: { "captureClaim.providerApp": "" } });
         expect(await run()).toMatchObject({ released: 0 });
         expect((await invoice(id))?.captureClaim?.token).toBe("t-A");
@@ -233,7 +235,7 @@ describe("light and safe", () => {
         await addInvoice(ws);
         const [read, write] = [vi.fn(getDataFromDb), vi.fn(updateItemFromDb)];
         const deps = { getDataFromDb: read as typeof getDataFromDb, addItemToDb, updateItemFromDb: write, models: basicModels };
-        expect(await checkUnfinishedPayments(deps)).toEqual({ checked: 0, recorded: 0, released: 0, failed: 0 });
+        expect(await checkUnfinishedPayments(deps)).toEqual({ checked: 0, recorded: 0, released: 0, failed: 0, unanswered: [] });
         expect(read).toHaveBeenCalledTimes(2);
         expect(write).not.toHaveBeenCalled();
         expect(asked).toEqual([]);

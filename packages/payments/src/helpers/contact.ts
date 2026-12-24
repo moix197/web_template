@@ -64,7 +64,7 @@ export async function findOrCreatePaymentContact(
                 tenantId: tenantId,
                 userTenantId: userTenant._id,
             },
-            sort: { _id: 1 },
+            sort: { createdAt: 1, _id: 1 },
             models,
         });
         return contacts?.[0];

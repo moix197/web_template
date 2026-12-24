@@ -267,7 +267,7 @@ export interface PaymentProvider {
      */
     capturePayment(orderId: string): Promise<CaptureResponse>;
 
-    /** The capture an order already has, or null when it has none (or no longer exists). */
+    /** The capture an order already has, or null when it has none. Throws `OrderNotFoundError` for an order it does not know. */
     findCapture(orderId: string): Promise<CaptureResponse | null>;
 
     /** Fetch the current status of a one-time payment. */

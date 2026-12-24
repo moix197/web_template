@@ -17,8 +17,9 @@
  */
 import { isRecord, toDate, type DbFilter, type InvoiceDoc, type PaymentProviderName, type Recheck, type TransactionDoc } from "../documents";
 import { resolveCaptureProvider } from "./captureAccount";
+import { OrderNotFoundError } from "./captureErrors";
 import { CAPTURE_IN_FLIGHT_MS } from "./captureInvoice";
-import { orderOfPayment, recordCapture, type CaptureLookupDeps, type CaptureOrder } from "./captureLookup";
+import { findOrderCapture, orderOfPayment, recordCapture, type CaptureLookupDeps, type CaptureOrder } from "./captureLookup";
 import { releaseClaim } from "./recordClaim";
 
 /** Most payments of each kind looked at in one run; the rest wait for the next. */
@@ -45,6 +46,8 @@ export interface UnfinishedPaymentsResult {
     released: number;
     /** The provider did not answer; asked again later. */
     failed: number;
+    /** Ids of the invoices (abandoned captures) and transactions the provider could tell nothing about. */
+    unanswered: string[];
 }
 
 /** One payment without an end. */
@@ -135,16 +138,18 @@ async function reserve({ tenantId, recheck, record }: Unfinished, now: Date, dep
     return isRecord(write) && Number(write.matchedCount) > 0;
 }
 
-type CheckResult = "recorded" | "released" | "open" | "provider-error";
+type CheckResult = "recorded" | "released" | "open" | "unanswered" | "provider-error";
 
 async function checkPayment(item: Unfinished, order: CaptureOrder, deps: UnfinishedPaymentsDeps): Promise<CheckResult> {
     const { tenantId, invoiceId, claimToken } = item;
     // Outside the provider's own errors: an account that is gone, or now another app's, says nothing about the others.
     const provider = await resolveCaptureProvider(tenantId, order, deps);
-    let capture: Awaited<ReturnType<typeof provider.findCapture>>;
+    let capture: Awaited<ReturnType<typeof findOrderCapture>>;
     try {
-        capture = await provider.findCapture(order.orderId);
+        capture = await findOrderCapture(provider, order);
     } catch (error) {
+        // The provider works; a claim of version 1.0.0 does not say whether this is the app that made its order.
+        if (error instanceof OrderNotFoundError) return "unanswered";
         logUnfinished("The provider could not say what became of a payment", item, error);
         return "provider-error";
     }
@@ -154,9 +159,8 @@ async function checkPayment(item: Unfinished, order: CaptureOrder, deps: Unfinis
         await releaseClaim(target, { token: claimToken }, deps);
     };
     if (!capture) {
-        // A pending payment was captured, so for it this only means the wrong account was asked. So it may for a
-        // claim of version 1.0.0, which does not name its app; the payer's next attempt decides about that one.
-        if (!claimToken || !order.providerApp) return "open";
+        // A pending payment was captured, so for it this only means the wrong account was asked.
+        if (!claimToken) return "unanswered";
         await release();
         return "released";
     }
@@ -185,7 +189,7 @@ export async function checkUnfinishedPayments(
     now: Date = new Date(),
     only?: UnfinishedPaymentsScope
 ): Promise<UnfinishedPaymentsResult> {
-    const result: UnfinishedPaymentsResult = { checked: 0, recorded: 0, released: 0, failed: 0 };
+    const result: UnfinishedPaymentsResult = { checked: 0, recorded: 0, released: 0, failed: 0, unanswered: [] };
     const started = Date.now();
     const restingAccounts = new Set<string>();
     for (const item of [...(await findAbandonedCaptures(deps, now, only)), ...(await findPendingPayments(deps, now, only))]) {
@@ -195,7 +199,10 @@ export async function checkUnfinishedPayments(
         try {
             if (!(await reserve(item, now, deps))) continue;
             // Reserved all the same: those of a broken account must not stay first in line.
-            if (order && restingAccounts.has(order.merchantAccountId)) continue;
+            if (order && restingAccounts.has(order.merchantAccountId)) {
+                result.unanswered.push(item.record.id);
+                continue;
+            }
             result.checked += 1;
             if (!order) throw new Error("The payment names no order");
             const outcome = await checkPayment(item, order, deps);
@@ -204,7 +211,9 @@ export async function checkUnfinishedPayments(
                 result.failed += 1;
                 restingAccounts.add(order.merchantAccountId);
             }
+            if (outcome === "provider-error" || outcome === "unanswered") result.unanswered.push(item.record.id);
         } catch (error) {
+            result.unanswered.push(item.record.id);
             logUnfinished("A payment could not be checked", item, error);
         }
     }
