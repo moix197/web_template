@@ -161,6 +161,23 @@ export interface ProductJob {
     readonly run: (context: ProductTaskContext) => Promise<void>;
 }
 
+/** A paid plan the app sells to its workspaces. Created once in a new database; later changes are made in the dashboard. */
+export interface ProductPlan {
+    /** Capital letters, digits and `_`; not `FREE`, which core always creates. */
+    readonly code: string;
+    readonly name: string;
+    readonly description?: string;
+    /** Before the discount, in whole units (`30` = 30.00). */
+    readonly price: number;
+    /** Percent. */
+    readonly discount?: number;
+    /** USD when left out. */
+    readonly currency?: string;
+    readonly interval: "month" | "year";
+    /** What the plan includes, as listed when choosing it. */
+    readonly entitlements?: readonly string[];
+}
+
 /**
  * Settings only the server reads (`@moix197/product/server`). They never reach
  * the browser. Leave out what the app does not need.
@@ -173,4 +190,6 @@ export interface ProductServerSettings {
     /** By category of one of the app's own industries. */
     readonly models?: Readonly<Record<string, ProductModel>>;
     readonly jobs?: readonly ProductJob[];
+    /** The paid plans a new database starts with, instead of core's example one. */
+    readonly plans?: readonly ProductPlan[];
 }

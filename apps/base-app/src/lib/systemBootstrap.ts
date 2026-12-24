@@ -3,7 +3,7 @@
  *
  * On a fresh database it creates, exactly once even when several instances
  * cold-start together, the system tenant, the SYSTEM_OWNER_EMAIL owner user
- * and active owner membership, and the FREE / PREMIUMT system plans. Every
+ * and active owner membership, and the system plans (`systemPlans.ts`). Every
  * write is a find-or-create on a unique index, so concurrent runs converge on
  * one set. It then caches the system ids (`setResolvedSystemIds`).
  *
@@ -35,6 +35,7 @@ import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import { basicModels } from "@/data/models/models";
 import MigrationRun from "@/data/models/MigrationRun.model";
 import { migrations } from "@/migrations";
+import { systemPlans } from "@/lib/systemPlans";
 import { userAccountDeps as defaultUserAccountDeps } from "@/lib/userAccounts";
 import {
     AmbiguousAccountError,
@@ -48,7 +49,6 @@ import {
 /** Caps the index waits plus the writes (below the 60 s cron maxDuration). */
 export const BOOTSTRAP_TIMEOUT_MS = 8000;
 const MAX_BACKOFF_MS = 60_000;
-const SYSTEM_PLAN_CODES = ["FREE", "PREMIUMT"] as const;
 
 export interface BootstrapModel {
     findOne(filter: Filter): PromiseLike<unknown>;
@@ -237,20 +237,12 @@ function warnIfNotActiveOwner(deps: SystemBootstrapDeps, membership: unknown): v
     );
 }
 
-function systemPlanValues(code: (typeof SYSTEM_PLAN_CODES)[number], tenantId: string): Record<string, unknown> {
-    const base = { code, tax: 0, currency: "usd", status: "active", ownerType: "system", targetType: "tenant", tenantId };
-    if (code === "FREE") {
-        return { ...base, name: "Free Tier", price: 0, discount: 0, totalPrice: 0, interval: "unlimited" };
-    }
-    // 250 with a 20% discount
-    return { ...base, name: "Premium Team Tier", price: 250, discount: 20, totalPrice: 200, interval: "month" };
-}
-
-/** FREE and PREMIUMT system plans; returns the FREE plan id. */
+/** The system plans (`systemPlans.ts`); returns the id of the first, the FREE plan. */
 async function ensureSystemPlans(deps: SystemBootstrapDeps, tenantId: string): Promise<string> {
+    const base = { tax: 0, currency: "usd", status: "active", ownerType: "system", targetType: "tenant", tenantId };
     const [free] = await Promise.all(
-        SYSTEM_PLAN_CODES.map((code) =>
-            deps.findOrCreate(deps.models.Plan, { ownerType: "system", tenantId, code }, systemPlanValues(code, tenantId)),
+        systemPlans.map((plan) =>
+            deps.findOrCreate(deps.models.Plan, { ownerType: "system", tenantId, code: plan.code }, { ...base, ...plan }),
         ),
     );
     return idOf(free);
