@@ -15,6 +15,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **A price, currency or payment provider that changes** while an invoice is unpaid no longer breaks the checkout: the invoice follows. An order started at the old price is not charged any more; the payer is asked to start again.
 - **Several customers of a workspace can buy the same one-time plan.** Before, the first one kept everybody else from buying it. The same customer can still buy it once.
 - **Several payments on hold for one invoice** are all looked up before anything new is charged, not only the newest.
+- **A payment that was recorded just before the app stopped** settles its invoice, instead of leaving it open to be paid again. A new customer who opens the checkout twice at the same moment gets one contact and one invoice, not two.
 - **Changing to another PayPal app** no longer hides a payment that was not finished.
 - **Scheduled downgrades:** an app that stops while one is scheduled or cancelled leaves no plan that ends with nothing after it. A scheduled plan waits while the workspace still has another plan, for example a free one you gave it, instead of making the workspace read-only. A plan renewed by hand gets its own end back when a downgrade is cancelled.
 - **MercadoPago:** a partial refund of an upgrade payment is recorded.

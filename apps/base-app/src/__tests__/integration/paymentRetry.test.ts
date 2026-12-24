@@ -115,7 +115,7 @@ beforeEach(async () => {
     await mongoose.connection.collection("contacts").insertOne({
         _id: newId(), tenantId, userTenantId, displayName: "Payer", email: "payer@example.com",
     });
-    await mongoose.connection.collection("merchantaccounts").insertOne({ _id: accountId, tenantId, provider: "paypal", status: "connected", credentials: {} });
+    await mongoose.connection.collection("merchantaccounts").insertOne({ _id: accountId, tenantId, provider: "paypal", status: "connected", credentials: { pp_client_id: "app-1" } });
     vi.spyOn(providerRegistry, "resolve").mockReturnValue(() => provider as PaymentProvider);
 });
 afterEach(() => {
@@ -237,7 +237,7 @@ describe("the price or the provider changes while an invoice is unpaid", () => {
         // A provider has one account per workspace: it was removed and connected again.
         await mongoose.connection.collection("merchantaccounts").deleteMany({ _id: accountId });
         accountId = newId();
-        await mongoose.connection.collection("merchantaccounts").insertOne({ _id: accountId, tenantId, provider: "paypal", status: "connected", credentials: {} });
+        await mongoose.connection.collection("merchantaccounts").insertOne({ _id: accountId, tenantId, provider: "paypal", status: "connected", credentials: { pp_client_id: "app-1" } });
         expect(await checkout()).not.toBe(old);
     });
 
@@ -312,6 +312,81 @@ describe("the price or the provider changes while an invoice is unpaid", () => {
         const both = await Promise.all([checkout(), checkout()]);
         expect(both).toHaveLength(2);
         expect(await invoices()).toHaveLength(1);
+    });
+});
+
+describe("money that is recorded, or on its way, is never charged again", () => {
+    const setPrice = (price: number) => mongoose.connection.collection("plans").updateOne({ _id: planId }, { $set: { price, totalPrice: price } });
+    const tryCheckout = () => call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) });
+
+    /** The payment is recorded as paid, but the app stopped before the invoice was. */
+    async function paidButInvoiceOpen() {
+        const first = await checkout();
+        await capture(first);
+        await Invoice.updateMany({}, { $set: { status: "pending" } });
+        await CheckoutSession.deleteMany({});
+    }
+
+    it("another order of an invoice whose payment is recorded is not captured; the invoice is put right", async () => {
+        await paidButInvoiceOpen();
+        const answer = await capture(await checkout());
+        expect(answer).toMatchObject({ err: true, message: expect.stringContaining("already settled") });
+        expect(paidOrders()).toBe(1);
+        expect((await invoices())[0]).toMatchObject({ status: "paid" });
+    });
+
+    it("the same after the price went up: the payment counts at its own price", async () => {
+        await paidButInvoiceOpen();
+        await setPrice(80);
+        expect((await tryCheckout()).message).toContain("already settled");
+        expect((await invoices())[0]).toMatchObject({ status: "paid", amountDue: 57 });
+    });
+
+    it("a new customer who opens the checkout twice at once has one contact and one invoice", async () => {
+        await mongoose.connection.collection("contacts").deleteMany({});
+        const both = await Promise.all([checkout(), checkout(), checkout()]);
+        expect(await mongoose.connection.collection("contacts").countDocuments()).toBe(1);
+        expect(await invoices()).toHaveLength(1);
+        for (const order of both) await capture(order);
+        expect(paidOrders()).toBe(1);
+    });
+
+    it.each(["a claim", "a pending payment"])("%s that nobody can look up any more holds the old price for 7 days, not for good", async (kind) => {
+        const old = await checkout();
+        if (kind === "a claim") capturePayment.mockRejectedValueOnce(new Error("timeout"));
+        else captureStatus = "pending";
+        const lookUp = vi.spyOn(provider, "findCapture").mockRejectedValue(new Error("account gone"));
+        await capture(old);
+        captureStatus = "paid";
+        await setPrice(80);
+        const age = async (days: number) => {
+            const date = new Date(Date.now() - days * 24 * 3_600_000);
+            await Invoice.collection.updateMany({ captureClaim: { $exists: true } }, { $set: { "captureClaim.claimedAt": date } });
+            await Transactions.collection.updateMany({}, { $set: { createdAt: date } });
+        };
+        await age(6);
+        expect((await tryCheckout()).message).toContain("already being processed");
+        await age(8);
+        const order = await checkout();
+        expect(orderAmounts.get(order)?.amount).toBe(80);
+        expect(await capture(order)).toMatchObject({ data: { invoiceStatus: "paid" } });
+        lookUp.mockRestore();
+    });
+
+    it("a waiting customer is not held up by the job's pauses, and PayPal is asked at most once a minute", async () => {
+        const old = await checkout();
+        capturePayment.mockRejectedValueOnce(new Error("timeout"));
+        await capture(old);
+        await setPrice(80);
+        const recheck = (minutesAgo: number) => {
+            // Checked 6 times; the next one of the job is 8 hours after the last.
+            const last = Date.now() - minutesAgo * 60_000;
+            return { $set: { "captureClaim.claimedAt": new Date(Date.now() - 3_600_000), "captureClaim.recheck": { count: 6, nextAt: new Date(last + 8 * 3_600_000) } } };
+        };
+        await Invoice.collection.updateMany({}, recheck(0.5));
+        expect((await tryCheckout()).message).toContain("already being processed");
+        await Invoice.collection.updateMany({}, recheck(2));
+        expect(orderAmounts.get(await checkout())?.amount).toBe(80);
     });
 });
 

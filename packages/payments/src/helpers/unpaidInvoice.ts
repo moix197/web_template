@@ -6,7 +6,10 @@
  * @package @moix197/payments
  */
 import { isRecord, type InvoiceDoc, type PaymentProviderName, type PlanDoc, type TransactionDoc } from "../documents";
+import { PENDING_CAPTURE_MS } from "./captureInvoice";
+import { settleRecordedPayment } from "./captureLookup";
 import { isInvoiceChargeable } from "./invoiceStatus";
+import { claimAgeMs } from "./recordClaim";
 import { checkUnfinishedPayments, type UnfinishedPaymentsDeps } from "./unfinishedPayments";
 
 /** What a plan costs now, as an invoice stores it. */
@@ -45,11 +48,12 @@ async function readInvoice(tenantId: string, id: string, deps: UnfinishedPayment
     return (await deps.getDataFromDb<InvoiceDoc>({ category: "invoices", data: { _id: id, tenantId }, models: deps.models }))[0];
 }
 
+/** Like the capture itself, it stops waiting for one nobody can look up any more after `PENDING_CAPTURE_MS`. */
 async function hasPaymentUnderway(tenantId: string, invoice: InvoiceDoc, deps: UnfinishedPaymentsDeps): Promise<boolean> {
-    if (invoice.captureClaim) return true;
+    if (invoice.captureClaim && claimAgeMs(invoice.captureClaim) < PENDING_CAPTURE_MS) return true;
     const pending = await deps.getDataFromDb<TransactionDoc>({
         category: "transactions",
-        data: { tenantId, invoiceId: String(invoice._id), status: "pending" },
+        data: { tenantId, invoiceId: String(invoice._id), status: "pending", createdAt: { $gt: new Date(Date.now() - PENDING_CAPTURE_MS) } },
         limit: 1,
         models: deps.models,
     });
@@ -66,20 +70,19 @@ export async function updateUnpaidInvoice(
     if (isCurrent(invoice)) return { state: "ready", invoice };
 
     const id = String(invoice._id);
-    if (await hasPaymentUnderway(tenantId, invoice, deps)) {
-        await checkUnfinishedPayments(deps, new Date(), { tenantId, invoiceId: id });
-    }
+    await checkUnfinishedPayments(deps, new Date(), { tenantId, invoiceId: id });
     const current = await readInvoice(tenantId, id, deps);
     if (!current || !isInvoiceChargeable(current.status)) return { state: "settled" };
     if (isCurrent(current)) return { state: "ready", invoice: current };
     if (await hasPaymentUnderway(tenantId, current, deps)) return { state: "busy" };
+    if (await settleRecordedPayment({ tenantId, invoice: current, deps })) return { state: "settled" };
 
     const write = await deps.updateItemFromDb({
         category: "invoices",
         id,
         data: { ...price, provider },
         // Unchanged since it was read: a capture that began (or even ended) since then has touched it.
-        filterValues: { tenantId, status: current.status, updatedAt: current.updatedAt, "captureClaim.token": null },
+        filterValues: { tenantId, status: current.status, updatedAt: current.updatedAt, "captureClaim.token": current.captureClaim?.token ?? null },
         models: deps.models,
     });
     if (isRecord(write) && Number(write.matchedCount) > 0) return { state: "ready", invoice: { ...current, ...price, provider } };

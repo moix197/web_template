@@ -17,6 +17,7 @@ import type {
     TransactionDoc,
     UpdateItemFromDb,
 } from "../documents";
+import { evaluatePaymentSufficiency, invoiceStatusesAllowedToReach } from "./invoiceStatus";
 import { processPaymentWebhook } from "./webhook";
 
 /** An order at a provider and the account it belongs to. */
@@ -86,6 +87,37 @@ export function recordCapture({ tenantId, invoice, deps }: CaptureLookup, order:
         },
         deps
     );
+}
+
+/**
+ * True when a recorded payment already covers the invoice: the app stopped
+ * before the invoice was marked paid. Marks it, so it is not charged again.
+ */
+export async function settleRecordedPayment({ tenantId, invoice, deps }: Pick<CaptureLookup, "tenantId" | "invoice"> & {
+    deps: Pick<CaptureLookupDeps, "getDataFromDb" | "updateItemFromDb" | "models">;
+}): Promise<boolean> {
+    const id = invoice._id.toString();
+    const paid = await deps.getDataFromDb<TransactionDoc>({
+        category: "transactions",
+        data: { tenantId, invoiceId: id, status: "paid" },
+        models: deps.models,
+    });
+    const covers = ({ amount, currency }: TransactionDoc) =>
+        evaluatePaymentSufficiency({
+            paidAmount: amount,
+            paidCurrency: currency,
+            amountDue: invoice.amountDue,
+            dueCurrency: invoice.currency || "USD",
+        }).sufficient;
+    if (!paid.some(covers)) return false;
+    await deps.updateItemFromDb({
+        category: "invoices",
+        id,
+        data: { status: "paid" },
+        filterValues: { tenantId, status: { $in: invoiceStatusesAllowedToReach("paid") } },
+        models: deps.models,
+    });
+    return true;
 }
 
 /** The order `recordCapture` stored with a payment; null for a payment recorded another way. */

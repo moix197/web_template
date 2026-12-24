@@ -14,7 +14,7 @@ import { PaymentStatusValues } from "@moix197/helpers";
 import type { CaptureResponse, PaymentProvider } from "../interface";
 import { toDate, type CaptureClaim, type InvoiceDoc, type TransactionDoc } from "../documents";
 import { CaptureRejectedError } from "./captureErrors";
-import { lookUpCapture, orderOfPayment, recordCapture, type CaptureLookupDeps, type CaptureOrder, type RecordedPayment } from "./captureLookup";
+import { lookUpCapture, orderOfPayment, recordCapture, settleRecordedPayment, type CaptureLookupDeps, type CaptureOrder, type RecordedPayment } from "./captureLookup";
 import { isInvoiceChargeable } from "./invoiceStatus";
 import { claimAgeMs, newClaim, releaseClaim, writeClaim, type ClaimTarget } from "./recordClaim";
 
@@ -71,7 +71,10 @@ export async function captureInvoicePayment(attempt: Attempt): Promise<CaptureOu
 
     const target = claimTarget(attempt);
     // Read under the claim: whoever held it before has recorded its payment by now.
-    const earlier = await resolvePendingPayments(attempt, claim);
+    // The recorded payment second: one that stops being pending in between is found there.
+    const earlier =
+        (await resolvePendingPayments(attempt, claim)) ??
+        ((await settleRecordedPayment(attempt)) ? ({ state: "settled" } satisfies CaptureOutcome) : null);
     if (earlier) {
         await releaseClaim(target, claim, attempt.deps);
         return earlier;

@@ -8,7 +8,8 @@
  * @package @moix197/payments
  */
 
-import { getDataFromDb, addItemToDb } from "@moix197/db/server";
+import { createHash } from "crypto";
+import { getDataFromDb, addItemToDb, isDuplicateKeyError } from "@moix197/db/server";
 import type { ContactDoc, DbId, ModelRegistry } from "../documents";
 
 export interface FindOrCreateContactParams {
@@ -55,21 +56,21 @@ export async function findOrCreatePaymentContact(
     }
 
     // B2C Flow: Find existing contact linked to user's account
-    if (userTenant) {
-        const existingContacts: ContactDoc[] = await getDataFromDb({
+    const findOwnContact = async (): Promise<ContactDoc | undefined> => {
+        if (!userTenant) return undefined;
+        const contacts: ContactDoc[] = await getDataFromDb({
             category: "contacts",
             data: {
                 tenantId: tenantId,
                 userTenantId: userTenant._id,
             },
+            sort: { _id: 1 },
             models,
         });
-
-        const existingContact = existingContacts?.[0];
-        if (existingContact) {
-            return existingContact;
-        }
-    }
+        return contacts?.[0];
+    };
+    const existingContact = await findOwnContact();
+    if (existingContact) return existingContact;
 
     // Auto-create Contact from user's account (B2C self-service)
     if (!userToken) {
@@ -78,9 +79,10 @@ export async function findOrCreatePaymentContact(
         );
     }
 
-    const newContact: ContactDoc = await addItemToDb({
+    const insertContact = (id?: string): Promise<ContactDoc> => addItemToDb({
         category: "contacts",
         data: {
+            ...(id ? { _id: id } : {}),
             tenantId: tenantId,
             userTenantId: userTenant?._id || null,
             displayName: userToken.name || userToken.email,
@@ -93,5 +95,20 @@ export async function findOrCreatePaymentContact(
         models,
     });
 
-    return newContact;
+    if (!userTenant) return insertContact();
+    try {
+        return await insertContact(memberContactId(tenantId, String(userTenant._id)));
+    } catch (error) {
+        if (!isDuplicateKeyError(error)) throw error;
+        // Another request of this member was first; or that contact was unlinked from the member since.
+        return (await findOwnContact()) ?? insertContact();
+    }
+}
+
+/**
+ * The same id for every request of a member, so that two at once cannot make
+ * two contacts: an invoice is unique per contact, and each could be charged.
+ */
+function memberContactId(tenantId: string, userTenantId: string): string {
+    return createHash("sha256").update(`contact:${tenantId}:${userTenantId}`).digest("hex").slice(0, 24);
 }
