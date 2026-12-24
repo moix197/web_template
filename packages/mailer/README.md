@@ -83,11 +83,13 @@ One email per person and UTC day with their unread notifications. Safe to call a
 | `loadDigests({ since, cutoff, minNotifications })` | The summaries of those who have something to read and may receive it |
 | `maxRunMs?` | Stop starting sends after this long; the next run goes on (serverless) |
 
-`initializeScheduledJobWorkers` takes them as `notificationDigest`. The job throws when a failed summary can still go out that day, so the queue retries it.
+`initializeScheduledJobWorkers` takes them as `notificationDigest`. The job throws when the mail server can't be used, so the queue retries it; single refused summaries are retried by a later run.
+
+`verifyMailer()` checks that without sending anything: settings, and for SMTP the connection, certificate and login.
 
 `FIRST_DIGEST_WINDOW_MS` (24 h) and `MAX_DIGEST_WINDOW_MS` (7 days) limit how far back a summary looks. `buildNotificationDigestEmail(digest)` returns `{ subject, html }`; its texts are `uiStrings.dailySummary` (`@moix197/i18n`).
 
-A failed send is `rejected` (tried again, five times at most), `unreachable` (the run stops, tried again) or `unknown` (may have gone out: never repeated); see `sendErrors.ts`.
+A failed send is `rejected` (tried again ten minutes later or more, five times at most), `unreachable` (the run stops, tried again) or `unknown` (may have gone out: never repeated; the run stops when a whole group ends like this); see `sendErrors.ts`.
 
 ---
 

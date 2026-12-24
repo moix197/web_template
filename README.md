@@ -2088,11 +2088,11 @@ Each job runs independently on its own schedule. No environment variables needed
 
 One email a day to each person who has unread notifications.
 
--   **Switch:** on by default. `ENABLE_NOTIFICATION_DIGEST=false` turns it off for the deployment (only unset or `true` is on). Restart to apply; a job that was already queued then sends nothing.
--   **Schedule:** `*/15 9-11 * * *` UTC, changed with `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON`. The first run of the day sends; the later ones retry failed sends or finish a run that was cut short, and otherwise do nothing. With a single daily run (`0 9 * * *`) there are fewer retries, and none on the serverless driver.
--   **At most one per person and UTC day**, also when the job is triggered twice, retried or run by several instances: each summary is claimed in the database before it is sent (`notificationdigestrecipients`, `notificationdigestruns`). A send the mail server refused is tried again up to five times that day. A send that broke off halfway may have arrived, so it is not repeated; its notifications come in the next summary.
+-   **Switch:** on by default. `ENABLE_NOTIFICATION_DIGEST=false` turns it off for the deployment (only unset or exactly `true` is on; blank counts as off). Restart to apply; a job that was already queued then sends nothing.
+-   **Schedule:** `*/15 9-11 * * *` UTC, changed with `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON`. The first run of the day sends; the later ones retry failed sends or finish a run that was cut short, and otherwise do nothing. With a single daily run (`0 9 * * *`) a refused summary waits for the next day, and so does a mail server outage on the serverless driver.
+-   **At most one per person and UTC day**, also when the job is triggered twice, retried or run by several instances: each summary is claimed in the database before it is sent (`notificationdigestrecipients`, `notificationdigestruns`). A summary the mail server refused is tried again up to five times that day, at least ten minutes apart. Nobody is claimed while the mail server can't be reached, trusted or logged in to (SMTP; SES has no such check), and a run stops when a whole group of sends breaks off. A send that broke off halfway may have arrived, so it is not repeated; its notifications come in the next summary.
 -   **Who:** system role `owner` or `user` (not banned), with an active membership, in a workspace that exists and whose industry the deployment serves, and a role with `notifications:read`. Nobody gets an empty one.
--   **What:** only that person's unread notifications, from those workspaces, since their last summary. The very first run looks back 24 hours, and no summary ever looks back more than 7 days. The ten newest are listed, the rest counted.
+-   **What:** only that person's unread notifications, from those workspaces, since their last summary. The very first run looks back 24 hours, and no summary ever looks back more than 7 days. Notifications of the last minute wait for the next summary. The ten newest are listed, the rest counted.
 -   **Look:** the brand name and `emailColor` of the product folder, in the language the person chose in their preferences, else the workspace's, else English. Texts: `uiStrings.dailySummary`, so a product language can translate them. Links use the public address (`NEXT_PUBLIC_APP_URL`, `BASE_URL` or `NEXTAUTH_URL`); without one, or without email set up, nothing is sent and the log says why.
 -   **Turning it off per person:** there is no screen or unsubscribe link yet. `preferences.dailySummaryEmail: false` in a member's `userPreferences` is respected for that workspace.
 -   **Threshold:** `data.minNotifications` in `scheduledJobs.ts` (1).
@@ -2893,27 +2893,6 @@ livenessProbe:
 ### Performance Benchmarks
 
 Real-world performance improvements from batch processing.
-
-#### Notification Digest (1000 users)
-
-**Before (Sequential):**
-
-```
-Processing: One email at a time
-Duration: ~10 minutes
-Success rate: 100%
-Resource usage: Low CPU, low memory
-```
-
-**After (Parallel Batches of 50):**
-
-```
-Processing: 20 batches × 50 concurrent emails
-Duration: ~1 minute
-Success rate: 98.7% (13 failures handled gracefully)
-Resource usage: Moderate CPU, moderate memory
-Performance: 10x faster ⚡
-```
 
 #### Tasks Digest (5000 users)
 
@@ -4262,8 +4241,8 @@ ENABLE_DISCARD_EMAIL_CLEANUP=                       # "true"/"false" overrides t
 ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides the job's enabled flag
 
 # Daily summary email of unread notifications
-ENABLE_NOTIFICATION_DIGEST=                         # "false" switches it off (default on)
-SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=            # UTC, default "*/15 9-11 * * *"; still one summary per person and day
+# ENABLE_NOTIFICATION_DIGEST=false                  # Switches it off (unset = on; blank also counts as off)
+# SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=0 9 * * * # UTC, default "*/15 9-11 * * *"; still one summary per person and day
 
 # System bootstrap (first request / scripts/seed-system.ts) and branding
 SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)
@@ -4567,7 +4546,7 @@ Durable limits **fail closed**: if the counter cannot be read or written, the ca
 -   **Uploads are capped at about 4.5 MB** (Vercel request body limit).
 -   **Inline jobs have no retries, backoff, delays or cross-instance dedupe.** A failed job is only logged. Jobs run after the response within the function's max duration; very long AI pipelines can be cut off.
 -   **Recurring job precision equals the scheduler interval.** When ticks are missed, only the latest occurrence runs; missed earlier occurrences are not replayed.
--   **The daily summary email works in turns.** Each tick sends for about 25 s (some 250 emails) and the next scheduled run goes on from there, so the default schedule covers about 3,000 emails a day. For more, widen it, e.g. `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/5 8-13 * * *`. With the daily backstop alone there is one turn a day.
+-   **The daily summary email works in turns.** Each tick sends for about 25 s (some 250 emails) and the next scheduled run goes on from there, so the default schedule covers about 3,000 emails a day. For more, widen it, e.g. `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/5 8-13 * * *`. With the daily backstop alone there is one turn a day. People a day does not reach get no summary that day and come first the next day.
 -   Cold starts add latency to the first request on a new instance.
 
 ## 🐳 Docker Deployment

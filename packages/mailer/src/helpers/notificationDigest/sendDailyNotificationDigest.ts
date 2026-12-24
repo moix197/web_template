@@ -4,13 +4,14 @@
  * Each person's summary is claimed in the database before it is sent, so a
  * second trigger, a retry or another app instance finds it taken. Only a
  * summary that surely did not go out is sent again. People are read in batches
- * and the run remembers where it stopped.
+ * and the run remembers where it stopped; what a day does not reach comes first
+ * the next day.
  */
-import type { NotificationDigestRunState } from "@moix197/helpers/src/types/notificationDigest";
+import type { DigestPosition, NotificationDigestRunState } from "@moix197/helpers/src/types/notificationDigest";
 import { logger } from "@moix197/observability/server";
-import { sendCustomEmail } from "../../mailer";
+import { sendCustomEmail, verifyMailer } from "../../mailer";
 import { buildNotificationDigestEmail } from "./digestEmail";
-import { classifySendError } from "./sendErrors";
+import { classifySendError, describeSendError, type SendFailure } from "./sendErrors";
 import type { DigestJobResult, NotificationDigest, NotificationDigestDeps } from "./types";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -30,11 +31,10 @@ interface DigestRun {
     now: () => Date;
     sent: number;
     failed: number;
-    /** Failed ones that can be sent again in this period. */
-    toRetry: number;
-    unreachable?: unknown;
 }
 
+/** `skipped`: someone else has it. */
+type Outcome = "sent" | "skipped" | SendFailure;
 type Claim = (userId: string) => Promise<boolean>;
 
 function result(run: Pick<DigestRun, "sent" | "failed">, duration: number, message: string, success = true): DigestJobResult {
@@ -49,7 +49,8 @@ function outOfTime({ deps, startedAt, now }: DigestRun): boolean {
 async function resolveWindows({ deps, state }: DigestRun, userIds: readonly string[]): Promise<Map<string, Date>> {
     const cutoff = state.cutoff.getTime();
     const covered = await deps.store.readCovered(userIds);
-    const fallback = state.previousCutoff?.getTime() ?? cutoff - FIRST_DIGEST_WINDOW_MS;
+    // Never had a summary: whatever is unread since a day before the first run
+    const fallback = state.firstCutoff.getTime() - FIRST_DIGEST_WINDOW_MS;
     const windows = userIds.map((userId): [string, Date] => {
         const start = covered.get(userId)?.getTime() ?? fallback;
         return [userId, new Date(Math.max(start, cutoff - MAX_DIGEST_WINDOW_MS))];
@@ -57,20 +58,18 @@ async function resolveWindows({ deps, state }: DigestRun, userIds: readonly stri
     return new Map(windows.filter(([, since]) => since.getTime() < cutoff));
 }
 
-async function settleFailure(run: DigestRun, userId: string, error: unknown): Promise<void> {
+async function settleFailure(run: DigestRun, userId: string, error: unknown): Promise<SendFailure> {
     const failure = classifySendError(error);
     run.failed++;
-    logger.warn("[NotificationDigest] A summary could not be sent", { failure, error: String(error) });
-    // It may have gone out: stays claimed, and tomorrow's summary covers it
-    if (failure === "unknown") return;
-    if (failure === "unreachable") run.unreachable = error;
-    run.toRetry++;
-    await run.deps.store.markFailed(userId, run.period, { countAttempt: failure === "rejected" });
+    logger.warn("[NotificationDigest] A summary could not be sent", { failure, error: describeSendError(error) });
+    // `unknown` may have gone out: it stays claimed, and tomorrow's summary covers it
+    if (failure !== "unknown") await run.deps.store.markFailed(userId, run.period, { countAttempt: failure === "rejected" });
+    return failure;
 }
 
-async function sendOne(run: DigestRun, userId: string, digest: NotificationDigest, claim: Claim): Promise<void> {
+async function sendOne(run: DigestRun, userId: string, digest: NotificationDigest, claim: Claim): Promise<Outcome> {
     const email = buildNotificationDigestEmail(digest);
-    if (!(await claim(userId))) return;
+    if (!(await claim(userId))) return "skipped";
     try {
         await sendCustomEmail({ to: digest.to, ...email });
     } catch (error) {
@@ -78,21 +77,45 @@ async function sendOne(run: DigestRun, userId: string, digest: NotificationDiges
     }
     run.sent++;
     await run.deps.store.markSent(userId, run.period, run.state.cutoff);
+    return "sent";
 }
 
-/** Sends in small groups at a steady pace. False when the time was up before the end. */
-async function sendAll(run: DigestRun, digests: ReadonlyMap<string, NotificationDigest>, claim: Claim): Promise<boolean> {
+/** Waits for the whole group, so no send is left running when one breaks. */
+async function sendGroup(run: DigestRun, group: [string, NotificationDigest][], claim: Claim): Promise<Outcome[]> {
+    const settled = await Promise.allSettled(group.map(([userId, digest]) => sendOne(run, userId, digest, claim)));
+    return settled.map((outcome) => {
+        if (outcome.status === "rejected") throw outcome.reason;
+        return outcome.value;
+    });
+}
+
+/** Going on would use up everyone's summary of the day, so the run stops and the queue tries again. */
+function stopWhenServerIsDown(outcomes: readonly Outcome[]): void {
+    const tried = outcomes.filter((outcome) => outcome !== "skipped");
+    const allBroken = tried.length > 0 && tried.every((outcome) => outcome === "unknown");
+    if (allBroken || tried.includes("unreachable")) throw new Error("the mail server can't be used now");
+}
+
+/**
+ * Sends in small groups, by user id, at a steady pace. `onReached` hears after
+ * each group up to whom it got. False when the time was up before the end.
+ */
+async function sendAll(
+    run: DigestRun,
+    digests: ReadonlyMap<string, NotificationDigest>,
+    claim: Claim,
+    onReached: (userId: string) => Promise<void> = async () => {},
+): Promise<boolean> {
     const { sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = run.deps;
-    const entries = [...digests];
+    const entries = [...digests].sort(([a], [b]) => (a < b ? -1 : 1));
     if (outOfTime(run)) return false;
     for (let i = 0; i < entries.length; i += SENDS_PER_SECOND) {
         if (outOfTime(run)) return false;
         const group = entries.slice(i, i + SENDS_PER_SECOND);
         const pause = sleep((1000 * group.length) / SENDS_PER_SECOND);
-        const outcomes = await Promise.allSettled(group.map(([userId, digest]) => sendOne(run, userId, digest, claim)));
-        const broken = outcomes.find((outcome) => outcome.status === "rejected");
-        if (broken) throw broken.reason;
-        if (run.unreachable) throw new Error(`the mail server can't be used now: ${String(run.unreachable)}`);
+        stopWhenServerIsDown(await sendGroup(run, group, claim));
+        const last = group.at(-1);
+        if (last) await onReached(last[0]);
         await pause;
     }
     return true;
@@ -104,19 +127,34 @@ function loadDigests(run: DigestRun, since: ReadonlyMap<string, Date>): Promise<
     return deps.loadDigests({ since, cutoff: state.cutoff, minNotifications });
 }
 
+/** The next people in this period's order, and where that leaves the run. Undefined after the last one. */
+async function nextPeople(
+    run: DigestRun,
+    position: DigestPosition,
+): Promise<{ userIds: string[]; position: DigestPosition } | undefined> {
+    const { startAfter } = run.state;
+    const listed = await run.deps.listUserIds(position.userId || undefined, USERS_PER_BATCH);
+    const userIds = position.lap === 1 && startAfter ? listed.filter((id) => id <= startAfter) : listed;
+    const last = userIds.at(-1);
+    if (last !== undefined) return { userIds, position: { lap: position.lap, userId: last } };
+    // Past the end: the people before the starting point are left
+    return position.lap === 0 && startAfter ? nextPeople(run, { lap: 1, userId: "" }) : undefined;
+}
+
 /** Goes through everyone once, from where the last run of this period stopped. */
 async function scanEveryone(run: DigestRun): Promise<boolean> {
     const { deps, period, state } = run;
-    let cursor = state.cursor;
+    let position: DigestPosition = state.position ?? { lap: 0, userId: state.startAfter ?? "" };
     for (;;) {
-        const userIds = await deps.listUserIds(cursor, USERS_PER_BATCH);
-        const last = userIds.at(-1);
-        if (last === undefined) break;
-        const since = await resolveWindows(run, userIds);
+        const next = await nextPeople(run, position);
+        if (!next) break;
+        const since = await resolveWindows(run, next.userIds);
         const claim: Claim = (userId) => deps.store.claim(userId, period, since.get(userId) ?? state.cutoff);
-        if (!(await sendAll(run, await loadDigests(run, since), claim))) return false;
-        await deps.store.advanceRun(period, last);
-        cursor = last;
+        const { lap } = next.position;
+        const onReached = (userId: string) => deps.store.advanceRun(period, { lap, userId });
+        if (!(await sendAll(run, await loadDigests(run, since), claim, onReached))) return false;
+        await deps.store.advanceRun(period, next.position);
+        position = next.position;
     }
     await deps.store.finishScan(period);
     return true;
@@ -144,19 +182,13 @@ async function openRun(deps: NotificationDigestDeps, minNotifications: number): 
     const startedAt = now();
     const period = startedAt.toISOString().slice(0, 10);
     const state = await deps.store.openRun(period);
-    return { deps, period, state, minNotifications, startedAt: startedAt.getTime(), now, sent: 0, failed: 0, toRetry: 0 };
-}
-
-/** Marks the period done, or asks for a retry (by throwing) when a failed summary can still go out. */
-async function closeRun(run: DigestRun, finished: boolean): Promise<void> {
-    const { store } = run.deps;
-    if (!finished) return;
-    if (!(await store.hasOpen(run.period))) return store.completeRun(run.period);
-    if (run.toRetry > 0) throw new Error(`${run.toRetry} notification summaries could not be sent and will be tried again`);
+    return { deps, period, state, minNotifications, startedAt: startedAt.getTime(), now, sent: 0, failed: 0 };
 }
 
 /**
  * Safe to call as often as wanted: a period that is done returns at once.
+ * Throws, so that the queue tries again, when the mail server is down; single
+ * summaries that were refused wait for a run some minutes later.
  *
  * @param jobData - `minNotifications`: send only from this many unread ones on (default 1)
  */
@@ -175,8 +207,12 @@ export async function sendDailyNotificationDigest(
     const run = await openRun(deps, Math.max(1, Number(jobData?.minNotifications) || 1));
     if (run.state.completedAt) return result(run, 0, `The summary of ${run.period} is already done`);
 
-    const finished = run.state.scannedAt ? await retryFailed(run) : await scanEveryone(run);
-    await closeRun(run, finished);
+    // Before anyone is claimed: a server that is down must not cost people their summary
+    await verifyMailer().catch((error: unknown) => {
+        throw new Error(`the mail server can't be used now: ${describeSendError(error)}`);
+    });
+    const finished = (run.state.scannedAt || (await scanEveryone(run))) && (await retryFailed(run));
+    if (finished && !(await deps.store.hasOpen(run.period))) await deps.store.completeRun(run.period);
 
     const duration = run.now().getTime() - run.startedAt;
     logger.info("[NotificationDigest] Run ended", { period: run.period, sent: run.sent, failed: run.failed, finished, duration });

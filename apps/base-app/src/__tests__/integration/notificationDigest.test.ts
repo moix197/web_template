@@ -7,8 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { Types } from "mongoose";
 import { clearCollections, setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
 
-const sendMail = vi.hoisted(() => vi.fn());
-vi.mock("nodemailer", () => ({ createTransport: () => ({ sendMail, close: () => {} }) }));
+const { sendMail, verify } = vi.hoisted(() => ({ sendMail: vi.fn(), verify: vi.fn() }));
+vi.mock("nodemailer", () => ({ createTransport: () => ({ sendMail, verify, close: () => {} }) }));
 vi.mock("@moix197/observability/server", async (importActual) => ({
     ...(await importActual<object>()),
     logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
@@ -33,6 +33,7 @@ const SYSTEM_TENANT_ID = "64b000000000000000000001";
 const SITE = "https://app.example.com";
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
+const QUARTER = HOUR / 4;
 const START = new Date("2026-12-24T09:00:00Z");
 
 interface Mail {
@@ -134,6 +135,7 @@ beforeEach(async () => {
     vi.stubEnv("EMAIL_FROM", "app@example.com");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", SITE);
     vi.stubEnv("ENABLE_NOTIFICATION_DIGEST", undefined);
+    verify.mockReset();
     sendMail.mockReset();
     sendMail.mockResolvedValue({ messageId: "1", response: "250 OK" });
     trigger = await startInstance();
@@ -177,7 +179,10 @@ describe("at most one summary per person and day", () => {
             if (to === second.user.account && mails().filter((mail) => mail.to === to).length === 1) throw smtpError(REFUSED);
             return {};
         });
-        await expect(trigger()).rejects.toThrow("will be tried again");
+        await trigger();
+        await trigger();
+        expect(mails()).toHaveLength(3);
+        vi.setSystemTime(START.getTime() + QUARTER);
         await trigger();
         await trigger();
         expect(recipients()).toEqual([first, second, second, third].map(({ user }) => user.account).sort());
@@ -187,9 +192,11 @@ describe("at most one summary per person and day", () => {
     it("gives up a summary refused five times, and includes its notifications the next day", async () => {
         await makeReader();
         sendMail.mockRejectedValue(smtpError(REFUSED));
-        for (let i = 0; i < 4; i++) await expect(trigger()).rejects.toThrow("will be tried again");
-        await trigger();
-        await trigger();
+        for (let i = 0; i < 8; i++) {
+            vi.setSystemTime(START.getTime() + i * QUARTER);
+            await trigger();
+            await trigger();
+        }
         expect(mails()).toHaveLength(5);
 
         sendMail.mockResolvedValue({});
@@ -202,7 +209,7 @@ describe("at most one summary per person and day", () => {
     it("does not repeat a send that may have gone out", async () => {
         await makeReader();
         sendMail.mockRejectedValue(smtpError(BROKEN_OFF));
-        await trigger();
+        await expect(trigger()).rejects.toThrow("can't be used now");
         vi.setSystemTime(START.getTime() + HOUR);
         await trigger();
         await trigger();
@@ -237,10 +244,20 @@ describe("at most one summary per person and day", () => {
         expect(mails()).toHaveLength(4);
     });
 
+    it("claims nobody while the mail server can't be used, and sends once it can", async () => {
+        const { user } = await makeReader();
+        verify.mockRejectedValueOnce(smtpError({ code: "ESOCKET", originalCode: "CERT_HAS_EXPIRED" }));
+        await expect(trigger()).rejects.toThrow("CERT_HAS_EXPIRED");
+        expect(await NotificationDigestRecipient.countDocuments()).toBe(0);
+        await trigger();
+        expect(recipients()).toEqual([user.account]);
+    });
+
     it("skips a refused one that was read in the meantime", async () => {
         const { notification } = await makeReader();
         sendMail.mockRejectedValue(smtpError(REFUSED));
-        await expect(trigger()).rejects.toThrow("will be tried again");
+        await trigger();
+        vi.setSystemTime(START.getTime() + QUARTER);
         await Notification.updateOne({ _id: notification._id }, { read: true });
         await trigger();
         expect(mails()).toHaveLength(1);
@@ -444,6 +461,25 @@ describe("many people", () => {
         expect(mails()).toHaveLength(230);
         expect(Math.max(...batches)).toBe(100);
         expect((await NotificationDigestRun.findOne())?.completedAt).toBeDefined();
+    });
+});
+
+describe("a day that is too short for everyone", () => {
+    it("the next day begins with the people who were left out", async () => {
+        const people = [];
+        for (let i = 0; i < 30; i++) people.push(await makeReader());
+        const accounts = people.map(({ user }) => user.account);
+        const run = await startInstance({ maxRunMs: 1000, sleep: async (ms) => void vi.setSystemTime(Date.now() + ms) });
+        const days: string[][] = [];
+        for (let day = 0; day < 4; day++) {
+            vi.setSystemTime(START.getTime() + day * DAY);
+            for (const { membership } of people) await notify(membership);
+            sendMail.mockClear();
+            await run();
+            days.push(recipients());
+        }
+        const slice = (from: number) => accounts.slice(from, from + 10).sort();
+        expect(days).toEqual([slice(0), slice(10), slice(20), slice(0)]);
     });
 });
 

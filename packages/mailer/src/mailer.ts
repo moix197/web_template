@@ -1,7 +1,7 @@
 import type * as nodemailer from "nodemailer";
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { getMailConfig } from "./config";
-import { createTransport } from "./transport";
+import { createTransport, resolveTransportKind } from "./transport";
 
 /** SES or SMTP per the stored config; throws "not configured" at send time only. */
 function getMailer() {
@@ -14,6 +14,20 @@ async function deliverMail(message: nodemailer.SendMailOptions) {
     try {
         const info = await transporter.sendMail(message);
         return { messageId: info.messageId, response: info.response };
+    } finally {
+        transporter.close();
+    }
+}
+
+/**
+ * Throws when no mail can go out now: bad settings, or an SMTP server that
+ * can't be reached, trusted or logged in to. Sends nothing. SES has no such
+ * check, so only its settings are looked at.
+ */
+async function verifyMailer(): Promise<void> {
+    const transporter = getMailer();
+    try {
+        if (resolveTransportKind(getMailConfig()) === "smtp") await transporter.verify();
     } finally {
         transporter.close();
     }
@@ -144,5 +158,6 @@ export {
     sendWorkspaceInviteEmail,
     sendVerificationEmail,
     sendCustomEmail,
+    verifyMailer,
     getMailer,
 };

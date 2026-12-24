@@ -1,12 +1,20 @@
 /** The contract between the daily summary's bookkeeping (`@moix197/db`) and its sender (`@moix197/mailer`). */
 
+/** A period goes through everyone by id: from `startAfter` to the end (lap 0), then from the start up to it (lap 1). */
+export interface DigestPosition {
+    lap: 0 | 1;
+    userId: string;
+}
+
 export interface NotificationDigestRunState {
     /** Notifications up to here belong to this period, however late a run is. */
     cutoff: Date;
-    /** Up to where the last finished run looked; undefined on the very first one. */
-    previousCutoff?: Date;
-    /** Everyone up to this user id has been handled. */
-    cursor?: string;
+    /** The cutoff of the oldest run still on record: this one's own on the very first run. */
+    firstCutoff: Date;
+    /** Where this period began: after the last person the previous one reached, if it was cut short. */
+    startAfter?: string;
+    /** Everyone up to here has been handled. */
+    position?: DigestPosition;
     scannedAt?: Date;
     completedAt?: Date;
 }
@@ -19,18 +27,19 @@ export interface NotificationDigestRunState {
  */
 export interface NotificationDigestStore {
     openRun(period: string): Promise<NotificationDigestRunState>;
-    advanceRun(period: string, userId: string): Promise<void>;
+    advanceRun(period: string, position: DigestPosition): Promise<void>;
     finishScan(period: string): Promise<void>;
     completeRun(period: string): Promise<void>;
     /** Where each person's last summary ended. */
     readCovered(userIds: readonly string[]): Promise<Map<string, Date>>;
     claim(userId: string, period: string, since: Date): Promise<boolean>;
+    /** Again within `period`, for a `failed` one; a refused one only after a while. */
     claimRetry(userId: string, period: string): Promise<boolean>;
     markSent(userId: string, period: string, coveredUntil: Date): Promise<void>;
     markSkipped(userId: string, period: string): Promise<void>;
     /** `countAttempt: false` when the server never judged this message. */
     markFailed(userId: string, period: string, options: { countAttempt: boolean }): Promise<void>;
     listFailed(period: string, afterUserId: string | undefined, limit: number): Promise<string[]>;
-    /** A summary of the period can still go out: one to retry, or one another run is sending. */
+    /** A summary of the period can still go out: one to retry, now or later, or one another run is sending. */
     hasOpen(period: string): Promise<boolean>;
 }

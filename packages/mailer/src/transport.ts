@@ -8,6 +8,7 @@ type TransportKind = "ses" | "smtp";
 // have different generic types but both satisfy it.
 interface MailTransporter {
     sendMail(message: nodemailer.SendMailOptions): Promise<{ messageId: string; response: string }>;
+    verify(): Promise<unknown>;
     close(): void;
 }
 

@@ -5,8 +5,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationDigestRunState } from "@moix197/helpers/src/types/notificationDigest";
 
-const sendCustomEmail = vi.hoisted(() => vi.fn());
-vi.mock("../mailer", () => ({ sendCustomEmail }));
+const { sendCustomEmail, verifyMailer } = vi.hoisted(() => ({ sendCustomEmail: vi.fn(), verifyMailer: vi.fn() }));
+vi.mock("../mailer", () => ({ sendCustomEmail, verifyMailer }));
 vi.mock("@moix197/observability/server", () => ({
     logger: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
 }));
@@ -19,7 +19,7 @@ import {
     type NotificationDigest,
     type NotificationDigestDeps,
 } from "../helpers/notificationDigest";
-import { classifySendError } from "../helpers/notificationDigest/sendErrors";
+import { classifySendError, describeSendError } from "../helpers/notificationDigest/sendErrors";
 
 const XSS = `<img src=x onerror="alert(1)">`;
 const NOW = new Date("2026-12-24T09:00:00Z");
@@ -45,7 +45,7 @@ function makeDigest(overrides: Partial<NotificationDigest> = {}): NotificationDi
 
 function makeStore(run: Partial<NotificationDigestRunState> = {}) {
     return {
-        openRun: vi.fn(async () => ({ cutoff: NOW, ...run })),
+        openRun: vi.fn(async () => ({ cutoff: NOW, firstCutoff: NOW, ...run })),
         advanceRun: vi.fn(async () => {}),
         finishScan: vi.fn(async () => {}),
         completeRun: vi.fn(async () => {}),
@@ -80,6 +80,7 @@ function makeDeps(people: number, { sleep = async () => {}, ...overrides }: Part
 beforeEach(() => {
     vi.clearAllMocks();
     sendCustomEmail.mockResolvedValue({ messageId: "1" });
+    verifyMailer.mockResolvedValue(undefined);
     setMailConfig({ appName: "Acme", accentColor: "#112233" });
 });
 
@@ -127,7 +128,11 @@ describe("classifySendError", () => {
         ["no connection", { code: "ESOCKET", originalCode: "ECONNREFUSED" }, "unreachable"],
         ["no route while connecting", { code: "ESOCKET", originalCode: "EHOSTUNREACH", syscall: "connect" }, "unreachable"],
         ["a bad login", { code: "EAUTH", responseCode: 535 }, "unreachable"],
-        ["a server that is closing", { code: "EENVELOPE", responseCode: 421 }, "unreachable"],
+        ["a server that is closing", { code: "EPROTOCOL", responseCode: 421 }, "unreachable"],
+        ["a server that turns us away", { code: "EPROTOCOL", responseCode: 554 }, "unreachable"],
+        ["one address the server closes on", { code: "EENVELOPE", responseCode: 421 }, "rejected"],
+        ["an expired certificate", { code: "ESOCKET", originalCode: "CERT_HAS_EXPIRED" }, "unreachable"],
+        ["a certificate for another host", { code: "ESOCKET", originalCode: "ERR_TLS_CERT_ALTNAME_INVALID" }, "unreachable"],
         ["a timeout before the greeting", { code: "ETIMEDOUT", timeoutType: "GREETING_TIMEOUT" }, "unreachable"],
         ["an SES quota", { name: "TooManyRequestsException", $metadata: { httpStatusCode: 429 } }, "unreachable"],
         ["a timeout while sending", { code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT" }, "unknown"],
@@ -137,6 +142,14 @@ describe("classifySendError", () => {
         ["anything else", "boom", "unknown"],
     ])("%s", (_what, error, expected) => {
         expect(classifySendError(error)).toBe(expected);
+    });
+});
+
+describe("describeSendError", () => {
+    it("names the codes and never the server's text, which may hold the address", () => {
+        const error = Object.assign(new Error("550 <ana@example.com> unknown"), { code: "EENVELOPE", responseCode: 550 });
+        expect(describeSendError(error)).toBe("Error EENVELOPE 550");
+        expect(describeSendError("ana@example.com")).toBe("unknown error");
     });
 });
 
@@ -162,10 +175,10 @@ describe("sendDailyNotificationDigest", () => {
 
     it.each([
         ["the first run ever: one day", {}, undefined, DAY_MS],
-        ["nothing sent to them before: since the last run", { previousCutoff: new Date(NOW.getTime() - 2 * DAY_MS) }, undefined, 2 * DAY_MS],
+        ["nothing sent to them before: since a day before the first run", { firstCutoff: new Date(NOW.getTime() - 2 * DAY_MS) }, undefined, 3 * DAY_MS],
         ["since their last summary", {}, new Date(NOW.getTime() - 3 * DAY_MS), 3 * DAY_MS],
         ["never more than a week", {}, new Date(NOW.getTime() - 90 * DAY_MS), 7 * DAY_MS],
-        ["a week too after a long time off", { previousCutoff: new Date(NOW.getTime() - 90 * DAY_MS) }, undefined, 7 * DAY_MS],
+        ["a week too after a long time off", { firstCutoff: new Date(NOW.getTime() - 90 * DAY_MS) }, undefined, 7 * DAY_MS],
     ])("looks back: %s", async (_what, run, covered, expected) => {
         const store = makeStore(run);
         if (covered) store.readCovered.mockResolvedValue(new Map([["u01", covered]]));
@@ -187,7 +200,7 @@ describe("sendDailyNotificationDigest", () => {
         const deps = makeDeps(25, { maxRunMs: 1500, now: () => new Date(time), sleep: async (ms) => void (time += ms) });
         await sendDailyNotificationDigest(deps);
         expect(sendCustomEmail).toHaveBeenCalledTimes(20);
-        expect(deps.store.advanceRun).not.toHaveBeenCalled();
+        expect(deps.store.advanceRun).toHaveBeenLastCalledWith("2026-12-24", { lap: 0, userId: "u20" });
         expect(deps.store.finishScan).not.toHaveBeenCalled();
         expect(deps.store.completeRun).not.toHaveBeenCalled();
     });
@@ -197,6 +210,27 @@ describe("sendDailyNotificationDigest", () => {
         store.claim.mockResolvedValue(false);
         await sendDailyNotificationDigest(makeDeps(3, { store }));
         expect(sendCustomEmail).not.toHaveBeenCalled();
+    });
+
+    it("claims nobody when the mail server can't be used", async () => {
+        verifyMailer.mockRejectedValue(Object.assign(new Error("login user:secret"), { code: "EAUTH" }));
+        const deps = makeDeps(3);
+        await expect(sendDailyNotificationDigest(deps)).rejects.toThrow("the mail server can't be used now: Error EAUTH");
+        expect(deps.store.claim).not.toHaveBeenCalled();
+    });
+
+    it("stops after one group when every send breaks off", async () => {
+        sendCustomEmail.mockRejectedValue(Object.assign(new Error("closed"), { code: "ECONNECTION", command: "CONN" }));
+        const deps = makeDeps(25);
+        await expect(sendDailyNotificationDigest(deps)).rejects.toThrow("the mail server can't be used now");
+        expect(sendCustomEmail).toHaveBeenCalledTimes(10);
+    });
+
+    it("starts after the last person the day before reached, then takes the ones before", async () => {
+        const deps = makeDeps(5, { store: makeStore({ startAfter: "u03" }) });
+        await sendDailyNotificationDigest(deps);
+        expect(sendCustomEmail.mock.calls.map(([{ to }]) => to.slice(0, 3))).toEqual(["u04", "u05", "u01", "u02", "u03"]);
+        expect(deps.store.finishScan).toHaveBeenCalledOnce();
     });
 
     it("stops at a mail server that can't be reached and asks for a retry", async () => {
@@ -211,7 +245,7 @@ describe("sendDailyNotificationDigest", () => {
     it("never marks a send with an unclear end as failed", async () => {
         sendCustomEmail.mockRejectedValue(Object.assign(new Error("timeout"), { code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT" }));
         const deps = makeDeps(1);
-        await sendDailyNotificationDigest(deps);
+        await expect(sendDailyNotificationDigest(deps)).rejects.toThrow("the mail server can't be used now");
         expect(deps.store.markFailed).not.toHaveBeenCalled();
         expect(deps.store.markSent).not.toHaveBeenCalled();
     });

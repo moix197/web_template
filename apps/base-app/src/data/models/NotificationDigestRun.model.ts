@@ -9,7 +9,8 @@ const NotificationDigestRunSchema = new Schema(
         tenantId: { type: Types.ObjectId, required: true },
         period: { type: String, required: true }, // UTC day, `YYYY-MM-DD`
         cutoff: { type: Date, required: true },
-        cursor: { type: Types.ObjectId }, // last user handled
+        startAfter: { type: Types.ObjectId }, // set when the previous day was cut short: its last user
+        position: { type: String }, // last user handled, as `<lap>:<user id>`
         scannedAt: { type: Date }, // every user was looked at once
         completedAt: { type: Date }, // nothing left to retry either
         expiresAt: { type: Date, required: true },

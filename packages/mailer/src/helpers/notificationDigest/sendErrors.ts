@@ -30,8 +30,8 @@ const SES_ACCOUNT_ERRORS = new Set([
     "LimitExceededException",
     "TooManyRequestsException",
 ]);
-/** SMTP 421: the server is closing the connection to everyone, not judging this message. */
-const SMTP_SERVICE_NOT_AVAILABLE = 421;
+/** Node's codes for a certificate that is expired, unknown or for another host. */
+const BAD_CERTIFICATE = /^(CERT_|DEPTH_ZERO_|SELF_SIGNED_|UNABLE_TO_|ERR_TLS_CERT_)/;
 
 function classifySesError({ name = "", $metadata }: SendErrorFields): SendFailure {
     const status = $metadata?.httpStatusCode ?? 0;
@@ -44,6 +44,7 @@ function neverConnected({ code = "", originalCode = "", timeoutType = "", syscal
         syscall === "connect" ||
         NOT_CONNECTED_CODES.has(code) ||
         NOT_CONNECTED_CODES.has(originalCode) ||
+        BAD_CERTIFICATE.test(originalCode || code) ||
         NOT_ALLOWED_CODES.has(code) ||
         EARLY_TIMEOUTS.has(timeoutType)
     );
@@ -52,7 +53,17 @@ function neverConnected({ code = "", originalCode = "", timeoutType = "", syscal
 export function classifySendError(error: unknown): SendFailure {
     if (typeof error !== "object" || error === null) return "unknown";
     const fields: SendErrorFields = error;
-    if (neverConnected(fields) || fields.responseCode === SMTP_SERVICE_NOT_AVAILABLE) return "unreachable";
-    if ((fields.responseCode ?? 0) >= 400 || REFUSED_MESSAGE_CODES.has(fields.code ?? "")) return "rejected";
+    if (neverConnected(fields)) return "unreachable";
+    // Refused at the sender, the address or the text: also a 421, which some servers give for one address only
+    if (REFUSED_MESSAGE_CODES.has(fields.code ?? "")) return "rejected";
+    // Refused before that, e.g. at the greeting
+    if ((fields.responseCode ?? 0) >= 400) return "unreachable";
     return fields.$metadata ? classifySesError(fields) : "unknown";
+}
+
+/** The error for logs and job history: codes only, since server replies often quote the address. */
+export function describeSendError(error: unknown): string {
+    if (typeof error !== "object" || error === null) return "unknown error";
+    const { name, code, originalCode, responseCode, $metadata }: SendErrorFields = error;
+    return [name, code, originalCode, responseCode, $metadata?.httpStatusCode].filter(Boolean).join(" ") || "unknown error";
 }

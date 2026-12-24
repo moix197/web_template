@@ -194,7 +194,7 @@ export function isJobEnabled(job: ScheduledJob): boolean {
     return job.enabled;
 }
 
-/** `ENABLE_NOTIFICATION_DIGEST`: unset or "true" is on, anything else is off. */
+/** `ENABLE_NOTIFICATION_DIGEST`: unset or "true" is on, anything else (also blank) is off. */
 export function isNotificationDigestEnabled(): boolean {
     return scheduledJobs.some((job) => job.name === NOTIFICATION_DIGEST_JOB && isJobEnabled(job));
 }
