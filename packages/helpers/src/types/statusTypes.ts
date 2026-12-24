@@ -324,6 +324,15 @@ export type MigrationRunStatus = (typeof MigrationRunStatusValues)[number];
 export const isMigrationCompleted = (s: unknown): boolean => s === "completed";
 
 // =============================================
+// DIGEST STATUS
+// For one person's daily notification summary
+// pending → sent | failed → pending (retried) | skipped (nothing left to send)
+// A `pending` one is never sent again: it may have gone out.
+// =============================================
+export const DigestStatusValues = ["pending", "sent", "failed", "skipped"] as const;
+export type DigestStatus = (typeof DigestStatusValues)[number];
+
+// =============================================
 // STATUS TRANSITION HELPERS
 // Shared by frontend (select filtering) and backend (validation)
 // =============================================

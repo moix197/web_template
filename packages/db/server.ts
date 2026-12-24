@@ -75,6 +75,9 @@ export {
 // Recurring job run claims (inline queue driver)
 export { claimRecurringJobRun } from "./utils/recurringJobRuns";
 
+// Daily notification summary: once per person and day across instances
+export { createNotificationDigestStore, MAX_DIGEST_ATTEMPTS } from "./utils/notificationDigests";
+
 // Ordered, claimed-once database migrations (run by the app bootstrap)
 export {
     runPendingMigrations,
