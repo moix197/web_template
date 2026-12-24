@@ -166,6 +166,7 @@ async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
                 tenantId: activeTenantId,
             },
             models: basicModels,
+            skipNotFound: true,
         });
 
         if (!targetMember) {

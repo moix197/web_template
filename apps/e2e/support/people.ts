@@ -136,16 +136,9 @@ export class Person {
 const REFUSED = [200, 400, 401, 403, 404];
 
 /** Fails unless the app said no. A crash (500) or too many requests (429) is no refusal. */
-export function expectRefused({ status, body }: Answer, what: string, statuses = REFUSED): void {
-    expect(statuses.includes(status) && body.err === true, `${what} is refused, the app said ${status} ${JSON.stringify(body)}`).toBe(true);
+export function expectRefused({ status, body }: Answer, what: string): void {
+    expect(REFUSED.includes(status) && body.err === true, `${what} is refused, the app said ${status} ${JSON.stringify(body)}`).toBe(true);
 }
-
-/**
- * KNOWN GAP: somebody outside the workspace, or who touches its last owner, gets
- * the answer of a crash (500), not of a refusal. So a test that uses this must
- * also show that the same request works for the right person, or that nothing changed.
- */
-export const expectRefusedLikeCrash = (answer: Answer, what: string) => expectRefused(answer, what, [...REFUSED, 500]);
 
 /** The app's name, from the manifest every visitor can read. */
 export async function readAppName(person: Person): Promise<string> {

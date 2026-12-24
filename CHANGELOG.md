@@ -17,6 +17,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **The home page no longer logs refused requests** (403) for members, viewers and other roles without the right to notifications.
 - **The bell is right at once after "mark read"**, also without the live-updates server (for example on Vercel), where it kept the old count until the page was reloaded. If saving fails, the count goes back to what is stored.
 - **`npm run template:update` is clearer.** It names the branch it merges into before it starts, and says at the end to read "Check in your app" in this file. The commit no longer lists conflicts in files the command settled itself; only those left to you are named. The command runs your app's own copy, so this shows from the update after this one.
+- **Who may not do something is told so.** Somebody who does not belong to a workspace, or does not any more, gets "You don't have access to this workspace" (status 403) instead of the answer of a crash (500). The answer is the same whether the workspace or the record exists or not. Removing or demoting the last owner, or somebody of a higher rank, says why it is refused.
 - **Subscribing with PayPal works again.** The PayPal button gave PayPal the app's own number of the subscription instead of PayPal's, so PayPal could not open it.
 - **Lists inside a record show what you added, changed or deleted at once,** also in an app without live updates (such as on Vercel). A changed row shows when its form is closed. (Lists of your own with `showListInput` or `renderGroup` still need live updates to show a row changed in place.) The choice of plans is read again after a plan is added or changed.
 - **The home page of the platform's owner** no longer asks for books, which that role may not read.
@@ -37,6 +38,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **Do your notifications say something a member may not know?** They were stored for that person before, but the bell did not show them. Look at whom your `sendNotification` hooks name as `recipients`.
 - **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays in the app, but the summary email always shows title and message. To mark as read it needs `read` and `readAt` under `update`.
 - The list in `__tests__/product/` of what each role can read gains `notifications` for every role that did not have it. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`. A test of your own that expects a role to be refused its notifications has to change too.
+- Does your own code or a test expect status 500 when somebody from outside the workspace is refused? It is 403 now, with `code: "forbidden"`.
 - Do your own tests look for a form field or an icon button by its name? They now find it by its label.
 - Does your code call `POST /api/payments/subscription` for PayPal itself? The answer has a new field, `paypalSubscriptionId`: that is the one to give to PayPal's button.
 

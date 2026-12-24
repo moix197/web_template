@@ -4500,7 +4500,7 @@ test("a planner adds a project for a client", async ({ newPerson }) => {
 - Find things by role and label. Wait for what should appear (`await expect(...)`), never for a time.
 - Test few things, those that hurt most when they break; details belong in unit tests.
 - Failed tests are not tried again: one that only passes the second time is broken. For a bug you cannot fix now, keep the test and mark it with `test.fail(true, "KNOWN FAILURE: ...")`; it turns red once the bug is gone.
-- What is accepted today is in two places: `KNOWN_GAPS` in `support/accessibility.ts`, and `expectRefusedLikeCrash` in `support/people.ts` (a stranger to a workspace is refused with status 500).
+- What is accepted today is in one place: `KNOWN_GAPS` in `support/accessibility.ts`.
 
 Email and PayPal have stand-ins. MercadoPago, Google sign-in, Gmail, AI drafts, file storage in Supabase and live updates have none, so no browser test covers them.
 

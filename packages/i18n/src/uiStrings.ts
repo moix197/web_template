@@ -751,6 +751,14 @@ const errors = {
 
     // --- Phase 3: CRUD, admin, and verifyOtp ---
 
+    /** Refusals of the workspace guard: no such workspace, not a member and not active read the same */
+    workspaceAccessDenied:  { en: "You don't have access to this workspace.",                    es: "No tienes acceso a este espacio de trabajo." },
+    /** Refusals of a change to a member (`membershipGuard.ts`) */
+    memberRoleUnknown:      { en: "Only the workspace owner can manage a member with an unknown role.", es: "Solo el propietario del espacio de trabajo puede gestionar a un miembro con un rol desconocido." },
+    memberRoleHigher:       { en: "You cannot manage a member with a higher role than yours.",   es: "No puedes gestionar a un miembro con un rol superior al tuyo." },
+    assignedRoleHigher:     { en: "You cannot assign a role higher than your own.",              es: "No puedes asignar un rol superior al tuyo." },
+    ownRoleOrStatus:        { en: "You cannot change your own role or status.",                  es: "No puedes cambiar tu propio rol o estado." },
+    lastActiveOwner:        { en: "A workspace must keep at least one active owner.",            es: "Un espacio de trabajo debe conservar al menos un propietario activo." },
     /** Thrown when the user is not assigned to the item they are trying to update */
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
     /** Thrown when single merchant credentials are saved but the stored ones can't be decrypted (encryption key changed) */

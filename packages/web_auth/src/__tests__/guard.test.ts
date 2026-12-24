@@ -49,7 +49,34 @@ beforeEach(() => {
     vi.mocked(getToken).mockResolvedValue({ id: USER, role: "owner", account: "member@example.com" });
 });
 
+const NO_ACCESS = { name: "ForbiddenError", statusCode: 403, message: "You don't have access to this workspace.", translationKey: "errors.workspaceAccessDenied" };
+
 describe("requireUserWithRole membership lookup", () => {
+    // "*" lets every role in, not somebody without a membership.
+    it.each([
+        ["a permission", {}],
+        ["any role", { requiredPermissions: [], allowedTenantRoles: ["*"] }],
+        ["one role", { requiredPermissions: [], allowedTenantRoles: ["owner"] }],
+    ])("answers somebody without a membership 403 where %s is asked for", async (_what, asked) => {
+        const params = makeParams({ checkIfItemExistsOnDb: makeLookup({ membership: null }), data: { tenantId: TENANT }, ...asked });
+        await expect(requireUserWithRole(params)).rejects.toMatchObject(NO_ACCESS);
+        expect(params.checkIfItemExistsOnDb).toHaveBeenLastCalledWith(expect.objectContaining({ category: "userTenants", skipNotFound: true }));
+    });
+
+    it("answers a workspace id that is none the same way", async () => {
+        await expect(requireUserWithRole(makeParams({ data: { tenantId: "null" } }))).rejects.toMatchObject(NO_ACCESS);
+    });
+
+    it("a lookup that fails is no refusal: its own error comes through", async () => {
+        const lookup = makeItemLookup(async ({ category }) => {
+            if (category === "users") return makeUser();
+            throw new Error("db down");
+        });
+        const error: unknown = await requireUserWithRole(makeParams({ checkIfItemExistsOnDb: lookup, data: { tenantId: TENANT } })).catch((thrown: unknown) => thrown);
+        expect(error).not.toBeInstanceOf(ForbiddenError);
+        expect((error as Error).message).toBe("db down");
+    });
+
     it.each([
         ["missing", undefined],
         ["empty data", {}],
@@ -75,14 +102,13 @@ describe("requireUserWithRole membership lookup", () => {
         "rejects a %s membership on the very next request",
         async (status) => {
             // The active-status filter is part of the query, so a non-active
-            // membership resolves to "not found" and the real helper throws.
+            // membership resolves to "not found".
             const lookup = makeItemLookup(async ({ category, data }) => {
                 if (category === "users") return makeUser();
-                if (data.status !== status) throw new Error("The item doesn't exists, please contact a system admin");
-                return makeMembership({ status });
+                return data.status === status ? makeMembership({ status }) : null;
             });
             const params = makeParams({ checkIfItemExistsOnDb: lookup, data: { tenantId: TENANT } });
-            await expect(requireUserWithRole(params)).rejects.toThrow(/doesn't exist/);
+            await expect(requireUserWithRole(params)).rejects.toMatchObject(NO_ACCESS);
         },
     );
 

@@ -1,5 +1,5 @@
 import { hasPayments, hasStandardRoles } from "../../support/appSettings";
-import { expectRefused, expectRefusedLikeCrash, makeContact, type Person, type Workspace } from "../../support/people";
+import { expectRefused, makeContact, type Person, type Workspace } from "../../support/people";
 import { expect, test } from "../../support/test";
 
 test.skip(!hasStandardRoles, "This app has roles of its own; it tests them in tests/product");
@@ -35,8 +35,8 @@ test("the owner sees and manages everything", async ({ newPerson }) => {
     expect((await owner.remove("contacts", workspace, _id)).body.err).toBeFalsy();
     // Not even the owner can leave the workspace without one.
     const [own] = await owner.list("userTenants", workspace);
-    expectRefusedLikeCrash(await owner.remove("userTenants", workspace, own?._id ?? ""), "removing the last owner");
-    expectRefusedLikeCrash(await owner.update("userTenants", workspace, own?._id ?? "", { role: "viewer" }), "taking the last owner's role");
+    expectRefused(await owner.remove("userTenants", workspace, own?._id ?? ""), "removing the last owner");
+    expectRefused(await owner.update("userTenants", workspace, own?._id ?? "", { role: "viewer" }), "taking the last owner's role");
     expect(await owner.list("userTenants", workspace)).toEqual([own]);
 });
 

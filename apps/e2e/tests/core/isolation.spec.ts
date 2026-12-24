@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expectRefused, expectRefusedLikeCrash, makeContact, type Answer, type Item, type Person, type Workspace } from "../../support/people";
+import { expectRefused, makeContact, type Answer, type Item, type Person, type Workspace } from "../../support/people";
 import { expect, test } from "../../support/test";
 
 const contact = makeContact("Secret Customer");
@@ -59,12 +59,12 @@ test("the owner of one workspace cannot read, change or delete another's data wi
     const [annas, bobs] = [await ann.createWorkspace(), await bob.createWorkspace()];
     const secret = await ann.create("contacts", annas, contact);
 
-    for (const [route, ask] of Object.entries(readContacts(bob, annas))) expectRefusedLikeCrash(await ask(), `reading her contacts with ${route}`);
-    expectRefusedLikeCrash(await bob.get("/api/getFilteredConfigs", { tenantSlug: annas.slug }), "opening her workspace");
-    expectRefusedLikeCrash(await bob.post("/api/create", { category: "contacts", activeTenant: { _id: annas.id }, data: contact }), "adding a contact to her workspace");
+    for (const [route, ask] of Object.entries(readContacts(bob, annas))) expectRefused(await ask(), `reading her contacts with ${route}`);
+    expectRefused(await bob.get("/api/getFilteredConfigs", { tenantSlug: annas.slug }), "opening her workspace");
+    expectRefused(await bob.post("/api/create", { category: "contacts", activeTenant: { _id: annas.id }, data: contact }), "adding a contact to her workspace");
     for (const workspace of [annas, bobs]) {
-        for (const [route, ask] of Object.entries(renameContact(bob, workspace, secret, "Changed"))) expectRefusedLikeCrash(await ask(), `changing her contact with ${route}`);
-        expectRefusedLikeCrash(await bob.remove("contacts", workspace, secret._id), "deleting her contact");
+        for (const [route, ask] of Object.entries(renameContact(bob, workspace, secret, "Changed"))) expectRefused(await ask(), `changing her contact with ${route}`);
+        expectRefused(await bob.remove("contacts", workspace, secret._id), "deleting her contact");
     }
     const byFilter = { activeTenantId: bobs.id, requests: [{ category: "contacts", filters: JSON.stringify({ _id: secret._id }) }] };
     expect((await bob.post("/api/getBulkData", byFilter)).body).toMatchObject({ result: { results: { contacts: { value: [] } } } });

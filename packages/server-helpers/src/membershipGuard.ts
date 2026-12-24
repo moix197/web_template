@@ -15,6 +15,7 @@
  * role) can only be managed by an owner whose role is the top-ranked role.
  */
 import { getAuthConfig } from "@moix197/auth/config";
+import { ForbiddenError } from "@moix197/auth/src/server/forbiddenError";
 import type { ClientSession, UpdateResult } from "@moix197/db/server";
 import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
 import type { HookModelRegistry, HookUserContext } from "./hookEngineTypes";
@@ -80,13 +81,13 @@ export function assertRoleHierarchy({
     const callerRank = requireRank(roles, caller.role, "caller");
     const targetRank = getRoleRank(roles, target.role);
     if (targetRank === null && !isTopRankedOwner(roles, caller.role)) {
-        throw new Error("Only the workspace owner can manage a member with an unknown role.");
+        throw new ForbiddenError("Only the workspace owner can manage a member with an unknown role.", "errors.memberRoleUnknown");
     }
     if (targetRank !== null && targetRank > callerRank) {
-        throw new Error("You cannot manage a member with a higher role than yours.");
+        throw new ForbiddenError("You cannot manage a member with a higher role than yours.", "errors.memberRoleHigher");
     }
     if (nextRole != null && requireRank(roles, nextRole, "requested") > callerRank) {
-        throw new Error("You cannot assign a role higher than your own.");
+        throw new ForbiddenError("You cannot assign a role higher than your own.", "errors.assignedRoleHigher");
     }
 }
 
@@ -104,7 +105,7 @@ export function assertNotSelfRoleOrStatusChange({
     const roleChanged = changes.role != null && changes.role !== target.role;
     const statusChanged = changes.status != null && changes.status !== target.status;
     if (roleChanged || statusChanged) {
-        throw new Error("You cannot change your own role or status.");
+        throw new ForbiddenError("You cannot change your own role or status.", "errors.ownRoleOrStatus");
     }
 }
 
@@ -152,7 +153,7 @@ export async function assertMembershipChangeAllowed({
     }
     assertRoleHierarchy({ caller, target, nextRole: changes.role, roles });
     if (removesActiveOwner(target, changes, operation) && !(await findOtherActiveOwner())) {
-        throw new Error("A workspace must keep at least one active owner.");
+        throw new ForbiddenError("A workspace must keep at least one active owner.", "errors.lastActiveOwner");
     }
 }
 
