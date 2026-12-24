@@ -51,6 +51,14 @@ The lockfile check goes by package and folder. Recording `package-lock.json` as 
    git push origin v1.1.0
    ```
 
+4. Move `develop` forward to the tagged commit. It changes no file, but "Template Boundary" compares with the newest version a commit contains, and only `main` contains the new one until then:
+
+   ```bash
+   git push origin "v1.1.0^{commit}:refs/heads/develop"
+   ```
+
+   If git refuses, `develop` has newer commits: merge `main` into it instead. Never force it.
+
 Never move or delete a pushed tag: apps have already merged it. A mistake gets a new patch version. Test versions such as `v1.1.0-rc.1` are not offered to apps.
 
 **A fix for an older major version:** fix it on `main` first. Then make `release/1.x` from the last `v1` tag, `git cherry-pick -x` the fix, and tag `v1.4.2` there. Only the previous major version gets this.
