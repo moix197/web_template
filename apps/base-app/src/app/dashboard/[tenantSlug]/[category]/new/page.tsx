@@ -26,9 +26,10 @@ function Dashboard() {
     // Leaving the page cancels a pending redirect: the notifications outlive this page
     useEffect(() => {
         isOpen.current = true;
+        const notices = redirectNotices.current;
         return () => {
             isOpen.current = false;
-            redirectNotices.current.splice(0).forEach(dismissNotification);
+            notices.splice(0).forEach(dismissNotification);
         };
     }, [dismissNotification]);
     const { config, clearCategoryCache } = useContext(DashboardDataContext);

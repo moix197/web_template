@@ -91,7 +91,7 @@ it("cancels every pending redirect when two items were created", async () => {
 });
 
 it("only reports the new item when the user left while it was being saved", async () => {
-    let finishSave = (_result: unknown) => {};
+    let finishSave: (result: unknown) => void = () => {};
     vi.mocked(postCall).mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
     const { rerender } = render(<App onCreatePage />);
     const saving = form.submit!({});
