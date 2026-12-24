@@ -1,6 +1,6 @@
 import { appendUniqueItem } from "../multiValue";
 import FormLabel from "./FormLabel";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import {
@@ -105,6 +105,7 @@ function InputSelectSearchable({
     const [selectedOption, setSelectedOption] = useState<OptionItem | null | undefined>(null);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const { locale } = useLocale();
+    const id = useId();
     const resolvedPlaceholder = placeholder ?? (uiStrings.selectAnOption[locale] ?? uiStrings.selectAnOption.en);
 
     // Store label value in ref for customDataBuilder
@@ -244,7 +245,7 @@ function InputSelectSearchable({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{label}</FormLabel>
+                    <FormLabel htmlFor={id}>{label}</FormLabel>
                 </div>
             )}
             <div className="flex relative">
@@ -258,6 +259,7 @@ function InputSelectSearchable({
                 )}
                 <div className="w-full">
                     <Combobox
+                        id={id}
                         value={value}
                         onValueChange={handleOptionSelect}
                         options={comboboxOptions}

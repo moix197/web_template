@@ -1,6 +1,6 @@
 import { appendUniqueItem } from "../multiValue";
 import FormLabel from "./FormLabel";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { useDashboardData } from "@moix197/dashboard";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import {
@@ -86,6 +86,7 @@ function InputSelect({
   // Store selected option in ref for customDataBuilder
   const selectedOptionRef = useRef<OptionItem | null>(null);
   const { locale } = useLocale();
+  const id = useId();
 
   // Auto-save hook with custom data builder for multi-field extraction
   const { saveState, triggerSave, markModified } = useAutoSave({
@@ -164,7 +165,7 @@ function InputSelect({
     <div className="mb-1">
       {label && (
         <div>
-          <FormLabel>{label}</FormLabel>
+          <FormLabel htmlFor={id}>{label}</FormLabel>
         </div>
       )}
       <div className="flex relative ">
@@ -213,7 +214,7 @@ function InputSelect({
           }}
           disabled={disable}
         >
-          <SelectTrigger className="w-full text-secondary uppercase border-1 border-third-darker ">
+          <SelectTrigger id={id} className="w-full text-secondary uppercase border-1 border-third-darker ">
             <SelectValue placeholder={uiStrings.selectAnOption[locale] ?? uiStrings.selectAnOption.en} />
           </SelectTrigger>
           <SelectContent>

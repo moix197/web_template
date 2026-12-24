@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
     AutoSaveCallback,
     CalculatedValueGetter,
@@ -95,6 +95,7 @@ function InputText({
     getCalculatedFieldValue,
 }: InputTextProps) {
     const { locale } = useLocale();
+    const id = useId();
     // Validation error state (separate from save errors)
     const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -183,7 +184,7 @@ function InputText({
 
     return (
         <div>
-            <FormLabel>{label}</FormLabel>
+            <FormLabel htmlFor={id}>{label}</FormLabel>
             <div className="flex flex-col relative">
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
@@ -200,6 +201,7 @@ function InputText({
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Input
+                        id={id}
                         className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         placeholder={placeholder}
                         value={toInputValue(

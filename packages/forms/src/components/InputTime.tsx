@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import FormLabel from "./FormLabel";
 import type { AutoSaveCallback } from "../types";
 import { toDate, toIsoString } from "../utils";
@@ -14,6 +14,8 @@ interface InputTimeProps {
     setValue: (value: Date | null) => void;
     name: string;
     label?: string;
+    /** Id of a label elsewhere, when there is none here: the time next to a date. */
+    labelledBy?: string;
     placeholder?: string;
     disable?: boolean;
     operationType?: string;
@@ -27,6 +29,7 @@ function InputTime({
     setValue,
     name,
     label,
+    labelledBy,
     placeholder = "Select time...",
     disable = false,
     operationType,
@@ -35,6 +38,7 @@ function InputTime({
     step = 300, // 5-minute increments
 }: InputTimeProps) {
     const [timeValue, setTimeValue] = useState<string>("");
+    const id = useId();
 
     // Auto-save hook
     const { saveState, triggerSave } = useAutoSave<unknown>({
@@ -92,7 +96,7 @@ function InputTime({
         <div className="mb-1">
             {label && (
                 <div>
-                    <FormLabel>{label}</FormLabel>
+                    <FormLabel htmlFor={id}>{label}</FormLabel>
                 </div>
             )}
             <div className="flex flex-col relative">
@@ -114,6 +118,8 @@ function InputTime({
 
                     {/* Time input - conditionally apply pr-10 */}
                     <Input
+                        id={id}
+                        aria-labelledby={labelledBy}
                         type="time"
                         value={timeValue}
                         onChange={handleTimeChange}

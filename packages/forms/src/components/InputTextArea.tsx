@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import FormLabel from "./FormLabel";
 import {
     LoadingCont,
@@ -40,6 +40,7 @@ function InputTextArea({
     getCalculatedFieldValue,
     maxLength,
 }: InputTextAreaProps) {
+    const id = useId();
     const currentLength = value?.length || 0;
     const counterColor = maxLength
         ? currentLength >= maxLength
@@ -87,7 +88,7 @@ function InputTextArea({
 
     return (
         <div>
-            <FormLabel>{label}</FormLabel>
+            <FormLabel htmlFor={id}>{label}</FormLabel>
             <div className="flex flex-col relative">
                 <div
                     className={`input input-bordered flex items-center gap-2 grow ${
@@ -103,6 +104,7 @@ function InputTextArea({
                         <SaveStatusIndicator saveState={saveState} />
                     )}
                     <Textarea
+                        id={id}
                         className="w-full border-1 border-third-darker focus:border-third focus-visible:ring-0 focus-visible:ring-offset-0 text-secondary"
                         collapsible
                         disabled={disable}
