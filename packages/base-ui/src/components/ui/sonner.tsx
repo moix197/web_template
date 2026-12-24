@@ -35,9 +35,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
             "group-[.toast]:bg-third group-[.toast]:text-secondary",
           cancelButton:
             "group-[.toast]:bg-fourth group-[.toast]:text-secondary",
+          // Important: sonner's own stylesheet is not in a cascade layer, so it beats plain utilities.
+          // White needs the strong green; dark mode's light green needs dark text (primary).
           success:
-            "group-[.toaster]:bg-success group-[.toaster]:text-white group-[.toaster]:border-success-strong [&>svg]:text-white",
-          // Important: sonner's own stylesheet is not in a cascade layer, so it beats plain utilities
+            "!bg-success-strong !text-white !border-success-strong dark:!bg-success dark:!text-primary [&_[data-description]]:!text-inherit [&_[data-description]]:!opacity-100 [&_[data-cancel]]:!bg-transparent [&_[data-cancel]]:!text-inherit [&_[data-cancel]]:!border [&_[data-cancel]]:!border-current",
           error:
             "!bg-error !text-white !border-error-strong [&_[data-description]]:!text-white [&_[data-description]]:!opacity-100",
           closeButton:

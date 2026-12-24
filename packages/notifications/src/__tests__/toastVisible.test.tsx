@@ -57,13 +57,18 @@ describe("showNotification", () => {
         expect(screen.queryByText("success")).toBeNull();
     });
 
-    // Regression: errors were white. Sonner's own styles beat utilities that are not marked important.
-    it("shows errors, and only errors, in the design system's error colours", async () => {
+    // Regression: messages were white. Sonner's own styles beat utilities that are not marked important.
+    it("shows errors and successes in the design system's colours", async () => {
         renderAndTrigger({ err: true, title: "Validation Error", message: "Could not save" }, { err: false, message: "Saved" });
         const toastOf = async (text: string) => (await screen.findByText(text)).closest("[data-sonner-toast]")!;
         const errorClasses = ["!bg-error", "!text-white", "!border-error-strong", "[&_[data-description]]:!text-white"];
         expect([...(await toastOf("Could not save")).classList]).toEqual(expect.arrayContaining(errorClasses));
-        expect((await toastOf("Saved")).className).not.toContain("error");
+        const saved = await toastOf("Saved");
+        expect(saved.className).not.toContain("error");
+        // The pairs that are readable: white on strong green, and dark text on dark mode's light green
+        const successClasses = ["!bg-success-strong", "!text-white", "dark:!bg-success", "dark:!text-primary", "[&_[data-description]]:!text-inherit"];
+        expect([...saved.classList]).toEqual(expect.arrayContaining(successClasses));
+        expect((await toastOf("Could not save")).className).not.toContain("success");
     });
 
     it("displays both messages sent in the same handler", async () => {
