@@ -957,6 +957,7 @@ const success = {
     fileDeleted:                     { en: "File deleted successfully",                                                                                    es: "Archivo eliminado exitosamente" },
     /** Returned when a scheduled subscription change is canceled (subscriptions/cancel-scheduled) */
     scheduledSubscriptionCanceled:   { en: "Scheduled subscription change to {{planName}} has been canceled successfully",                                 es: "El cambio de suscripción programado a {{planName}} ha sido cancelado exitosamente" },
+    scheduledSubscriptionCanceledPlanEnds: { en: "The scheduled change to {{planName}} was canceled. Your current plan was also canceled at the payment provider, so it still ends at the end of its period.", es: "El cambio programado a {{planName}} se canceló. Tu plan actual también se canceló en el proveedor de pagos, así que termina igualmente al final de su periodo." },
     /** Returned when assigned items are retrieved (getAssignedItems route) */
     assignedItemsRetrieved:          { en: "Assigned {{category}} retrieved successfully",                                                                 es: "Elementos asignados de {{category}} recuperados exitosamente" },
     /** Returned when global category data is retrieved (global/data route) */

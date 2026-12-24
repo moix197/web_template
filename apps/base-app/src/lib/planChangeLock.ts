@@ -9,7 +9,7 @@ const STALE_LOCK_MS = 2 * 60 * 1000;
 /**
  * Runs `change` while no other request makes or cancels a plan change of
  * this active subscription. Both touch two records (its end date and the
- * scheduled plan), which must agree. An upgrade opens its checkout under it as
+ * scheduled plan), which must agree. A new plan opens its checkout under it as
  * well, since it excludes a scheduled plan. `change` must read them again itself.
  * Answers 409 when another change is running or the plan stopped being active.
  */

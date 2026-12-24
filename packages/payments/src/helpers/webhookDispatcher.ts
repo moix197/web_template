@@ -827,13 +827,14 @@ async function dispatchSubscriptionCancelled(
     }
 
     if (Object.keys(updateData).length > 0) {
-        await updateItemFromDb({
+        // Compare-and-set on the end date read: when it changed meanwhile this throws and the provider's retry reads it again.
+        assertWriteMatched(await updateItemFromDb({
             category: "subscriptions",
             id: result.subscription._id.toString(),
             data: updateData,
             models,
-            filterValues: { tenantId: systemTenantId },
-        });
+            filterValues: { tenantId: systemTenantId, cancelAt: result.subscription.cancelAt ?? null },
+        }), "subscription cancellation");
         console.log(
             `Subscription ${result.subscription._id} was cancelled at the provider; it ends at ${updateData.cancelAt ?? result.subscription.cancelAt}`
         );

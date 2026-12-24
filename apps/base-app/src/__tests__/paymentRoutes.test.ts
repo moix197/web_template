@@ -811,7 +811,7 @@ describe("POST /api/payments/subscription downgrade", () => {
         expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ id: SCHEDULED_ID }));
         // Nothing was scheduled, so the current plan must not end either
         expect(db.updateItemFromDb).toHaveBeenLastCalledWith(
-            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, status: "active", cancelAt: periodEnd } }),
+            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, status: "active", cancelAt: periodEnd, paypalCancelledAt: null } }),
         );
     });
 

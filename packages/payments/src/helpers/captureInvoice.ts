@@ -115,6 +115,8 @@ async function takeClaim(attempt: Attempt, claim: CaptureClaim): Promise<Capture
 
     const resolved = await resolveLeftClaim(attempt, held);
     if (resolved && !(resolved.state === "unconfirmed" && claimAgeMs(held) >= PENDING_CAPTURE_MS)) return resolved;
+    // Counted from here: the look-up above took its own time.
+    claim.claimedAt = new Date();
     return (await writeClaim(target, claim, held, attempt.deps)) ? null : { state: "busy" };
 }
 

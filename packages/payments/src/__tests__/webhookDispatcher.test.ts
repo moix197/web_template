@@ -1108,6 +1108,10 @@ describe("subscription.cancelled for a plan that already ends (scheduled downgra
     it("remembers that the provider no longer bills it, and keeps its end date", async () => {
         const { mocks } = await cancelled({ cancelAt: new Date("2026-05-11") });
         expect(written(mocks)).toEqual([{ paypalCancelledAt: expect.any(Date) }]);
+        // A cancelled downgrade that clears the end date meanwhile makes the write miss; the event is retried.
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ filterValues: expect.objectContaining({ cancelAt: new Date("2026-05-11") }) })
+        );
     });
 
     it("a repeated event writes nothing more", async () => {

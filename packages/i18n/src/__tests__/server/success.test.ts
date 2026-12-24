@@ -25,6 +25,7 @@ const SUCCESS_KEYS = [
     "success.folderCreated",
     "success.fileDeleted",
     "success.scheduledSubscriptionCanceled",
+    "success.scheduledSubscriptionCanceledPlanEnds",
     "success.assignedItemsRetrieved",
     "success.categoryDataRetrieved",
     "success.configsFiltered",

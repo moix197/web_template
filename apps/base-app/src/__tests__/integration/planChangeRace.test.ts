@@ -57,10 +57,10 @@ const cancelScheduled = (id: unknown) => call(cancelScheduledRoute, { subscripti
 const scheduledRow = () => Subscription.findOne({ status: "scheduled" }).lean();
 const activeRow = () => Subscription.findOne({ status: "active" }).lean();
 
-async function seedPlan(price: number) {
+async function seedPlan(price: number, code = `p-${price}`) {
     const _id = newId();
     await mongoose.connection.collection("plans").insertOne({
-        _id, tenantId: systemTenantId, ownerType: "system", status: "active", code: `p-${price}`, name: `Plan ${price}`,
+        _id, tenantId: systemTenantId, ownerType: "system", status: "active", code, name: `Plan ${price}`,
         price, currency: "USD", interval: "month", intervalCount: 1, meta: {},
     });
     return _id;
@@ -137,8 +137,23 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
     it("a plan also cancelled at the provider still ends: nobody bills it any more", async () => {
         await downgrade(cheap);
         await Subscription.updateOne({ status: "active" }, { $set: { paypalCancelledAt: new Date() } });
-        expect((await cancelScheduled((await scheduledRow())?._id)).err).toBeFalsy();
+        const answer = await cancelScheduled((await scheduledRow())?._id);
+        expect(answer.err).toBeFalsy();
+        expect(answer.message).toContain("still ends");
         expect(await scheduledRow()).toBeNull();
+        expect((await activeRow())?.cancelAt).toBeInstanceOf(Date);
+    });
+
+    it.each([1, 2])("a provider cancellation at write %i of the cancellation: the plan still ends", async (at) => {
+        await downgrade(cheap);
+        const old = await scheduledRow();
+        let writes = 0;
+        beforeWrite.run = async () => {
+            writes += 1;
+            if (writes === at) await Subscription.updateOne({ status: "active" }, { $set: { paypalCancelledAt: new Date() } });
+        };
+        await cancelScheduled(old?._id);
+        beforeWrite.run = async () => {};
         expect((await activeRow())?.cancelAt).toBeInstanceOf(Date);
     });
 
@@ -165,8 +180,8 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
     });
 });
 
-describe("an upgrade and a downgrade at the same instant", () => {
-    it.each([1, 2, 3, 4, 5, 6])("a downgrade at write %i of an upgrade: only one of them goes on", async (at) => {
+describe("a new plan and a downgrade", () => {
+    async function connectProvider() {
         vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
         const accountId = newId();
         await mongoose.connection.collection("merchantaccounts").insertOne({
@@ -177,6 +192,22 @@ describe("an upgrade and a downgrade at the same instant", () => {
             createSubscription: async () => ({ subscriptionId: "I-1", approvalUrl: "https://example.com/approve" }),
         };
         vi.spyOn(providerRegistry, "resolve").mockReturnValue(() => provider as PaymentProvider);
+        return accountId;
+    }
+
+    it("a plan of the same price is refused while a downgrade is scheduled", async () => {
+        const accountId = await connectProvider();
+        const samePrice = await seedPlan(100, "same-price");
+        await downgrade(cheap);
+        expect(await call(subscribeRoute, { newPlanId: String(samePrice), merchantAccountId: String(accountId) })).toMatchObject({
+            err: true,
+            message: expect.stringContaining("scheduled"),
+        });
+        expect(await Subscription.countDocuments({ status: "payment_session_pending" })).toBe(0);
+    });
+
+    it.each([1, 2, 3, 4, 5, 6])("a downgrade at write %i of an upgrade: only one of them goes on", async (at) => {
+        const accountId = await connectProvider();
         const dearer = await seedPlan(200);
         let writes = 0;
         beforeWrite.run = async () => {

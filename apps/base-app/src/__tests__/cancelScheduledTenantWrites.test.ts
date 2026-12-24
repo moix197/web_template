@@ -71,7 +71,7 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         await (POST as unknown as () => Promise<unknown>)();
 
         expect(db.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ id: ACTIVE_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
+            expect.objectContaining({ id: ACTIVE_ID, filterValues: { tenantId: SYSTEM_TENANT, paypalCancelledAt: null } }),
         );
         expect(db.deleteItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({ category: "checkoutSessions", id: SESSION_ID, filterValues: { tenantId: SYSTEM_TENANT } }),

@@ -154,7 +154,7 @@ async function undoPlanEnd(args: {
         id: current._id.toString(),
         data: { cancelAt: hadScheduled ? null : (current.cancelAt ?? null) },
         models: basicModels,
-        filterValues: { tenantId: systemTenantId, status: "active", cancelAt: periodEnd },
+        filterValues: { tenantId: systemTenantId, status: "active", cancelAt: periodEnd, paypalCancelledAt: null },
     });
 }
 
@@ -445,9 +445,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     const isDowngrade =
         currentSubscription && plan.price < currentSubscription.price;
 
-    // VALIDATION: Check for scheduled subscriptions before upgrade
-    const scheduledSubscription = isUpgrade ? await findTenantSubscription("scheduled", systemTenantId, userTenantId) : null;
-    if (isUpgrade && scheduledSubscription) {
+    // VALIDATION: Check for scheduled subscriptions before an upgrade (or a plan of the same price)
+    const replacedSubscription = isDowngrade ? null : currentSubscription;
+    const scheduledSubscription = replacedSubscription ? await findTenantSubscription("scheduled", systemTenantId, userTenantId) : null;
+    if (scheduledSubscription) {
         const scheduledPlanName =
             scheduledSubscription.planName || "another plan";
         return {
@@ -606,10 +607,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         },
         models: basicModels,
     });
-    // An upgrade and a scheduled downgrade exclude each other: checked again
+    // A new plan and a scheduled downgrade exclude each other: checked again
     // under the lock, where the downgrade looks for this row.
-    const subscription = isUpgrade
-        ? await withPlanChangeLock(currentSubscription._id.toString(), systemTenantId, async () =>
+    const subscription = replacedSubscription
+        ? await withPlanChangeLock(replacedSubscription._id.toString(), systemTenantId, async () =>
               (await findTenantSubscription("scheduled", systemTenantId, userTenantId)) ? null : createSubscriptionRow(),
           )
         : await createSubscriptionRow();
