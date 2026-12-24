@@ -5,7 +5,7 @@
 import { describe, it, expect } from "vitest";
 import addons from "@/data/config/addons";
 
-type FieldLike = { name?: unknown; options?: unknown };
+type FieldLike = { name?: unknown; options?: unknown; defaultValue?: unknown };
 
 function unitOptionValues(fields: readonly FieldLike[] | undefined): unknown[] {
     const unit = fields?.find((field) => field.name === "unit");
@@ -17,5 +17,10 @@ describe("addons unit options", () => {
         const createUnits = unitOptionValues(addons.forms.create.values);
         expect(createUnits).toContain("month");
         expect(unitOptionValues(addons.forms.update.values)).toEqual(createUnits);
+    });
+
+    it.each(["create", "update"] as const)("the %s form starts with one of its own units", (form) => {
+        const fields: readonly FieldLike[] = addons.forms[form].values;
+        expect(unitOptionValues(fields)).toContain(fields.find((field) => field.name === "unit")?.defaultValue);
     });
 });

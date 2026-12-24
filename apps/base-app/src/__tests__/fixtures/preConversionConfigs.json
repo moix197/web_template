@@ -6092,7 +6092,7 @@
       },
       "type": "select",
       "validation": "text",
-      "defaultValue": "per_unit",
+      "defaultValue": "unit",
       "options": [
        {
         "value": "once",
@@ -6306,7 +6306,7 @@
       },
       "type": "select",
       "validation": "text",
-      "defaultValue": "per_unit",
+      "defaultValue": "unit",
       "options": [
        {
         "value": "once",

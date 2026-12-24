@@ -14,3 +14,15 @@ export const EXPENSE_CADENCE_OPTIONS = [
 ] as const;
 
 export const EXPENSE_CADENCES = EXPENSE_CADENCE_OPTIONS.map((option) => option.value);
+
+/**
+ * How an add-on is measured. The database takes any text here, because add-ons
+ * saved long ago hold other words.
+ */
+export const ADDON_UNIT_OPTIONS = [
+    { value: "once", name: { en: "Once", es: "Una vez" } },
+    { value: "unit", name: { en: "Unit", es: "Unidad" } },
+    { value: "hour", name: { en: "Hour", es: "Hora" } },
+    { value: "month", name: { en: "Monthly", es: "Mensual" } },
+    { value: "year", name: { en: "Annual", es: "Anual" } },
+] as const;

@@ -1,5 +1,6 @@
 import { defineCategoryConfig } from "@moix197/helpers";
 import { productExtras } from "../../lib/productExtras";
+import { ADDON_UNIT_OPTIONS } from "../choices";
 import { FaBoxes } from "@react-icons/all-files/fa/FaBoxes";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 
@@ -113,14 +114,8 @@ const addons = defineCategoryConfig({
           label: { en: "Measurement Unit", es: "Unidad de Medida" },
           type: "select",
           validation: "text",
-          defaultValue: "per_unit",
-          options: [
-            { value: "once", name: { en: "Once", es: "Una vez" } },
-            { value: "unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "month", name: { en: "Monthly", es: "Mensual" } },
-            { value: "year", name: { en: "Annual", es: "Anual" } },
-          ],
+          defaultValue: "unit",
+          options: [...ADDON_UNIT_OPTIONS],
         },
         {
           name: "basePrice",
@@ -232,14 +227,8 @@ const addons = defineCategoryConfig({
           label: { en: "Measurement Unit", es: "Unidad de Medida" },
           type: "select",
           validation: "text",
-          defaultValue: "per_unit",
-          options: [
-            { value: "once", name: { en: "Once", es: "Una vez" } },
-            { value: "unit", name: { en: "Unit", es: "Unidad" } },
-            { value: "hour", name: { en: "Hour", es: "Hora" } },
-            { value: "month", name: { en: "Monthly", es: "Mensual" } },
-            { value: "year", name: { en: "Annual", es: "Anual" } },
-          ],
+          defaultValue: "unit",
+          options: [...ADDON_UNIT_OPTIONS],
         },
 
         /*{
