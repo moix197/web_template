@@ -1,7 +1,7 @@
 /**
- * The registry with the kinds of role core supports but refuses from a product
- * folder: an owner spelled out category by category, one that inherits it, an
- * administrator, and a role with no rights. Core's rules must hold for them too.
+ * A whole role set, as an industry can bring in `roleSets`: an owner spelled out
+ * category by category, one that inherits it, an administrator, and a role with
+ * no rights. Core's rules must hold for them too.
  * Pass it to `setAuthConfig` in place of `industryRoleRegistry`.
  */
 import { industryRoleRegistry, type IndustryRoles } from "@/data/roles/registry";

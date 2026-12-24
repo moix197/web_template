@@ -3,6 +3,7 @@
 import { serverSettings } from "@moix197/product/server";
 import { industryRegistry } from "../../industries/registry";
 import { addProductRoles } from "./productRoles";
+import { buildProductRoleSets } from "./productRoleSets";
 import { buildIndustryRoleRegistry } from "./standardRoles";
 
 export type Permission = string; // e.g. "plans:read", "plans:update", "tenants.fields:industry:update"
@@ -554,7 +555,10 @@ export const industryRoleRegistry: Record<
   "weddings" | "gyms" | string,
   IndustryRoles
 > = addProductRoles(
-  buildIndustryRoleRegistry(industryRegistry, customIndustryRoles),
+  buildIndustryRoleRegistry(industryRegistry, {
+    ...customIndustryRoles,
+    ...buildProductRoleSets(serverSettings.roleSets, industryRegistry, customIndustryRoles),
+  }),
   industryRegistry,
   serverSettings.roles,
 );

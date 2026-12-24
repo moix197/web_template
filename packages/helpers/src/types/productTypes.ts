@@ -5,7 +5,7 @@
 import type { Model, Types } from "mongoose";
 import type { AiIntent } from "./aiEmailTypes";
 import type { ConfigIcon, FieldOption, LocalizedText, ValidationRuleName } from "./config";
-import type { IndustryDefinition, IndustryFeature, IndustryVisibility } from "./industryTypes";
+import type { IndustryDefinition, IndustryFeature, IndustryRoleSource, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
     /** The app's name: sign-in page, dashboard, emails and the installed app. */
@@ -45,12 +45,14 @@ export interface ProductLanguage {
 
 /**
  * An industry of the app's own: core's shape, with these defaults. It gets the
- * standard owner / member / viewer roles, plus the ones `server.ts` adds. Core
- * builds each category's data model from its forms, or from `models` in `server.ts`.
+ * standard owner / member / viewer roles, plus the ones `server.ts` adds, or
+ * only the ones of its own set (`roles: "custom"`). Core builds each category's data model from its forms, or from `models` in `server.ts`.
  */
 export interface ProductIndustry extends Omit<IndustryDefinition, "roles" | "visibility" | "generatedModels"> {
     /** `"public"` when left out: people can choose it for a new workspace. */
     readonly visibility?: IndustryVisibility;
+    /** `"custom"` when `roleSets` in `server.ts` lists all its roles, the owner included. `"standard"` when left out. */
+    readonly roles?: IndustryRoleSource;
 }
 
 /** A simple field the app adds to a core category: stored, in its forms, and shown to whoever may read the item. */
@@ -284,6 +286,12 @@ export interface ProductServerSettings {
     readonly finishedModels?: Readonly<Record<string, ProductFinishedModel>>;
     /** Roles to add, by industry. */
     readonly roles?: Readonly<Record<string, readonly ProductRole[]>>;
+    /**
+     * All the roles of an industry with `roles: "custom"`, instead of core's three. `owner` is required and ranks
+     * 100. `owner`, and a role that inherits it, may also hold billing, credentials and the workspace's emails;
+     * `admin` members, invites and the workspace. Any other role has the limits of `ProductRole`.
+     */
+    readonly roleSets?: Readonly<Record<string, readonly ProductRole[]>>;
     readonly jobs?: readonly ProductJob[];
     /** In the order they run, new ones last. A failing one keeps the app from serving until it succeeds. */
     readonly migrations?: readonly ProductMigration[];

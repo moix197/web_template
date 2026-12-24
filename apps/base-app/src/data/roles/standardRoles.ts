@@ -9,7 +9,7 @@ import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import type { IndustryRoles } from "./registry";
 
 /** On an email and its draft a person changes these; the rest is what the email pipeline wrote. */
-const OWNER_FIELD_LIMITS = {
+export const OWNER_FIELD_LIMITS = {
     incomingEmails: { update: ["mailboxStatus"] },
     aiEmailDrafts: { update: ["editedReply", "status"] },
 };
