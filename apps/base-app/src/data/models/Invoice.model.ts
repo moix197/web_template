@@ -80,6 +80,22 @@ const invoiceSchema = new Schema(
 
         notes: { type: String, default: "" },
         meta: { type: Schema.Types.Mixed, default: {} },
+
+        // Holds the invoice while one order is captured for it (captureInvoice.ts,
+        // @moix197/payments). Server-only: in no category config.
+        captureClaim: {
+            type: new Schema(
+                {
+                    token: { type: String, required: true },
+                    claimedAt: { type: Date, required: true },
+                    orderId: { type: String, required: true },
+                    provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
+                    merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", required: true },
+                },
+                { _id: false, id: false },
+            ),
+            default: undefined,
+        },
     },
     { timestamps: true }
 );

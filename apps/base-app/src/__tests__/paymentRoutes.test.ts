@@ -22,13 +22,12 @@ const db = vi.hoisted(() => ({
     isDuplicateKeyError: (error: unknown) => (error as { code?: number } | null)?.code === 11000,
 }));
 const provider = vi.hoisted(() => ({
-    capturePayment: vi.fn(),
     createOneTimePayment: vi.fn(),
     createSubscriptionPlan: vi.fn(),
     createSubscription: vi.fn(),
 }));
 const payments = vi.hoisted(() => ({
-    processPaymentWebhook: vi.fn(),
+    captureInvoicePayment: vi.fn(),
     findOrCreatePaymentContact: vi.fn(),
     findOrCreatePaymentInvoice: vi.fn(),
     findOrReturnExistingPaymentSession: vi.fn(),
@@ -143,82 +142,51 @@ describe("POST /api/payments/capture", () => {
             const res = await post(capturePOST, { orderId: "ORDER-1" });
 
             expect((await res.json()).err).toBe(true);
-            expect(provider.capturePayment).not.toHaveBeenCalled();
-            expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+            expect(payments.captureInvoicePayment).not.toHaveBeenCalled();
         },
     );
 
-    it("delegates bookkeeping (sufficiency + sticky paid) to processPaymentWebhook", async () => {
-        routeDb({
-            checkoutSessions: [session],
-            invoices: [makeInvoice()],
-            merchantAccounts: [merchantAccount],
-        });
-        provider.capturePayment.mockResolvedValue({
-            captureId: "CAP-1",
-            status: "paid",
-            amount: 57,
-            currency: "USD",
-        });
-        payments.processPaymentWebhook.mockResolvedValue({
-            transaction: { _id: "txn1" },
-            invoiceStatus: "paid",
-        });
+    const recorded = (status: string, invoiceStatus: string) => ({
+        state: "recorded",
+        capture: { captureId: "CAP-1", status, amount: 57, currency: "USD" },
+        result: { transaction: { _id: "txn1" }, invoiceStatus },
+    });
+    const openInvoice = () =>
+        routeDb({ checkoutSessions: [session], invoices: [makeInvoice()], merchantAccounts: [merchantAccount] });
 
-        const res = await post(capturePOST, { orderId: "ORDER-1" });
-        const json = await res.json();
+    it("hands the session's order and account to captureInvoicePayment and writes nothing itself", async () => {
+        openInvoice();
+        payments.captureInvoicePayment.mockResolvedValue(recorded("paid", "paid"));
+
+        const json = await (await post(capturePOST, { orderId: "ORDER-1" })).json();
 
         expect(json.data).toEqual({ transactionId: "txn1", invoiceStatus: "paid", captureId: "CAP-1" });
-        expect(payments.processPaymentWebhook).toHaveBeenCalledWith(
-            expect.objectContaining({
-                tenantId: TENANT,
-                invoiceId: INVOICE_ID,
-                captureId: "CAP-1",
-                amount: 57,
-                currency: "USD",
-                status: "paid",
-            }),
-            expect.anything(),
-        );
-        // No direct invoice writes from the route
+        expect(payments.captureInvoicePayment).toHaveBeenCalledWith(expect.objectContaining({
+            tenantId: TENANT,
+            invoice: expect.objectContaining({ _id: INVOICE_ID }),
+            order: { orderId: "ORDER-1", provider: "paypal", merchantAccountId: MA_ID },
+        }));
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
     });
 
-    it("does not capture a second order while an earlier capture is pending", async () => {
-        routeDb({
-            checkoutSessions: [session],
-            invoices: [makeInvoice()],
-            merchantAccounts: [merchantAccount],
-            transactions: [{ _id: "txn0", status: "pending" }],
-        });
-
-        const json = await (await post(capturePOST, { orderId: "ORDER-2" })).json();
-
-        expect(json).toMatchObject({ err: true, message: expect.stringContaining("being processed") });
-        expect(provider.capturePayment).not.toHaveBeenCalled();
-        expect(db.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({
-            category: "transactions",
-            // Not forever: an answer from PayPal may never reach a workspace with its own account
-            data: { tenantId: TENANT, invoiceId: INVOICE_ID, status: "pending", createdAt: { $gte: expect.any(Date) } },
-        }));
-    });
-
     it.each([
-        ["failed", "void", true, "not completed"],
-        ["pending", "pending", false, "not confirmed yet"],
+        [recorded("failed", "pending"), true, "not completed"],
+        [recorded("pending", "pending"), false, "not confirmed yet"],
         // Short: captured, but it does not cover the invoice
-        ["paid", "pending", false, "not confirmed yet"],
-        ["paid", "paid", false, "captured successfully"],
-    ])("a %s capture that leaves the invoice %s says so", async (status, invoiceStatus, err, message) => {
-        routeDb({ checkoutSessions: [session], invoices: [makeInvoice()], merchantAccounts: [merchantAccount] });
-        provider.capturePayment.mockResolvedValue({ captureId: "CAP-1", status, amount: 57, currency: "USD" });
-        payments.processPaymentWebhook.mockResolvedValue({ transaction: { _id: "txn1" }, invoiceStatus });
+        [recorded("paid", "pending"), false, "not confirmed yet"],
+        [recorded("paid", "paid"), false, "captured successfully"],
+        [{ state: "busy" }, true, "already being processed"],
+        [{ state: "settled" }, true, "not charged again"],
+        [{ state: "rejected", sameOrderCanRetry: true }, true, "not completed"],
+        [{ state: "unconfirmed" }, true, "could not confirm"],
+    ])("outcome %# is told as it is", async (outcome, err, message) => {
+        openInvoice();
+        payments.captureInvoicePayment.mockResolvedValue(outcome);
 
         const json = await (await post(capturePOST, { orderId: "ORDER-1" })).json();
 
         expect(Boolean(json.err)).toBe(err);
         expect(json.message).toContain(message);
-        expect(payments.processPaymentWebhook).toHaveBeenCalledTimes(1);
     });
 
     it("rejects a non-string orderId before any DB read", async () => {
@@ -620,13 +588,16 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
             invoices: [makeInvoice()],
             merchantAccounts: [merchantAccount],
         });
-        provider.capturePayment.mockResolvedValue({ captureId: "CAP-1", status: "paid", amount: 57, currency: "USD" });
-        payments.processPaymentWebhook.mockResolvedValue({ transaction: { _id: "txn1" }, invoiceStatus: "paid" });
+        payments.captureInvoicePayment.mockResolvedValue({
+            state: "recorded",
+            capture: { captureId: "CAP-1", status: "paid", amount: 57, currency: "USD" },
+            result: { transaction: { _id: "txn1" }, invoiceStatus: "paid" },
+        });
 
         const json = await (await postPaused(capturePOST, { orderId: "ORDER-1" })).json();
 
         expect(json.err).toBeFalsy();
-        expect(payments.processPaymentWebhook).toHaveBeenCalledTimes(1);
+        expect(payments.captureInvoicePayment).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -947,8 +918,7 @@ describe("POST /api/payments/capture body", () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual(ORDER_REQUIRED);
         expect(db.getDataFromDb).not.toHaveBeenCalled();
-        expect(provider.capturePayment).not.toHaveBeenCalled();
-        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+        expect(payments.captureInvoicePayment).not.toHaveBeenCalled();
     });
 
     it("a string orderId reaches the tenant-pinned session lookup unchanged", async () => {
@@ -1056,7 +1026,7 @@ describe("payment routes refuse before any charge while the payment indexes are 
         payments.ensurePaymentIndexes.mockRejectedValueOnce(new PaymentIndexesUnavailableError(new Error("E11000")));
     };
 
-    it("capture: 503 and capturePayment is NOT called", async () => {
+    it("capture: 503 and nothing is captured", async () => {
         await refuseIndexes();
         routeDb({
             checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
@@ -1067,8 +1037,7 @@ describe("payment routes refuse before any charge while the payment indexes are 
         const res = await post(capturePOST, { orderId: "ORDER-1" });
 
         expect(res.status).toBe(503);
-        expect(provider.capturePayment).not.toHaveBeenCalled();
-        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+        expect(payments.captureInvoicePayment).not.toHaveBeenCalled();
     });
 
     it("checkout: 503 before any write and createOneTimePayment is NOT called", async () => {

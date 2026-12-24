@@ -222,6 +222,17 @@ export interface InvoiceDoc extends TenantScopedDoc {
     periodEnd?: DbDate | null;
     /** Recurring invoices: `saleId`, `chargeKind`, `refundReview` (see webhook.ts). */
     meta?: Record<string, unknown> | null;
+    /** The capture in progress (or left behind), see captureInvoice.ts. */
+    captureClaim?: CaptureClaim | null;
+}
+
+/** Holds an invoice while one order is captured for it. */
+export interface CaptureClaim {
+    token: string;
+    claimedAt: DbDate;
+    orderId: string;
+    provider: PaymentProviderName;
+    merchantAccountId: string;
 }
 
 /** `transactions` (Transactions.model.ts). `provider: "manual"` = audited operator payment. */

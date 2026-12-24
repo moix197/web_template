@@ -998,6 +998,10 @@ export class MercadoPagoProvider implements PaymentProvider {
         throw new Error("MercadoPago: one-time payments not supported in v1");
     }
 
+    async findCapture(_orderId: string): Promise<CaptureResponse | null> {
+        throw new Error("MercadoPago: one-time payments not supported in v1");
+    }
+
     async getPaymentDetails(_paymentId: string): Promise<PaymentDetails> {
         throw new Error("MercadoPago: one-time payments not supported in v1");
     }

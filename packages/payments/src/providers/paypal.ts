@@ -16,6 +16,7 @@ import type {
     WebhookHeaders,
 } from "../interface";
 import { isRecord, readJsonProperty, readStringField } from "../documents";
+import { CaptureRejectedError } from "../helpers/captureErrors";
 import { paypalPlanDescriptions } from "../helpers/paypalPlanDescriptions";
 import {
     readPayPalWebhookPayload,
@@ -127,6 +128,35 @@ function readPayPalText(value: unknown): string | undefined {
 function readFirstCapture(order: unknown): unknown {
     const firstUnit = readProperty(readJsonProperty(order, "purchase_units"), "0");
     return readProperty(readProperty(readProperty(firstUnit, "payments"), "captures"), "0");
+}
+
+/** `name` and `details[].issue` of a failed PayPal call (the SDK error's message is the JSON answer). */
+function readPayPalIssues(error: unknown): string[] {
+    const message = readProperty(error, "message");
+    if (typeof message !== "string") return [];
+    try {
+        const body: unknown = JSON.parse(message);
+        const details = readProperty(body, "details");
+        const issues = Array.isArray(details) ? details.map((detail: unknown) => readProperty(detail, "issue")) : [];
+        return [readProperty(body, "name"), ...issues].filter((issue) => typeof issue === "string");
+    } catch {
+        return [];
+    }
+}
+
+/** 4xx answers to a capture that do NOT mean "nothing was captured by this order". */
+const UNDECIDED_CAPTURE_ISSUES = ["ORDER_ALREADY_CAPTURED", "PREVIOUS_REQUEST_IN_PROGRESS", "RESOURCE_CONFLICT"];
+
+/** The error `capturePayment` throws for a failed capture call: refused, or outcome unknown. */
+function toCaptureError(error: unknown): Error {
+    const status = Number(readProperty(error, "statusCode"));
+    const issues = readPayPalIssues(error);
+    const refused = status >= 400 && status < 500 && status !== 408 && status !== 409;
+    if (refused && !issues.some((issue) => UNDECIDED_CAPTURE_ISSUES.includes(issue))) {
+        // INSTRUMENT_DECLINED: PayPal documents letting the buyer choose another way to pay (`actions.restart()`).
+        return new CaptureRejectedError(`PayPal refused the capture: ${issues.join(", ") || status}`, issues.includes("INSTRUMENT_DECLINED"));
+    }
+    return new Error(`Failed to capture PayPal order: ${error}`);
 }
 
 /**
@@ -290,7 +320,34 @@ export class PayPalProvider implements PaymentProvider {
      * Maps the raw PayPal capture response into a normalized CaptureResponse.
      */
     async capturePayment(orderId: string): Promise<CaptureResponse> {
-        const raw = await this.captureOrder(orderId);
+        return this.toCaptureResponse(await this.captureOrder(orderId), orderId);
+    }
+
+    /**
+     * The capture of an order, read from the order itself. PayPal answers 404
+     * for an order it reversed or dropped: that one was never captured.
+     */
+    async findCapture(orderId: string): Promise<CaptureResponse | null> {
+        let order: unknown;
+        try {
+            order = (await this.client.execute(new paypal.orders.OrdersGetRequest(orderId))).result;
+        } catch (error) {
+            if (Number(readProperty(error, "statusCode")) === 404) return null;
+            throw new Error(`Failed to get PayPal order details: ${error}`);
+        }
+        const capture = readFirstCapture(order);
+        if (capture) {
+            const found = this.toCaptureResponse(order, orderId);
+            // Some of the money is still ours: not a refund of the payment.
+            return readProperty(capture, "status") === "PARTIALLY_REFUNDED" ? { ...found, status: "paid" } : found;
+        }
+        // Completed without a readable capture: never report it as uncaptured.
+        if (readProperty(order, "status") === "COMPLETED") throw new Error("PayPal order is completed but names no capture");
+        return null;
+    }
+
+    /** A capture-order or get-order answer as the normalized CaptureResponse. */
+    private toCaptureResponse(raw: unknown, orderId: string): CaptureResponse {
         const capture = readFirstCapture(raw);
         const captureAmount = readProperty(capture, "amount");
         const captureId =
@@ -871,7 +928,7 @@ export class PayPalProvider implements PaymentProvider {
             return response.result;
         } catch (error) {
             console.error("PayPal captureOrder error:", error);
-            throw new Error(`Failed to capture PayPal order: ${error}`);
+            throw toCaptureError(error);
         }
     }
 

@@ -6,12 +6,12 @@ import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import {
     providerRegistry,
-    processPaymentWebhook,
+    captureInvoicePayment,
     assertInvoiceChargeable,
+    type CaptureOutcome,
     type CheckoutSessionDoc,
     type InvoiceDoc,
     type MerchantAccountDoc,
-    type TransactionDoc,
 } from "@moix197/payments/server";
 import { z } from "zod";
 
@@ -20,9 +20,6 @@ import { z } from "zod";
 const captureBody = z.object({
     orderId: z.string().min(1),
 });
-
-/** How long an unsettled capture blocks another. PayPal settles within days, but its answer may never reach us. */
-const PENDING_CAPTURE_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface CaptureResponse {
     err?: boolean;
@@ -34,12 +31,57 @@ interface CaptureResponse {
     };
 }
 
+/** Client of a merchant account of the tenant (also one disconnected since: its captures can still be looked up). */
+async function resolveTenantProvider(tenantId: string, provider: CheckoutSessionDoc["provider"], merchantAccountId: string) {
+    const accounts = await getDataFromDb<MerchantAccountDoc>({
+        category: "merchantAccounts",
+        data: { _id: merchantAccountId, tenantId },
+        models: basicModels,
+    });
+    const merchantAccount = accounts?.[0];
+    if (!merchantAccount) throw new Error("Merchant account not found");
+    return providerRegistry.resolve(provider)({ merchantAccount, tenantId });
+}
+
+function toResponse(outcome: CaptureOutcome): CaptureResponse {
+    switch (outcome.state) {
+        case "busy":
+            return { err: true, message: "A payment for this invoice is already being processed" };
+        case "settled":
+            return { err: true, message: "This invoice is already settled. You were not charged again." };
+        case "rejected":
+            return { err: true, message: "The payment was not completed. You have not paid this invoice." };
+        case "unconfirmed":
+            return {
+                err: true,
+                message: "We could not confirm this payment yet. If it went through, it is recorded when you try again in a few minutes; you are not charged twice.",
+            };
+        case "recorded": {
+            const { capture, result } = outcome;
+            if (capture.status === "failed") {
+                return { err: true, message: "The payment was not completed. You have not paid this invoice." };
+            }
+            return {
+                message:
+                    result.invoiceStatus === "paid"
+                        ? "Payment captured successfully"
+                        : "Payment received, but not confirmed yet. The invoice is updated when it is.",
+                data: {
+                    transactionId: result.transaction._id.toString(),
+                    invoiceStatus: result.invoiceStatus,
+                    captureId: capture.captureId,
+                },
+            };
+        }
+    }
+}
+
 /**
  * Generic, provider-agnostic capture route.
  *
  * Resolves the provider from the CheckoutSession (no PayPal hardwiring), then
- * drives the normalized `PaymentProvider.capturePayment` contract. Invoice and
- * transaction bookkeeping is delegated to `processPaymentWebhook`.
+ * hands the order to `captureInvoicePayment`: one capture at a time per invoice,
+ * recorded like a webhook payment.
  */
 async function captureCheckout(): Promise<CaptureResponse> {
     const ctx = getRequestContext();
@@ -110,61 +152,22 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     // A settled invoice is never captured again (no double charge).
     assertInvoiceChargeable(invoice);
-    // An earlier capture PayPal has not settled yet may still pay it.
-    const pendingCaptures = await getDataFromDb<TransactionDoc>({
-        category: "transactions",
-        data: { tenantId, invoiceId: invoice._id.toString(), status: "pending", createdAt: { $gte: new Date(Date.now() - PENDING_CAPTURE_MS) } },
-        limit: 1,
-        models: basicModels,
-    });
-    if (pendingCaptures?.length) {
-        return { err: true, message: "A payment for this invoice is already being processed" };
-    }
     // Never charge while the transaction could not be recorded idempotently.
     await requirePaymentIndexes();
 
-    // Resolve provider from the registry (provider-agnostic)
-    const provider = providerRegistry.resolve(providerName)({
-        merchantAccount,
+    const outcome = await captureInvoicePayment({
         tenantId,
-    });
-
-    // Capture the order — provider returns a normalized CaptureResponse
-    const capture = await provider.capturePayment(orderId);
-
-    // Shared with the webhook path: idempotent transaction, amount/currency
-    // sufficiency gate, sticky `paid`, CheckoutSession approval.
-    const result = await processPaymentWebhook(
-        {
-            tenantId,
-            invoiceId: invoice._id.toString(),
-            captureId: capture.captureId,
-            amount: capture.amount,
-            currency: capture.currency,
-            status: capture.status,
-            provider: providerName,
-            payerCustomerId: invoice.payerCustomerId?.toString(),
-            payerEmail: invoice.billToEmail,
-            meta: { source: "capture", orderId },
+        invoice,
+        order: { orderId, provider: providerName, merchantAccountId: String(checkoutSession.merchantAccountId) },
+        deps: {
+            getDataFromDb,
+            addItemToDb,
+            updateItemFromDb,
             models: basicModels,
+            resolveProvider: (account) => resolveTenantProvider(tenantId, account.provider, String(account.merchantAccountId)),
         },
-        { getDataFromDb, addItemToDb, updateItemFromDb },
-    );
-
-    if (capture.status === "failed") {
-        return { err: true, message: "The payment was not completed. You have not paid this invoice." };
-    }
-    return {
-        message:
-            result.invoiceStatus === "paid"
-                ? "Payment captured successfully"
-                : "Payment received, but not confirmed yet. The invoice is updated when it is.",
-        data: {
-            transactionId: result.transaction._id.toString(),
-            invoiceStatus: result.invoiceStatus,
-            captureId: capture.captureId,
-        },
-    };
+    });
+    return toResponse(outcome);
 }
 
 export const POST = apiHandler(

@@ -14,6 +14,7 @@ function makeStubProvider(name: string): PaymentProvider {
     return {
         createOneTimePayment: notImplemented,
         capturePayment: notImplemented,
+        findCapture: notImplemented,
         getPaymentDetails: notImplemented,
         createSubscriptionPlan: notImplemented,
         createSubscription: notImplemented,
