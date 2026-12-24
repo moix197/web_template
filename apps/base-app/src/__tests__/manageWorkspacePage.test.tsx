@@ -70,6 +70,7 @@ import OptionsPage from "@/app/dashboard/[tenantSlug]/manage/page";
 
 type Deferred = { resolve: (v: unknown) => void };
 const pending: Deferred[] = [];
+const clearCategoryCache = vi.fn();
 const getAllItems = vi.fn(
     () =>
         new Promise((resolve) => {
@@ -94,7 +95,7 @@ const config = {
 function tree(cacheVersion: number) {
     return React.createElement(
         DashboardDataContext.Provider,
-        { value: { config, getAllItems, cacheVersion } as never },
+        { value: { config, getAllItems, cacheVersion, clearCategoryCache } as never },
         React.createElement(OptionsPage),
     );
 }
@@ -179,5 +180,19 @@ describe("manage workspace page update callback", () => {
                 id: "t9",
             }),
         );
+    });
+
+    // Live updates may be off: the page itself must read a changed list again.
+    it.each([
+        ["reads the list of a tab again after a change", { err: false }, [["userTenants"]]],
+        ["keeps the list when the change was refused", { err: true }, []],
+    ])("%s", async (_label, answer, cleared) => {
+        vi.mocked(postCall).mockResolvedValueOnce(answer);
+        render(tree(1));
+        await waitFor(() => expect(pending.length).toBe(1));
+
+        await act(async () => tab().updateCb({ data: { role: "viewer" }, category: "userTenants", itemId: "u1" }));
+
+        expect(clearCategoryCache.mock.calls).toEqual(cleared);
     });
 });

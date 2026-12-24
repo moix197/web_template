@@ -1,0 +1,100 @@
+/** Live updates may be off (`NEXT_PUBLIC_REALTIME_DRIVER=none`): the page itself must show what it changed. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render } from "@testing-library/react";
+import React from "react";
+import { makeDashboardConfig } from "./testConfigs";
+
+type Change = (value: unknown, category?: string) => Promise<void>;
+const seen = vi.hoisted(() => ({
+    deleteItemCb: null as unknown,
+    onCreate: null as unknown,
+    postCall: vi.fn(),
+    context: { config: {} as Record<string, unknown>, removeItemFromFrontData: vi.fn(), clearCategoryCache: vi.fn(), getAllItems: vi.fn() },
+}));
+
+vi.mock("@moix197/base-ui", () => {
+    const none = () => null;
+    const list = ({ deleteItemCb }: { deleteItemCb?: unknown }) => {
+        seen.deleteItemCb = deleteItemCb;
+        return null;
+    };
+    return {
+        TableHover: list, StackedList: list, TimelineList: list,
+        LoadingCont: none, SolidButton: none, DropdownButton: none, HoverTooltip: none, ListSkeleton: none,
+        SelectionGridRelatedWrapper: none, FileListDisplay: none, CommentList: none,
+        postCall: seen.postCall, mergeObjects: vi.fn(), groupItems: () => [], columnDef: (column: unknown) => column,
+    };
+});
+vi.mock("@moix197/forms/src/components/FormDrawer", () => ({ default: () => null }));
+vi.mock("@moix197/forms/src/components/FormModal", () => ({ default: () => null }));
+vi.mock("@moix197/forms/src/components/RelatedListInput", () => ({
+    RelatedListInput: ({ createNew }: { createNew: unknown }) => {
+        seen.onCreate = createNew;
+        return null;
+    },
+}));
+vi.mock("@moix197/forms/src/components/RelatedListInputGroup", () => ({ RelatedListInputGroup: () => null }));
+vi.mock("../components/tabs/MainWithTabs", () => ({ MainWithTabs: () => null }));
+vi.mock("@moix197/notifications", () => ({
+    useNotificationActions: () => ({ showNotification: vi.fn() }),
+    notificationFromResponse: (value: unknown) => value,
+}));
+vi.mock("../hooks/useTenantTimezone", () => ({ useTenantTimezone: () => "UTC" }));
+vi.mock("../providers/DashboardDataContextProvider", () => ({ DashboardDataContext: React.createContext(seen.context) }));
+vi.mock("../components/PersistentSection", () => ({
+    PersistentSection: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+}));
+
+import { RelatedItemWithList } from "../components/lists/RelatedItemWithList";
+
+function renderList(layout: { showAsArrayList: true } | { showListInput: true }) {
+    const config = { visits: makeDashboardConfig("visits", {}) };
+    seen.context.config = config;
+    render(
+        <RelatedItemWithList
+            existingValues={[]}
+            category="visits"
+            parentCategory="orders"
+            sectionTitle="Visits"
+            config={config}
+            updateCb={vi.fn()}
+            relatedItemsAry={[]}
+            arrayListItems={[]}
+            itemId={undefined}
+            relatedItem={{ name: "visits", relatedValue: "orderId", values: [{ _id: "v1" }], itemsTable: { values: [{ key: "Title", value: "title" }] }, ...layout }}
+            parentId="o1"
+            activeTenantId="t1"
+            tenantSlug="acme"
+        />,
+    );
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+});
+
+describe("a related list without live updates", () => {
+    it("drops a row once it is deleted", async () => {
+        seen.postCall.mockResolvedValueOnce({ err: false });
+        renderList({ showAsArrayList: true });
+        await (seen.deleteItemCb as Change)({ _id: "v1", index: 0 });
+        expect(seen.context.removeItemFromFrontData).toHaveBeenCalledWith("visits", "v1", false);
+    });
+
+    it("keeps the row when the deletion was refused", async () => {
+        seen.postCall.mockResolvedValueOnce({ err: true });
+        renderList({ showAsArrayList: true });
+        await (seen.deleteItemCb as Change)({ _id: "v1", index: 0 });
+        expect(seen.context.removeItemFromFrontData).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["reads the rows again after adding one", { err: false }, [["visits"]]],
+        ["reads nothing when adding was refused", { err: true }, []],
+    ])("%s", async (_label, answer, cleared) => {
+        seen.postCall.mockResolvedValueOnce(answer);
+        renderList({ showListInput: true });
+        await (seen.onCreate as Change)({ title: "First" }, "visits");
+        expect(seen.context.clearCategoryCache.mock.calls).toEqual(cleared);
+    });
+});

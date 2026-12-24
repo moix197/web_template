@@ -10,7 +10,7 @@ import type {
     RelatedDataByCategory,
     UpdateCbOptions,
 } from "@moix197/dashboard";
-import { getByPath } from "@moix197/helpers";
+import { getByPath, readProperty } from "@moix197/helpers";
 import { postCall, TitleXl } from "@moix197/base-ui";
 import {
     notificationFromResponse,
@@ -32,7 +32,7 @@ function OptionsPage() {
     const [isFetchingRegularTab, setIsFetchingRegularTab] = useState(false);
     const [activeTab, setActiveTab] = useState("general");
     const { showNotification } = useNotificationActions();
-    const { config, getAllItems, cacheVersion } =
+    const { config, getAllItems, cacheVersion, clearCategoryCache } =
         useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const [systemMerchantAccounts, setSystemMerchantAccounts] =
@@ -181,9 +181,11 @@ function OptionsPage() {
             };
             const result = await postCall("/api/update", postItem);
             showNotification(notificationFromResponse(result));
+            // Without live updates nothing else shows the change in the lists of the tabs.
+            if (cat !== "tenants" && !readProperty(result, "err")) clearCategoryCache(cat);
             return toAutoSaveResult(result);
         },
-        [activeTenant, existingValues?._id, showNotification],
+        [activeTenant, existingValues?._id, showNotification, clearCategoryCache],
     );
 
     const getRelatedItemsAndOrderByPosition = useCallback((

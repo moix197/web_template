@@ -85,7 +85,7 @@ function CategoryTabs() {
     // The loaded item; `null` once the fetch finds none (access removed).
     const [existingValues, setExistingValues] = useState<DashboardItem | null>({});
     const { showNotification } = useNotificationActions();
-    const { config } = useContext(DashboardDataContext);
+    const { config, clearCategoryCache } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
     const router = useRouter();
 
@@ -189,9 +189,11 @@ function CategoryTabs() {
             };
             const result = await postCall("/api/update", postItem);
             showNotification(notificationFromResponse(result));
+            // Without live updates nothing else shows the change in the related lists.
+            if (cat !== category && !readProperty(result, "err")) clearCategoryCache(cat);
             return toAutoSaveResult(result);
         },
-        [activeTenant, itemId, showNotification],
+        [activeTenant, itemId, category, showNotification, clearCategoryCache],
     );
 
     const Icon = useMemo(

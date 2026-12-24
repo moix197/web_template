@@ -16,10 +16,11 @@ import {
     notificationFromResponse,
     useNotificationActions,
 } from "@moix197/notifications";
-import { useEffect, useMemo, useCallback } from "react";
-import { readPropertyStrict } from "@moix197/helpers";
+import { useContext, useMemo, useCallback } from "react";
+import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 import { useRelatedItemsData } from "../../hooks/useRelatedItemsData";
+import { DashboardDataContext } from "../../providers/DashboardDataContextProvider";
 import type { ArrayListValues } from "./ArrayList";
 import type { RelatedListGroup } from "@moix197/forms/src/types";
 import type { DashboardItem } from "../../types/dashboard.types";
@@ -149,6 +150,7 @@ function RelatedItemWithList({
     activeTab = "general",
 }: RelatedItemWithListProps) {
     const { showNotification } = useNotificationActions();
+    const { clearCategoryCache } = useContext(DashboardDataContext);
 
     // Determine if this item should load nested related items
     // Only for MainWithTabs layout (default case), not special layouts
@@ -238,7 +240,8 @@ function RelatedItemWithList({
             postItem,
         );
         showNotification(notificationFromResponse(result));
-        //reloadData();
+        // Without live updates nothing else shows the new row.
+        if (!readProperty(result, "err")) clearCategoryCache(category);
     }
 
     async function createRelatedItem() {

@@ -130,7 +130,7 @@ function ArrayList({
     );
     const [isLoading, setIsLoading] = useState(false);
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
-    const { config: contextConfig } = useContext(DashboardDataContext);
+    const { config: contextConfig, removeItemFromFrontData } = useContext(DashboardDataContext);
     const config: DashboardConfigMap = contextConfig;
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
@@ -263,6 +263,8 @@ function ArrayList({
                 activeTenant: { _id: activeTenantId },
             });
             showNotification(notificationFromResponse(result));
+            // Without live updates nothing else takes the row off the page.
+            if (item._id && !readProperty(result, "err")) removeItemFromFrontData(category, item._id, false);
             setIsLoading(false);
         } else {
             // Embedded array items — filter from parent and update
