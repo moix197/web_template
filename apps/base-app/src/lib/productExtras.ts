@@ -76,7 +76,11 @@ export function resolveExtras(extras: ProductExtras | undefined, industries: rea
     for (const [name, config] of own) if (config) assertSections(name, config, extras?.parents ?? []);
     if (!extras) return null;
     assertPlanLists(extras);
-    for (const create of extras.planCreates ?? []) assertPlanCreate(create, extras, ownNames);
+    for (const create of extras.planCreates ?? []) {
+        assertPlanCreate(create, extras, ownNames);
+        const without = industries.find(({ categories }) => !Object.hasOwn(categories, create.category) && extras.parents.some((parent) => Object.hasOwn(categories, parent)));
+        if (without) refuse(`planCreates "${create.list}": an industry in which plans are sold does not have "${create.category}"`);
+    }
     return Object.freeze({
         parents: Object.freeze([...extras.parents]),
         planLists: Object.freeze([...(extras.planLists ?? [])]),

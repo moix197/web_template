@@ -4,6 +4,13 @@ import { addFieldsToModel, getNextSeqId, type CounterModel, type GeneratedModelS
 import type { CategoryConfigMap, ProductCategoryChange, ProductFinishedModel, ProductModel } from "@moix197/helpers";
 import { toFieldDef } from "../../lib/categoryChanges";
 
+/** Core's models outside its registry, by collection. Some are registered later, so they cannot be read from mongoose here. */
+const UNREGISTERED_CORE_MODELS: Readonly<Record<string, string>> = {
+    migrationruns: "MigrationRun",
+    recurringjobruns: "RecurringJobRun",
+    ratelimitcounters: "RateLimitBucket",
+};
+
 type ModelMap = Readonly<Record<string, Model<never>>>;
 
 /** The core models that get the fields `categoryChanges` adds, by model key. */
@@ -41,7 +48,8 @@ export function withWrittenModels(
 
 function finishedModelProblem(model: Model<never>, takenCollections: ReadonlySet<string>): string | null {
     const collection = model.collection.collectionName;
-    if (takenCollections.has(collection)) return `its collection "${collection}" is used by another model`;
+    if (Object.values(UNREGISTERED_CORE_MODELS).includes(model.modelName)) return `core uses the name "${model.modelName}"`;
+    if (takenCollections.has(collection) || Object.hasOwn(UNREGISTERED_CORE_MODELS, collection)) return `its collection "${collection}" is used by another model`;
     if (!(model.schema.path("tenantId") instanceof mongoose.Schema.Types.ObjectId) || !model.schema.path("tenantId").isRequired) return "it needs a required tenantId of type ObjectId";
     const indexes = model.schema.indexes().map(([fields, options]) => ({ first: Object.keys(fields)[0], unique: options?.unique === true }));
     if (!indexes.some(({ first }) => first === "tenantId")) return "it needs an index that starts with tenantId";

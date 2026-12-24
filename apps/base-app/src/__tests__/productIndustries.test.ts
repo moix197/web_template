@@ -96,6 +96,12 @@ describe("refused product industries", () => {
         await expect(import("@/data/config/configs")).rejects.toThrow(/has data\.name "contacts", which is another category/);
     });
 
+    it("an internal name two of its categories share", async () => {
+        const shared = (model: string) => ({ ...visits, data: { ...visits.data, name: "clinic_items", model } });
+        await load({ ...clinic, categories: { visits: shared("visits"), rooms: shared("rooms") } });
+        await expect(import("@/data/config/configs")).rejects.toThrow(/has data\.name "clinic_items", which is another category/);
+    });
+
     it("a core category's key, and a core collection's name", async () => {
         await load(withVisits({ data: { ...visits.data, name: "contacts" } }, "contacts"));
         await expect(import("@/data/config/configs")).rejects.toThrow(/collides with common category "contacts"/);
@@ -184,5 +190,13 @@ describe("a model the app builds itself", () => {
         ["a second description of the model", { visits: define({ tenantId: workspace }, [tenantIndex]) }, /also in "models"/, { visits: { fields: { title: { type: "String" } } } }],
     ])("refuses %s", async (_name, finishedModels, message, models) => {
         await expect(visitsModel(finishedModels, models)).rejects.toThrow(message);
+    });
+
+    it.each(["MigrationRun", "RecurringJobRun", "RateLimitBucket"])("refuses core's %s, which is not in its registry", async (name) => {
+        await import(`../data/models/${name}.model.ts`);
+        const core = mongoose.models[name] as unknown as mongoose.Model<never>;
+        await expect(visitsModel({ visits: () => core })).rejects.toThrow(`core uses the name "${name}"`);
+        delete mongoose.models[name];
+        await expect(visitsModel({ visits: define({ tenantId: workspace }, [tenantIndex], core.collection.collectionName) })).rejects.toThrow(/is used by another model/);
     });
 });

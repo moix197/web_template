@@ -21,8 +21,13 @@ describe("what the app lets people pay for", () => {
 
     it.each(["Tenant", "Subscription", "Plan"])("refuses core's own name %s", (name) => {
         const parents = resolvePaymentParents({ checkoutParents: { [name]: "repairs" } }, OWN);
-        const coreNames = [basicModels.tenants, basicModels.subscriptions, basicModels.plans].map((model) => model.modelName);
-        expect(() => assertPaymentParentNames(parents, coreNames)).toThrow(/core uses this name/);
+        expect(() => assertPaymentParentNames(parents, basicModels)).toThrow(/name of the model of "(tenants|subscriptions|plans)"/);
+    });
+
+    it("refuses the name of another of the app's own records, not the record's own name", () => {
+        const parents = resolvePaymentParents({ checkoutParents: { Repair: "appointments" } }, OWN);
+        expect(() => assertPaymentParentNames(parents, { repairs: { modelName: "Repair" }, appointments: { modelName: "Appointment" } })).toThrow(/model of "repairs"/);
+        expect(() => assertPaymentParentNames(parents, { appointments: { modelName: "Repair" } })).not.toThrow();
     });
 
     it("cannot change once the server runs", () => {

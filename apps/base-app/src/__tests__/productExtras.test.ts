@@ -32,6 +32,12 @@ describe("startup refuses", () => {
         expect(run).toThrow(message);
     });
 
+    it("a plan that creates items one of its industries does not have", () => {
+        const other = { categories: { appointments } };
+        expect(() => resolveExtras({ ...extras, parents: ["repairs", "appointments"] }, [workshop, other])).toThrow(/does not have "inspections"/);
+        expect(() => resolveExtras(extras, [workshop, other])).not.toThrow();
+    });
+
     const sells = (name: string, scope?: string) => ({
         ...appointments,
         forms: { ...appointments.forms, update: { ...appointments.forms.update, related: [{ name, sectionTitle: { en: "x", es: "x" }, relatedValue: "scopeId", passedValue: "_id", ...(scope && { additionalDataValues: { scope } }) }] } },

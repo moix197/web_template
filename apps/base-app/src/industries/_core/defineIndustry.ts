@@ -191,14 +191,18 @@ export function assertCategoryKeysUnique(input: CategoryKeyCheckInput): void {
 
 /**
  * An industry category may keep an internal name (`data.name`) that is not its
- * key. Throws when that name is another category's key: the name would then
- * point at the wrong records.
+ * key. Throws when that name is another category's key or internal name: the
+ * name would then point at the wrong records.
  */
 export function assertInternalNamesFree(configs: CategoryConfigMap, registry: Pick<IndustryRegistry, "list">): void {
+    const named = new Map<string, CategoryConfig>();
     for (const entry of registry.list) {
-        for (const [key, { data }] of industryCategoryEntries(entry)) {
-            const other = data.name !== key && hasOwnKey(configs, data.name) ? configs[data.name] : undefined;
-            if (other && other !== entry.categories[key]) {
+        for (const [key, config] of industryCategoryEntries(entry)) {
+            const { data } = config;
+            const byKey = data.name !== key && hasOwnKey(configs, data.name) ? configs[data.name] : undefined;
+            const other = byKey ?? named.get(data.name);
+            named.set(data.name, config);
+            if (other && other !== config) {
                 throw new Error(`Category "${key}" of industry "${entry.key}" has data.name "${data.name}", which is another category`);
             }
         }

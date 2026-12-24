@@ -92,7 +92,6 @@ const handWrittenModels = {
 
 // eslint-disable-next-line no-restricted-syntax -- mongoose models of different documents share no usable type
 const anyModels = handWrittenModels as unknown as Record<string, Model<never>>;
-assertPaymentParentNames(paymentParents, Object.values(anyModels).map((model) => model.modelName));
 const productCategories = (settings.industries ?? []).flatMap((industry) => Object.keys(industry.categories));
 
 const finishedModels = buildFinishedModels(serverSettings.finishedModels, { productCategories, coreModels: anyModels, counterModel: Counter, written: serverSettings.models });
@@ -109,5 +108,6 @@ const basicModels = {
         counterModel: Counter,
     }),
 };
+assertPaymentParentNames(paymentParents, basicModels);
 
 export { basicModels };

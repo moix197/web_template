@@ -14,13 +14,13 @@ The industry of this app: `industry.ts` is its entry, registered in `../settings
 The platform supports fully automated project scaffolding through a plan-based generation chain:
 
 ```
-Project (optional plan) → Applied Plan → Shoot Sessions + Deliverables → Tasks
+Project → Applied Plan → Shoot Sessions + Deliverables → Tasks
 ```
 
 ### How It Works
 
-1. **Project is created** with an optional plan selected in the create form
-2. If a plan is selected, the project's `afterNew` hook creates an **Applied Plan** linked to the project
+1. A **Project** is created
+2. A plan is sold on it from the project's page, which creates an **Applied Plan** linked to the project
 3. For the first plan of a project, core goes through the lists of `extras.ts`: the plan's `includedSessions` and `includedDeliverables` arrays, creating one **Shoot Session** and one **Applied Deliverable** per entry
 4. Each **Shoot Session's** `afterNew` hook auto-creates a **filming task** (kind: `filming`, with `meta.shootSessionId`)
 5. Each **Applied Deliverable's** `afterNew` hook auto-creates an **edit task** (kind: `edit`, with `meta.deliverableId`)

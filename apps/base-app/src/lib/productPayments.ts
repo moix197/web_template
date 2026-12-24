@@ -33,10 +33,12 @@ export function resolvePaymentParents(payments: ProductPayments = {}, ownCategor
     return { checkout: Object.freeze({ ...checkoutParents }), records: Object.freeze([...recordParents]) };
 }
 
-/** Core's records keep their names: an invoice "for" one of them would point at the wrong record. */
-export function assertPaymentParentNames(parents: PaymentParents, coreModelNames: readonly string[]): void {
-    const taken = Object.keys(parents.checkout).find((name) => coreModelNames.includes(name));
-    if (taken !== undefined) refuse(`checkoutParents "${taken}": core uses this name`);
+/** No other category's model may have the name: an invoice "for" it would point at the wrong record. */
+export function assertPaymentParentNames(parents: PaymentParents, models: Readonly<Record<string, { readonly modelName: string }>>): void {
+    for (const [name, category] of Object.entries(parents.checkout)) {
+        const taken = Object.keys(models).find((key) => models[key]?.modelName === name && models[key] !== models[category]);
+        if (taken !== undefined) refuse(`checkoutParents "${name}": this is the name of the model of "${taken}"`);
+    }
 }
 
 export const paymentParents = resolvePaymentParents(
