@@ -2,6 +2,7 @@
 
 import { useState, useContext, useCallback, useRef } from "react";
 import { useDashboardData } from "./useDashboardData";
+import { useCategoryStatus } from "./useCategoryStatus";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import {
     DEFAULT_PREFERENCES,
@@ -25,8 +26,10 @@ interface UserPreferencesDoc {
 export interface UseUserPreferencesReturn {
     /** Resolved preferences — falls back to DEFAULT_PREFERENCES when no doc exists. */
     preferences: UserPreferences;
-    /** True while the initial fetch is in flight (doc array is null). */
+    /** True until the initial fetch answers or fails. */
     isLoading: boolean;
+    /** The stored preferences could not be read: `preferences` are the defaults and can't be saved. */
+    failed: boolean;
     /**
      * Update a single preference field using a sparse {@link PreferencePatch}.
      *
@@ -34,8 +37,8 @@ export interface UseUserPreferencesReturn {
      * `buildBoxPatch`) and scalar patches (`{ path: "theme", value: "dark" }`,
      * produced by `buildPreferencePatchFromFormData` from the config form `cb`).
      *
-     * - Returns immediately (no-op) while the initial fetch is still in flight
-     *   (`isLoading === true`). Calls during the loading window are silently
+     * - Returns immediately (no-op) until the stored preferences are known (the
+     *   initial fetch is in flight, or failed). Such calls are silently
      *   dropped — they are NOT queued.
      * - If no document exists yet and the patch is a set-variant (`value` present),
      *   calls `/api/create` with the value stored; an unset-patch on a nonexistent
@@ -64,10 +67,12 @@ export function useUserPreferences(): UseUserPreferencesReturn {
     // Always tenant-scoped — no `system.` prefix.
     const { optimisticUpdate } = useDashboardData("userPreferences", setData);
 
-    // `data === null`  → fetch not yet resolved (loading)
+    // `data === null`  → fetch not yet resolved (loading), or failed: the
+    //   defaults apply and nothing is saved, as the stored document is unknown
     // `data.length === 0` → resolved but no doc exists (first-time user)
     // `data.length >= 1` → doc exists; use data[0].preferences
-    const isLoading = data === null;
+    const failed = useCategoryStatus("userPreferences").phase === "error" && data === null;
+    const isLoading = data === null && !failed;
     const firstDoc = data !== null && data.length > 0 ? data[0] : undefined;
     const preferences: UserPreferences = firstDoc
         ? { ...DEFAULT_PREFERENCES, ...firstDoc.preferences }
@@ -88,10 +93,9 @@ export function useUserPreferences(): UseUserPreferencesReturn {
 
     const updatePreference = useCallback(
         async (patch: PreferencePatch) => {
-            // Guard: drop calls that arrive while the initial fetch is still
-            // in flight. These are NOT queued — callers must wait for
-            // isLoading to clear before the call has any effect.
-            if (isLoading) return;
+            // Guard: drop calls that arrive before the stored preferences are
+            // known. These are NOT queued.
+            if (data === null) return;
 
             if (isUpdatingRef.current) return;
             isUpdatingRef.current = true;
@@ -104,7 +108,7 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                     ? { _id: ctxRef.current.activeTenantId }
                     : null;
 
-                if (data !== null && data.length === 0) {
+                if (data.length === 0) {
                     // No existing document.
                     // Open = key absent = sparse no-op — only create on a close patch.
                     if (isUnset) return;
@@ -164,10 +168,10 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 isUpdatingRef.current = false;
             }
         },
-        [isLoading, data, docId],
+        [data, docId],
     );
 
-    return { preferences, isLoading, updatePreference };
+    return { preferences, isLoading, failed, updatePreference };
 }
 
 // ---------------------------------------------------------------------------

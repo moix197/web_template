@@ -8,6 +8,7 @@ import { Link } from "@moix197/next-ui";
 import { getByPath, slugify, formatInTenantTimezone } from "@moix197/helpers";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
 import { useLocale } from "@moix197/i18n";
+import { ListLoadError } from "../ListLoadError";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import { buildRowLink } from "./widgetLinks";
 
@@ -85,9 +86,7 @@ export function UpcomingItemsWidget({
     if (state.status === "error") {
         return (
             <SectionBorder {...sectionBorderProps}>
-                <div className="text-center py-8 text-gray-500">
-                    Failed to load items
-                </div>
+                <ListLoadError hasRows={false} />
             </SectionBorder>
         );
     }
@@ -105,6 +104,7 @@ export function UpcomingItemsWidget({
 
     return (
         <SectionBorder {...sectionBorderProps}>
+            {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
             {isEmpty ? (
                 <div className="text-center py-8 text-gray-500">
                     No upcoming items

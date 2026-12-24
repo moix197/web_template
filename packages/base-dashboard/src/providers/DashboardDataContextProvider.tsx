@@ -114,6 +114,8 @@ function DashboardDataContainer({
     // setVersion bump inside `dispatch` forces the parent re-render that
     // triggers this recompute.
     const isLoading = statusManager.isAnyLoading();
+    // Same reason: consumers must also hear of a failure while other requests are under way.
+    const failureVersion = statusManager.failureVersion();
 
     // Normalize the optional prop to `null` so the context value's
     // `activeTenantId` is always a defined field (string | null). Consumer
@@ -132,6 +134,8 @@ function DashboardDataContainer({
             config: cacheManager.configObject as ResolvedClientConfigMap,
             isLoading,
             cacheVersion: cacheManager.cacheVersion,
+            // Every list on screen reads again; only the failed ones aren't in the cache.
+            retryFailedLists: cacheManager.incrementCacheVersion,
             activeTenantId: activeTenantIdNormalized,
             activeUserTenant,
             activeTenant,
@@ -153,6 +157,8 @@ function DashboardDataContainer({
             cacheManager.systemDataByCategory,
             cacheManager.configObject,
             cacheManager.cacheVersion,
+            cacheManager.incrementCacheVersion,
+            failureVersion,
             cacheManager.getCachedData,
             cacheManager.getItem,
             cacheManager.updateFrontData,

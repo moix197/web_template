@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import { buildCacheKey } from "../utils/cacheKeys";
 import type { CategoryStatus, StatusAction } from "../types/status.types";
@@ -7,6 +7,8 @@ export type CategoryStatusManager = {
     getStatus: (key: string) => CategoryStatus;
     dispatch: (key: string, action: StatusAction) => void;
     isAnyLoading: () => boolean;
+    /** Changes whenever a key enters or leaves the `error` phase. */
+    failureVersion: () => number;
     // Additive — used by the scope-change effect to preserve the
     // pre-refactor "isLoading flips to false immediately on scope change"
     // semantics. Phase 5's useScopeManager will take ownership of this
@@ -79,6 +81,7 @@ export function useCategoryStatusManager(
     // `isAnyLoading` in the context value recomputes and consumers
     // re-render when loading flips.
     const [, setVersion] = useState(0);
+    const failureVersionRef = useRef(0);
 
     const getStatus = useCallback(
         (key: string): CategoryStatus =>
@@ -92,6 +95,7 @@ export function useCategoryStatusManager(
             const next = getNextState(current, action);
             if (next === null) return;
             statusRef.current.set(key, next);
+            if ((current.phase === "error") !== (next.phase === "error")) failureVersionRef.current++;
             setVersion((v) => v + 1);
         },
         [],
@@ -105,17 +109,20 @@ export function useCategoryStatusManager(
         return false;
     }, []);
 
+    const failureVersion = useCallback(() => failureVersionRef.current, []);
+
     const resetAll = useCallback((): void => {
         if (statusRef.current.size === 0) return;
         statusRef.current.clear();
+        failureVersionRef.current++;
         setVersion((v) => v + 1);
     }, []);
 
     // Stable identity across renders so the provider's ctxValue memo and
     // scope-change effect don't churn on state-version bumps alone.
     return useMemo<CategoryStatusManager>(
-        () => ({ getStatus, dispatch, isAnyLoading, resetAll }),
-        [getStatus, dispatch, isAnyLoading, resetAll],
+        () => ({ getStatus, dispatch, isAnyLoading, failureVersion, resetAll }),
+        [getStatus, dispatch, isAnyLoading, failureVersion, resetAll],
     );
 }
 
@@ -155,4 +162,22 @@ export function useCategoryStatus(
         variant,
     );
     return ctx.getCategoryStatus(key);
+}
+
+/**
+ * Counts how often the failed read `key` was started again, by whoever asked:
+ * a reader that depends on it then takes part in that read instead of missing
+ * its rows.
+ */
+export function useReadRestarts(key: string): number {
+    const { getCategoryStatus } = useContext(DashboardDataContext);
+    const failed = getCategoryStatus(key).phase === "error";
+    const [restarts, setRestarts] = useState(0);
+    const lastRef = useRef({ key, failed });
+    useEffect(() => {
+        const last = lastRef.current;
+        lastRef.current = { key, failed };
+        if (last.key === key && last.failed && !failed) setRestarts((n) => n + 1);
+    }, [key, failed]);
+    return restarts;
 }

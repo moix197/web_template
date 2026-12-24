@@ -70,7 +70,7 @@ describe("useWidgetData", () => {
             wrapper: wrapperFor(ctx),
         });
         await act(async () => {});
-        expect(result.current).toEqual({ status: "loaded", data: items });
+        expect(result.current).toEqual({ status: "loaded", data: items, refreshFailed: false });
     });
 
     it("returns empty when data array is empty", async () => {
@@ -79,7 +79,7 @@ describe("useWidgetData", () => {
             wrapper: wrapperFor(ctx),
         });
         await act(async () => {});
-        expect(result.current).toEqual({ status: "empty" });
+        expect(result.current).toEqual({ status: "empty", refreshFailed: false });
     });
 
     it("returns error when getCategoryStatus phase is error", async () => {
@@ -97,10 +97,7 @@ describe("useWidgetData", () => {
             wrapper: wrapperFor(ctx),
         });
         await act(async () => {});
-        expect(result.current).toEqual({
-            status: "error",
-            error: "Network error",
-        });
+        expect(result.current).toEqual({ status: "error" });
     });
 
     it("error branch fires from useEffect even when handleData was never called", async () => {
@@ -121,7 +118,7 @@ describe("useWidgetData", () => {
             wrapper: wrapperFor(ctx),
         });
         await act(async () => {});
-        expect(result.current).toEqual({ status: "error", error: "boom" });
+        expect(result.current).toEqual({ status: "error" });
     });
 
     it("does not flicker to loading when data arrives after loaded state (websocket reconnect guard)", async () => {
@@ -144,11 +141,11 @@ describe("useWidgetData", () => {
             { wrapper: Wrapper },
         );
         await act(async () => {});
-        expect(result.current).toEqual({ status: "loaded", data: items });
+        expect(result.current).toEqual({ status: "loaded", data: items, refreshFailed: false });
         tasks = null;
         rerender();
         await act(async () => {});
-        expect(result.current).toEqual({ status: "loaded", data: items });
+        expect(result.current).toEqual({ status: "loaded", data: items, refreshFailed: false });
     });
 
     it("does not transition to error when filters ref changes but values stay the same and phase is not error", async () => {
@@ -196,7 +193,7 @@ describe("useWidgetData", () => {
         currentStatus = { phase: "error", error: "boom", failedAt: 1 };
         rerender();
         await act(async () => {});
-        expect(result.current).toEqual({ status: "error", error: "boom" });
+        expect(result.current).toEqual({ status: "error" });
     });
 
     it("error effect queries getCategoryStatus with the same key buildCacheKey produces for (category, tenantId, filters)", () => {

@@ -245,9 +245,8 @@ async function issueBulkRequest(
 // Runs once per planned request; all N instances share a single master POST
 // promise. Handles: master rejection (network failure), top-level response
 // `err`, per-entry error, supersede (scope change mid-flight bumped the
-// reqId). On any failure path, dispatches `FETCH_ERROR` and returns an empty
-// `FetchResult` so siblings awaiting this inflight entry receive the same
-// shape as `runGetAllFetch` would return on error.
+// reqId). On any failure path, dispatches `FETCH_ERROR` and returns `undefined`
+// (no rows, which is not an empty list), as `runGetAllFetch` does.
 async function processPlannedRequest(
     planned: PlannedRequest,
     masterPromise: Promise<BulkFetchResponse>,
@@ -256,7 +255,7 @@ async function processPlannedRequest(
         statusManager: CategoryStatusManager;
         inflightManager: InflightManager;
     },
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     let response: BulkFetchResponse;
     try {
         response = await masterPromise;
@@ -268,7 +267,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: message,
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     const message = readResponseError(response);
@@ -278,7 +277,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: message,
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     const entry = readProperty(
@@ -292,7 +291,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: entryError ? String(entryError) : "No result for category",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     // Defense-in-depth against a scope change (or any external force) that
@@ -310,7 +309,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     // A denied parent-scoped entry (e.g. tasks -> comments) is not an empty
@@ -320,7 +319,7 @@ async function processPlannedRequest(
     const allowed = readProperty(entry, "allowed");
     if (allowed === false && isParentScoped(planned.original)) {
         ctx.statusManager.dispatch(planned.cacheKey, { type: "INVALIDATE" });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     const value = readRows(entry);

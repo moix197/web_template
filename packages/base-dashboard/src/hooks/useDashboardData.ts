@@ -2,6 +2,8 @@
 
 import { useContext, useEffect, useMemo } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import { buildCacheKey } from "../utils/cacheKeys";
+import { useReadRestarts } from "./useCategoryStatus";
 import {
     hasActiveFilters,
     readProperty,
@@ -57,7 +59,8 @@ function matchesSelector(
 
 /**
  * Subscribes `setData` to a category's cached list (or one row of it, see
- * `individualItem`), fetching it when missing. Delivered values are server
+ * `individualItem`), fetching it when missing. A failed read delivers nothing
+ * (see `useCategoryStatus`): what the caller had stays. Delivered values are server
  * JSON: `T` is the type the caller declares for them (typically inferred from
  * its state setter) and is not validated here.
  */
@@ -78,6 +81,9 @@ export function useDashboardData<T = unknown>(
     const { optimisticUpdate } = ctx;
 
     const mergedFilters = { ...individualFilter, ...filters };
+    const restarts = useReadRestarts(
+        buildCacheKey(category, ctx.activeTenantId, mergedFilters),
+    );
     const hasFilters = hasActiveFilters(mergedFilters);
     const hasSorting = mergedFilters?._sort || mergedFilters?._order;
 
@@ -155,7 +161,7 @@ export function useDashboardData<T = unknown>(
 
             // A replaced read answers with old rows, or none: the run that replaced it delivers.
             if (cancelled) return;
-            // Only apply if we got actual data (not undefined from inflight request)
+            // Nothing to apply from a failed read
             if (data?.data !== undefined) {
                 apply(data.data);
             }
@@ -173,6 +179,7 @@ export function useDashboardData<T = unknown>(
         JSON.stringify(filters),
         watchedCategoryData, // Stable reference - always present, only changes when needed
         ctx.cacheVersion, // Watch for filtered cache invalidations
+        restarts,
     ]);
 
     return { optimisticUpdate };

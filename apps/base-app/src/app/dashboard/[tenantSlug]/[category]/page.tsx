@@ -6,7 +6,7 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaCalendarDay } from "@react-icons/all-files/fa/FaCalendarDay";
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 import { FaUser } from "@react-icons/all-files/fa/FaUser";
-import { useAssignedItems, useDashboardData } from "@moix197/dashboard";
+import { ListLoadError, useCategoryList, useDashboardData } from "@moix197/dashboard";
 import { useTenantTimezone } from "@moix197/dashboard";
 import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
@@ -216,7 +216,6 @@ const CategoryPage = () => {
 
     // State for server-fetched data (not URL-derived)
     const { getCachedData } = ctx;
-    const [assignedData, setAssignedData] = useState<DashboardItem[] | null>(null);
     const [teamMembers, setTeamMembers] = useState<DashboardItem[]>(
         () => getCachedData("userTenants") ?? [],
     );
@@ -302,13 +301,6 @@ const CategoryPage = () => {
         [categoryConfig, filters, sortField, sortOrder, dateFilter, currentOffset],
     );
 
-    // Starts from the cache when the list is already there (seeded by the server).
-    const [data, setData] = useState<DashboardItem[] | null>(() =>
-        currentView === "all" && !filters.memberId
-            ? getCachedData(category, filtersWithSorting)
-            : null,
-    );
-
     // Categories needed for disable conditions (similar to MainWithTabs pattern)
     const categoriesToLoad = useMemo(
         () => disableConditionCategories(categoryConfig),
@@ -384,11 +376,6 @@ const CategoryPage = () => {
         return result;
     }, [cat0, cat1, cat2, data0, data1, data2]);
 
-    // Simple data setter - accepts all updates (filtered or realtime)
-    const handleSetData = useCallback((newData: DashboardItem[] | null) => {
-        setData(newData);
-    }, []);
-
     // Handle preset loading — delegates URL writes to url.applyBulk so
     // the single router.replace authority invariant is preserved.
     const handleLoadPreset = useCallback(
@@ -436,30 +423,17 @@ const CategoryPage = () => {
     // The "assigned" view shows the current user's items, the "all" view with a
     // member filter that member's. Both take the same sort and date filter
     // (filtersWithSorting) as the unfiltered "all" view.
-    const isAssignedView = currentView === "assigned";
-    const showsAssigned =
-        categoryConfig?.views?.enabled &&
-        (isAssignedView || (currentView === "all" && filters.memberId));
-    useAssignedItems(
-        showsAssigned ? category : "",
-        isAssignedView ? setAssignedData : setData,
-        filtersWithSorting,
-    );
-
-    // Use filters in dashboard data hook (only for "all" view WITHOUT member filter)
-    // When memberId is present, we use getAssignedItems instead
-    useDashboardData(
-        categoryConfig && currentView === "all" && !filters.memberId
-            ? category
-            : "",
-        handleSetData,
-        false,
-        null,
-        filtersWithSorting, // Pass filters merged with sorting params
-    );
-
-    // Determine which data to display
-    const displayData = currentView === "assigned" ? assignedData : data;
+    const isAllView = currentView === "all";
+    const readsAssigned = currentView === "assigned" || (isAllView && !!filters.memberId);
+    const readsList = readsAssigned ? categoryConfig?.views?.enabled : categoryConfig && isAllView;
+    const {
+        rows: displayData,
+        isCurrent,
+        isPending,
+        failed: listFailed,
+    } = useCategoryList(readsList ? category : "", filtersWithSorting, {
+        assigned: readsAssigned,
+    });
 
     // Hide-rule for the Prev/Next pager controls — see
     // `shouldShowPagerControls` in `@moix197/helpers/pagination` for the
@@ -474,17 +448,18 @@ const CategoryPage = () => {
     // lands on a page past the end of the collection (the exact-multiple
     // edge case, or a manually crafted URL with `_offset` beyond the
     // total), the request returns an empty array. Step back one page so
-    // the user always sees data instead of a blank screen.
+    // the user always sees data instead of a blank screen. Only for this
+    // page's own answer: not while it loads, and not when it failed.
     useEffect(() => {
         if (!pageSize) return;
         if (
-            Array.isArray(displayData) &&
-            displayData.length === 0 &&
+            isCurrent &&
+            displayData?.length === 0 &&
             currentOffset > 0
         ) {
             setUrlParam("_offset", previousOffset(currentOffset, pageSize));
         }
-    }, [pageSize, displayData, currentOffset, setUrlParam]);
+    }, [pageSize, isCurrent, displayData, currentOffset, setUrlParam]);
 
     if (!config || !categoryConfig) return <div>{uiStrings.common.nothingHere[locale]}</div>;
 
@@ -746,28 +721,33 @@ const CategoryPage = () => {
                     )}
                 </div>
 
-                <TableHover
-                    data={displayData}
-                    valuesToUse={config[category]?.itemsTable?.values}
-                    category={category}
-                    config={config}
-                    customActions={config[category]?.itemsTable?.customActions}
-                    itemUrl={`/dashboard${
-                        activeTenant?.slug && "/" + activeTenant?.slug
-                    }/${category}/`}
-                    activeTenantId={activeTenant?._id}
-                    relatedDataByCategory={relatedDataByCategory}
-                    sortableFields={sortableFields}
-                    currentSortField={sortField}
-                    currentSortOrder={sortOrder}
-                    isLoading={isLoading}
-                    isRelated={false}
-                    onSortChange={(field: string, order: "asc" | "desc") =>
-                        url.applyBulk({ _sort: field, _order: order })
-                    }
-                    initialLimit={config[category]?.itemsTable?.initialLimit}
-                    tenantTz={tenantTz}
-                ></TableHover>
+                {listFailed && (
+                    <ListLoadError hasRows={displayData !== null} className="mb-4" />
+                )}
+                {(displayData !== null || !listFailed) && (
+                    <TableHover
+                        data={displayData}
+                        valuesToUse={config[category]?.itemsTable?.values}
+                        category={category}
+                        config={config}
+                        customActions={config[category]?.itemsTable?.customActions}
+                        itemUrl={`/dashboard${
+                            activeTenant?.slug && "/" + activeTenant?.slug
+                        }/${category}/`}
+                        activeTenantId={activeTenant?._id}
+                        relatedDataByCategory={relatedDataByCategory}
+                        sortableFields={sortableFields}
+                        currentSortField={sortField}
+                        currentSortOrder={sortOrder}
+                        isLoading={isLoading || isPending}
+                        isRelated={false}
+                        onSortChange={(field: string, order: "asc" | "desc") =>
+                            url.applyBulk({ _sort: field, _order: order })
+                        }
+                        initialLimit={config[category]?.itemsTable?.initialLimit}
+                        tenantTz={tenantTz}
+                    ></TableHover>
+                )}
 
                 {/* URL-driven Prev/Next pagination — opt-in per category
                     via `itemsTable.pageSize`. `hasMore` is inferred from

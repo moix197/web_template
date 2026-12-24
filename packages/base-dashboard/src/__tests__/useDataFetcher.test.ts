@@ -108,7 +108,7 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
 
         const out = await fetchSystemCategory("plans", undefined, ctx);
 
-        expect(out).toEqual({ data: [], metadata: { allowed: false } });
+        expect(out).toBeUndefined();
         expect(ctx.setSystemCategoryData).not.toHaveBeenCalled();
         expect(dispatch).toHaveBeenNthCalledWith(
             1,
@@ -188,7 +188,7 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
         resolveCall({ result: { value: [{ _id: "stale" }] } });
         const out = await pending;
 
-        expect(out).toEqual({ data: [], metadata: { allowed: false } });
+        expect(out).toBeUndefined();
         // Cache write skipped; terminal ERROR dispatched; no SUCCESS.
         expect(ctx.setSystemCategoryData).not.toHaveBeenCalled();
         expect(dispatch).toHaveBeenNthCalledWith(

@@ -57,7 +57,9 @@ export type ResolvedClientConfigMap = Readonly<
 >;
 
 // Standard shape returned by every fetcher in the context. The `metadata.allowed`
-// flag is set from the backend's permission resolution.
+// flag is set from the backend's permission resolution. A read that failed, or
+// that a newer one replaced, resolves with `undefined`: no rows are known, which
+// is not the same as an empty list.
 export type FetchResult<T = DashboardItem[]> = {
     data: T;
     metadata: { allowed: boolean };
@@ -164,6 +166,8 @@ export type DashboardContextValue = {
     // handing back `any`. Consumers that need a specific category's cached
     // data should prefer the typed `getCachedData(category)` method below.
     readonly [category: string]: unknown;
+    /** Asks again for the lists on screen whose last request failed. */
+    retryFailedLists: () => void;
     /** `system.*` data (plans, merchantAccounts, ...) keyed by category, as fetched. */
     system: Partial<Record<string, CachedCategoryValue>>;
     config: ResolvedClientConfigMap;

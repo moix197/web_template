@@ -58,6 +58,8 @@ const common = {
     dialog:         { en: "Dialog",         es: "Diálogo" },
     item:           { en: "Item",           es: "Elemento" },
     language:       { en: "Language",       es: "Idioma" },
+    loadFailed:        { en: "We couldn't load this information",       es: "No pudimos cargar esta información" },
+    loadFailedHint:    { en: "Check your connection and try again.",    es: "Revisa tu conexión e inténtalo de nuevo." },
     mine:           { en: "Mine",           es: "Mío" },
     /**
      * Used with interpolate(): "New {{singularName}}"
@@ -68,6 +70,9 @@ const common = {
     panel:          { en: "Panel",          es: "Panel" },
     past:           { en: "Past",           es: "Pasado" },
     previous:       { en: "Previous",       es: "Anterior" },
+    refreshFailed:     { en: "We couldn't refresh this information",    es: "No pudimos actualizar esta información" },
+    refreshFailedHint: { en: "You are seeing what was loaded earlier.", es: "Estás viendo lo que se cargó antes." },
+    retry:             { en: "Retry",                                   es: "Reintentar" },
     saving:         { en: "Saving...",      es: "Guardando..." },
     search:         { en: "Search",         es: "Buscar" },
     switchToDarkMode:  { en: "Switch to dark mode",  es: "Cambiar a modo oscuro" },

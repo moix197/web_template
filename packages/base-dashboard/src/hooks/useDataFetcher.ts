@@ -323,7 +323,7 @@ export async function fetchSystemCategory(
     category: string,
     filters: DashboardFilters | null | undefined,
     ctx: SystemFetchCtx,
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     const key = `system.${category}`;
     const currentReqId = ctx.nextRequestId(key, "system");
     const reqId = String(currentReqId);
@@ -360,7 +360,7 @@ function applySystemResponse(
     reqId: string,
     currentReqId: number,
     ctx: SystemFetchCtx,
-): FetchResult {
+): FetchResult | undefined {
     const key = `system.${category}`;
     // Guard 2: drop stale system response before writing to cache.
     if (!ctx.isCurrentRequest(key, currentReqId, "system")) {
@@ -369,13 +369,13 @@ function applySystemResponse(
             reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const message = readResponseError(response);
     if (message !== null) {
         console.error("Error fetching system data:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const result = readListValue(response);
     // System data is not indexed — no tenant scoping, no identity-based navigation.
@@ -407,7 +407,7 @@ type GetAllFetchCtx = {
 async function runGetAllFetch(
     input: GetAllFetchInput,
     ctx: GetAllFetchCtx,
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     const { category, key } = input;
     const currentReqId = ctx.nextRequestId(key);
     const reqId = String(currentReqId);
@@ -458,7 +458,7 @@ function applyGetAllResponse(
     reqId: string,
     currentReqId: number,
     ctx: GetAllFetchCtx,
-): FetchResult {
+): FetchResult | undefined {
     const { category, key, hasAnyParams } = input;
     // Guard 2: explicit supersede check before any cache write or SUCCESS.
     if (!ctx.isCurrentRequest(key, currentReqId)) {
@@ -467,13 +467,13 @@ function applyGetAllResponse(
             reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const message = readResponseError(response);
     if (message !== null) {
         console.error("Error fetching data:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const result = readListValue(response);
     const allowed = readListAllowed(response);
@@ -509,7 +509,7 @@ type AssignedFetchCtx = {
 async function runAssignedFetch(
     input: AssignedFetchInput,
     ctx: AssignedFetchCtx,
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     const { category, key, filters, activeTenantId } = input;
     const currentReqId = ctx.nextRequestId(key);
     const reqId = String(currentReqId);
@@ -550,7 +550,7 @@ function applyAssignedResponse(
     reqId: string,
     currentReqId: number,
     ctx: AssignedFetchCtx,
-): FetchResult {
+): FetchResult | undefined {
     const { category, key } = input;
     if (!ctx.isCurrentRequest(key, currentReqId)) {
         ctx.dispatch(key, {
@@ -558,13 +558,13 @@ function applyAssignedResponse(
             reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const message = readResponseError(response);
     if (message !== null) {
         console.error("Error fetching assigned items:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const result = readListValue(response);
     const allowed = readListAllowed(response);

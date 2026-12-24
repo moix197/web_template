@@ -6,6 +6,7 @@ import { SectionBorder } from "@moix197/base-ui";
 import { getByPath, slugify } from "@moix197/helpers";
 import { useLocale } from "@moix197/i18n";
 import type { DashboardFilters, DashboardItem } from "../../types/dashboard.types";
+import { ListLoadError } from "../ListLoadError";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import { getWidgetIcon } from "./widgetIcons";
 
@@ -89,15 +90,14 @@ export function StatsWidget({
     if (state.status === "error") {
         return (
             <SectionBorder {...sectionBorderProps} className="h-full">
-                <div className="text-center py-8 text-gray-500">
-                    Failed to load stat
-                </div>
+                <ListLoadError hasRows={false} />
             </SectionBorder>
         );
     }
 
     return (
         <SectionBorder {...sectionBorderProps} className="h-full">
+            {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
             <div className="flex items-center justify-between py-0">
                 <div className="flex-1">
                     <div className="flex items-center  text-8xl font-bold text-gray-900 dark:text-white">
