@@ -173,21 +173,23 @@ describe("MercadoPagoProvider.createSubscription — no-plan inline auto_recurri
         );
     });
 
-    it("maps plan.interval to MP frequency_type (year → years)", async () => {
+    // MP accepts only `days` and `months` as frequency_type (create-preapproval reference).
+    it.each([
+        ["day", 10, 10, "days"],
+        ["week", 2, 14, "days"],
+        ["month", 3, 3, "months"],
+        ["year", 1, 12, "months"],
+        ["year", 2, 24, "months"],
+    ])("bills every %s × %i as %i %s", async (interval, intervalCount, frequency, frequency_type) => {
         const provider = makeProvider();
         await provider.createSubscription(
-            makeParams({ plan: makePlan({ interval: "year", intervalCount: 2, price: 9999, currency: "ARS" }) })
+            makeParams({ plan: makePlan({ interval, intervalCount, price: 9999, currency: "ARS" }) })
         );
 
         expect(mockPreApprovalCreate).toHaveBeenCalledWith(
             expect.objectContaining({
                 body: expect.objectContaining({
-                    auto_recurring: expect.objectContaining({
-                        frequency: 2,
-                        frequency_type: "years",
-                        transaction_amount: 9999,
-                        currency_id: "ARS",
-                    }),
+                    auto_recurring: expect.objectContaining({ frequency, frequency_type, transaction_amount: 9999, currency_id: "ARS" }),
                 }),
             })
         );
