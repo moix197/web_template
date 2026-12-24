@@ -190,6 +190,7 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
                 permissions: [],
                 fieldPermissions: { comments: { read: { tasks: ["*"], projects: [] } } },
             },
+            narrowHeir: { key: "narrowHeir", inherits: ["scopedReader"], permissions: [], fieldPermissions: { comments: { read: ["body"] } } },
             heirReader: { key: "heirReader", inherits: ["scopedReader"], permissions: [] },
         },
     };
@@ -261,13 +262,15 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
 
     // Regression: only the role's own field limits were read, so a role that inherits them was refused.
     it("admits a role that inherits the parent-limited right, and only for that action", async () => {
-        const asHeir = (requiredPermissions: string[]) => ({
+        const asHeir = (requiredPermissions: string[], role = "heirReader") => ({
             ...asScopedReader(requiredPermissions),
-            checkIfItemExistsOnDb: makeLookup({ membership: guardMembership("heirReader") }),
+            checkIfItemExistsOnDb: makeLookup({ membership: guardMembership(role) }),
         });
         await expect(requireUserWithRole(asHeir(["comments:read"]))).resolves.toMatchObject({ userTenant: { role: "heirReader" } });
         expectForbidden(await refusal(asHeir(["comments:delete"])), /required permissions/);
         expectForbidden(await refusal(asHeir(["visits:read"])), /required permissions/);
+        // Its own list replaces the inherited one
+        expectForbidden(await refusal(asHeir(["comments:read"], "narrowHeir")), /required permissions/);
     });
 
     it.each([[["comments:read", "visits:delete"]], [["visits:delete", "comments:read"]], [["comments:delete"]]])(

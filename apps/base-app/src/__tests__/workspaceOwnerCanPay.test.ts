@@ -37,7 +37,8 @@ import "../app/api/payments/subscription/route";
 import "../app/api/subscriptions/cancel-scheduled/route";
 import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
 import { setAuthConfig } from "@moix197/auth/config";
-import { industryRoleRegistry } from "@/data/roles/registry";
+// workshop: an owner whose rights are listed one by one; kiosk: the standard one, with "*"
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,

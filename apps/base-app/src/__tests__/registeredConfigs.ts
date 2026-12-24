@@ -7,5 +7,5 @@ import { industryRegistry } from "@/industries/registry";
  */
 export const registeredConfigs: Record<string, typeof basicConfigs> = {
     common: basicConfigs,
-    ...Object.fromEntries(Object.keys(industryRegistry).map((industry) => [industry, getConfigByCategory(industry)])),
+    ...Object.fromEntries(industryRegistry.keys.map((industry) => [industry, getConfigByCategory(industry)])),
 };

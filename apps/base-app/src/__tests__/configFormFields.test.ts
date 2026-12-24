@@ -22,6 +22,11 @@ function formFields(): Array<[string, Record<string, unknown>]> {
 }
 
 describe("config form fields", () => {
+    it("are checked for the common configs and each industry", () => {
+        expect(Object.keys(registeredConfigs)).toEqual(expect.arrayContaining(["common", "system", "workshop", "kiosk"]));
+        expect(registeredConfigs.workshop).toHaveProperty("repairs");
+    });
+
     it("have a non-empty name, and a non-empty type / validation when set", () => {
         const bad = formFields()
             .filter(([, field]) => field.name === "" || field.type === "" || field.validation === "")

@@ -202,6 +202,7 @@ describe("a role with limited access", () => {
         const limited = await open(carla, "/dashboard/acme/appointments");
 
         expect(JSON.stringify(rowsOf(owner, "appointments"))).toContain("repairTitle");
+        expect(JSON.stringify(rowsOf(owner, "appointments"))).toContain("visibility");
         expect(limited?.workspace?.slug).toBe("acme");
         expect(rowsOf(limited, "appointments")).toBeDefined();
         const text = JSON.stringify(rowsOf(limited, "appointments"));

@@ -99,7 +99,7 @@ export const appointments = {
     ],
     forms: {
         create: { values: [repairField, text("title", "Title"), status("todo", "in_progress", "done")] },
-        read: { values: ["scope", "scopeId", "repairTitle", "title", "status", "notes", "tenantId", "seqId"].map((name) => ({ name })) },
+        read: { values: ["scope", "scopeId", "repairTitle", "title", "status", "visibility", "notes", "tenantId", "seqId"].map((name) => ({ name })) },
         update: { values: [text("title", "Title"), status("todo", "in_progress", "done"), optionalText("notes", "Notes")] },
     },
     visibility,
