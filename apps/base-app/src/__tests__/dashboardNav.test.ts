@@ -1,6 +1,6 @@
 /**
- * Dashboard nav derivation, on core's categories and the example app's (this
- * app's own menu: `product/dashboardNav.test.ts`). The characterization rebuilds the pre-registry
+ * Dashboard nav derivation, on core's categories and the example app's.
+ * The characterization rebuilds the pre-registry
  * `configMetadata` / nav filters from the same config imports and asserts the
  * derived output matches, except the pinned icon gains (plan Decision 4).
  */

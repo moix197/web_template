@@ -1282,7 +1282,7 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 
 #### `INTEREST_USER_TRANSITIONS`
 
-`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Used as `allowedTransitions` by the `interests` `validateStatusTransition` hook.
+`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Meant as the `allowedTransitions` of a `validateStatusTransition` hook.
 
 #### `resolveInlineDraftBranch`
 

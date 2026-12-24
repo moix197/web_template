@@ -20,12 +20,12 @@ The Next.js application that serves the dashboard and public landing.
 
 ### Regenerating icons
 
-The current icons are a placeholder (teal `#1EE5C2` square with a white "T" monogram). Source SVG is at `public/product/icons/source.svg`. To regenerate after swapping in a real logo:
+The current icons are a placeholder (blue `#2563EB` square with simple white shapes). Source SVG is at `public/product/icons/source.svg`. To regenerate after swapping in a real logo:
 
 ```bash
 npx pwa-asset-generator apps/base-app/public/product/icons/source.svg apps/base-app/public/product/icons/ \
   --icon-only \
-  --background "#1EE5C2"
+  --background "#2563EB"
 ```
 
 Rename the generated files to match the names in `src/app/manifest.ts`, and keep `apple-touch-icon.png` opaque (iOS renders transparency as black). Verify maskable variants at [maskable.app](https://maskable.app) — content must stay inside the inner 80% safe zone.

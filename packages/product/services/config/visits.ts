@@ -43,7 +43,7 @@ const visits = defineCategoryConfig({
         ],
     },
     // The server sets what a visit belongs to, and looks the order up in the caller's workspace.
-    // `projectTitle` is core's name for that record's title: visits that come with a plan get it too.
+    // `projectTitle` is core's name for that record's title: visits that come with a plan get it too. It is a copy: renaming the order does not change it.
     beforeNew: [
         {
             type: "addValue",

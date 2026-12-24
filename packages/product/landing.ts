@@ -28,8 +28,8 @@ export const landing: { readonly en: LandingTexts; readonly es: LandingTexts } =
 		features: [
 			{ icon: FaClipboardList, title: "Orders", description: "What each customer asked for, with its status and due date." },
 			{ icon: FaCalendarCheck, title: "Visits", description: "When the work is done, and which order it belongs to." },
-			{ icon: FaAddressBook, title: "Customers", description: "Contacts shared by the whole workspace." },
-			{ icon: FaUsers, title: "Team", description: "Invite people and choose what each role can see and change." },
+			{ icon: FaAddressBook, title: "Customers", description: "Who each order is for, and how to reach them." },
+			{ icon: FaUsers, title: "Team", description: "Invite people and give each one a role." },
 		],
 	},
 	es: {
@@ -43,8 +43,8 @@ export const landing: { readonly en: LandingTexts; readonly es: LandingTexts } =
 		features: [
 			{ icon: FaClipboardList, title: "Pedidos", description: "Lo que pidió cada cliente, con su estado y fecha de entrega." },
 			{ icon: FaCalendarCheck, title: "Visitas", description: "Cuándo se hace el trabajo y a qué pedido pertenece." },
-			{ icon: FaAddressBook, title: "Clientes", description: "Contactos compartidos por todo el espacio de trabajo." },
-			{ icon: FaUsers, title: "Equipo", description: "Invita personas y elige qué puede ver y cambiar cada rol." },
+			{ icon: FaAddressBook, title: "Clientes", description: "Para quién es cada pedido y cómo contactarlo." },
+			{ icon: FaUsers, title: "Equipo", description: "Invita personas y dale un rol a cada una." },
 		],
 	},
 };

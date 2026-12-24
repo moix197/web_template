@@ -1,8 +1,8 @@
 /**
  * Industry registry (plans/in-progress/industry-registry.md, Phase 1).
  *
- * The industries are the example app's (`exampleApp/`); this app's own entries
- * are pinned in `product/industryRegistry.test.ts`. The registry modules are
+ * The industries are the example app's (`exampleApp/`). The registry
+ * modules are
  * loaded dynamically inside each test that needs them.
  */
 import { afterAll, describe, expect, it } from "vitest";

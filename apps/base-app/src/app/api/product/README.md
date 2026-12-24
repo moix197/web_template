@@ -31,6 +31,8 @@ This folder belongs to the app. The template never edits it. See "Product folder
 
 2. An entry in `routes` in `packages/product/settings.ts`, by folder: `"visits/count": "none"`, or the feature it needs (`"files"`). Without it the route answers 404.
 
+`readWorkspaceItems` returns at most `DB_MAX_QUERY_LIMIT` items (5000 by default), so this count stops there.
+
 `readWorkspaceItems` and `updateWorkspaceItem` apply the caller's role, field limits and workspace, like core's own pages do. Both return only fields the caller may read; after an update that can be the `_id` alone. Reading the database directly skips those checks.
 
 `src/__tests__/productRoutes.test.ts` fails when a route forgets the wrapper, the workspace, the permission or its entry. It also refuses pages, icons and other files Next.js serves, and `(group)`, `@slot`, `_private` and `[[...x]]` folders. Public routes (no sign-in) are not possible here.
