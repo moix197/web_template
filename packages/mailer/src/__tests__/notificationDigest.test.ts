@@ -3,6 +3,7 @@
  * and the run's own decisions. Real database: apps/base-app integration tests.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GetAccountCommand, SESv2Client } from "@aws-sdk/client-sesv2";
 import type { NotificationDigestRunState } from "@moix197/helpers/src/types/notificationDigest";
 
 const { sendCustomEmail, verifyMailer } = vi.hoisted(() => ({ sendCustomEmail: vi.fn(), verifyMailer: vi.fn() }));
@@ -159,6 +160,20 @@ describe("classifySendError", () => {
     ])("%s", (_what, error, expected) => {
         expect(classifySendError(error)).toBe(expected);
     });
+});
+
+it("the AWS SDK's own connection timeout means nothing was sent", async () => {
+    // An address that never answers (reserved for documentation, RFC 5737)
+    const client = new SESv2Client({
+        region: "eu-west-1",
+        endpoint: "https://192.0.2.1",
+        credentials: { accessKeyId: "id", secretAccessKey: "secret" },
+        maxAttempts: 1,
+        requestHandler: { connectionTimeout: 50 },
+    });
+    const error = await client.send(new GetAccountCommand({})).catch((reason: unknown) => reason);
+    client.destroy();
+    expect(classifySendError(error)).toBe("unreachable");
 });
 
 describe("describeSendError", () => {

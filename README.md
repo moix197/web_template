@@ -2097,7 +2097,7 @@ One email a day to each person who has unread notifications.
 -   **Turning it off per person** (`users.dailySummaryEmail`, unset = on; one choice for all their workspaces, read again right before each send):
     -   the switch in their own settings, `/dashboard/<workspace>/settings/preferences` (user menu). `/dashboard/settings` leads there from anywhere, after signing in;
     -   the unsubscribe link in the email, without signing in. It opens a page with one confirm button: opening it changes nothing, since mail scanners open links. Mail programs can offer their own button (`List-Unsubscribe` and `List-Unsubscribe-Post` headers, RFC 8058), which sends a POST to `/api/unsubscribe/daily-summary`. They need an `https` address and a DKIM signature that covers both headers, so check that your mail service signs them.
-    -   The link works for 90 days, any number of times, and can only turn this email off for that one person. Its token is encrypted with a key derived from `APP_SECRET` (or the session secret), so changing that secret ends the links already sent.
+    -   The link works for 90 days, any number of times, and can only turn this email off for that one person. Its token is encrypted with a key derived from `APP_SECRET` (or the session secret), so changing that secret ends the links already sent. The app does not log it, but it is part of the address, so access logs of a proxy or host contain it.
 -   **Threshold:** `data.minNotifications` in `scheduledJobs.ts` (1).
 -   **Load:** people are read 100 at a time and at most 10 emails go out per second and run.
 

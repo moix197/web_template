@@ -82,6 +82,7 @@ beforeEach(async () => {
     logged = (["log", "info", "warn", "error"] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
 });
 afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
 });
@@ -207,6 +208,8 @@ describe("the unsubscribe link", () => {
 
     it("is limited to 120 a minute per address", async () => {
         vi.stubEnv("RATE_LIMIT_TRUSTED_PROXY", "true");
+        // The limit counts per clock minute: stay within one
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T09:00:05Z") });
         const from = (ip: string) => unsubscribe(linkRequest("nonsense", { method: "POST", headers: { "x-forwarded-for": ip } }));
         const statuses = [];
         for (let i = 0; i < 121; i++) statuses.push((await from("203.0.113.7")).status);
@@ -217,9 +220,9 @@ describe("the unsubscribe link", () => {
 });
 
 describe("the way to the settings", () => {
-    async function join(person: Person, status: MembershipStatus = "active") {
+    async function join(person: Person, status: MembershipStatus = "active", industry = "workshop") {
         const slug = `shop-${nextId++}`;
-        const values: Record<string, unknown> = { name: slug, slug, industry: "workshop" };
+        const values: Record<string, unknown> = { name: slug, slug, industry };
         const tenant = await new Tenant(values).save();
         await UserTenant.create({ userId: person._id, tenantId: tenant._id, role: "owner", status, display: { email: person.account } });
         return { tenant, path: `/dashboard/${slug}/settings/preferences` };
@@ -239,5 +242,14 @@ describe("the way to the settings", () => {
         await User.updateOne({ _id: ana._id }, { lastSelectedTenantId: paused.tenant._id });
         expect([first.path, last.path]).toContain(await pathOf());
         expect(await findSettingsPath(undefined)).toBe("/dashboard");
+    });
+
+    it("skips a workspace whose industry this deployment does not serve", async () => {
+        const ana = await makePerson();
+        const closed = await join(ana, "active", "kiosk");
+        await User.updateOne({ _id: ana._id }, { lastSelectedTenantId: closed.tenant._id });
+        const open = await join(ana);
+        vi.stubEnv("ENABLED_INDUSTRIES", "workshop");
+        expect(await findSettingsPath(String(ana._id))).toBe(open.path);
     });
 });

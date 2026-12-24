@@ -9,6 +9,7 @@ export type SendFailure = "rejected" | "unreachable" | "unknown";
 /** The fields nodemailer (SMTP) and the AWS SDK (SES) put on their errors. */
 interface SendErrorFields {
     name?: string;
+    message?: string;
     code?: string;
     originalCode?: string;
     /** Set by Node on socket errors: `connect` means nothing was sent yet. */
@@ -22,6 +23,8 @@ const NOT_CONNECTED_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "
 const NOT_ALLOWED_CODES = new Set(["EAUTH", "ENOAUTH", "EOAUTH2", "ECONFIG"]);
 /** Timeouts before the server could have been given a message. */
 const EARLY_TIMEOUTS = new Set(["CONNECT_TIMEOUT", "GREETING_TIMEOUT", "UPGRADE_TIMEOUT"]);
+/** The AWS SDK's connection timeout has no code of its own, unlike its timeout for the answer. */
+const SES_NOT_CONNECTED = "did not establish a connection";
 const REFUSED_MESSAGE_CODES = new Set(["EENVELOPE", "EMESSAGE"]);
 const SES_ACCOUNT_ERRORS = new Set([
     "AccountSuspendedException",
@@ -39,14 +42,15 @@ function classifySesError({ name = "", $metadata }: SendErrorFields): SendFailur
     return status >= 400 && status < 500 ? "rejected" : "unknown";
 }
 
-function neverConnected({ code = "", originalCode = "", timeoutType = "", syscall }: SendErrorFields): boolean {
+function neverConnected({ name, message = "", code = "", originalCode = "", timeoutType = "", syscall }: SendErrorFields): boolean {
     return (
         syscall === "connect" ||
         NOT_CONNECTED_CODES.has(code) ||
         NOT_CONNECTED_CODES.has(originalCode) ||
         BAD_CERTIFICATE.test(originalCode || code) ||
         NOT_ALLOWED_CODES.has(code) ||
-        EARLY_TIMEOUTS.has(timeoutType)
+        EARLY_TIMEOUTS.has(timeoutType) ||
+        (name === "TimeoutError" && message.includes(SES_NOT_CONNECTED))
     );
 }
 

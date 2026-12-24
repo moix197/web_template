@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
-const { getCall, postCall, showNotification, language } = vi.hoisted(() => ({
+const { getCall, postCall, showNotification, language, workspacePreferences } = vi.hoisted(() => ({
+    workspacePreferences: { preferences: {}, isLoading: false, failed: false, updatePreference: () => {} },
     getCall: vi.fn(),
     postCall: vi.fn(),
     showNotification: vi.fn(),
@@ -15,19 +16,26 @@ vi.mock("@moix197/base-ui", () => {
     return {
         getCall,
         postCall,
-        Card: Box, CardHeader: Box, CardTitle: Box, CardContent: Box,
+        Card: Box, CardHeader: Box, CardTitle: Box, CardContent: Box, SectionBorder: Box, CategoryPageHeader: () => null,
         SolidButton: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button>,
         Switch: ({ checked, onCheckedChange, ...rest }: { checked: boolean; onCheckedChange: (on: boolean) => void }) => (
             <button role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} {...rest} />
         ),
     };
 });
+vi.mock("@moix197/dashboard", async () => ({
+    DashboardDataContext: (await import("react")).createContext({}),
+    ListLoadError: () => <p>not loaded</p>,
+    useUserPreferences: () => workspacePreferences,
+}));
+vi.mock("@moix197/forms", () => ({ BasicForm: () => <form /> }));
 vi.mock("@moix197/notifications", () => ({ useNotificationActions: () => ({ showNotification }) }));
 vi.mock("@moix197/i18n", async (importActual) => ({
     ...(await importActual<object>()),
     useLocale: () => language,
 }));
 
+import UserPreferencesPage from "@/app/dashboard/[tenantSlug]/settings/preferences/page";
 import { DailySummarySwitch } from "@/components/DailySummarySwitch";
 import { DailySummaryUnsubscribe } from "@/components/DailySummaryUnsubscribe";
 
@@ -82,6 +90,14 @@ describe("the switch", () => {
         expect(await screen.findByRole("switch", { name: "Correo con el resumen diario" })).toBeTruthy();
         expect(screen.getByText(/no está enviando el resumen/)).toBeTruthy();
     });
+});
+
+it.each([false, true])("the switch is on the settings screen, also when the other settings failed to load (%s)", async (failed) => {
+    workspacePreferences.failed = failed;
+    getCall.mockResolvedValue({ err: false, enabled: true, isSending: true });
+    render(<UserPreferencesPage />);
+    expect(await screen.findByRole("switch", { name: "Daily summary email" })).toBeTruthy();
+    expect(screen.queryByText("not loaded") !== null).toBe(failed);
 });
 
 describe("the page behind the link", () => {

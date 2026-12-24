@@ -2,10 +2,11 @@ import type { Types } from "mongoose";
 import { getDataFromDb } from "@moix197/db/server";
 import type { MembershipStatus } from "@moix197/helpers";
 import { basicModels } from "@/data/models/models";
+import { isIndustryDisabled } from "@/lib/industryFeatures";
 
 const ACTIVE: MembershipStatus = "active";
 
-/** The person's settings screen, in the workspace they used last or else any of theirs; `/dashboard` without one. */
+/** The person's settings screen, in the workspace they used last or else any they can open; `/dashboard` without one. */
 export async function findSettingsPath(userId: string | undefined): Promise<string> {
     if (!userId) return "/dashboard";
     const [memberships, [user]] = await Promise.all([
@@ -23,12 +24,13 @@ export async function findSettingsPath(userId: string | undefined): Promise<stri
             models: basicModels,
         }),
     ]);
-    const tenants = await getDataFromDb<{ _id: Types.ObjectId; slug: string }>({
+    const tenants = await getDataFromDb<{ _id: Types.ObjectId; slug: string; industry?: string }>({
         category: "tenants",
         data: { _id: { $in: memberships.map(({ tenantId }) => tenantId) } },
-        select: "slug",
+        select: "slug industry",
         models: basicModels,
     });
-    const tenant = tenants.find(({ _id }) => String(_id) === String(user?.lastSelectedTenantId)) ?? tenants[0];
+    const open = tenants.filter(({ industry }) => !isIndustryDisabled(industry));
+    const tenant = open.find(({ _id }) => String(_id) === String(user?.lastSelectedTenantId)) ?? open[0];
     return tenant ? `/dashboard/${encodeURIComponent(tenant.slug)}/settings/preferences` : "/dashboard";
 }
