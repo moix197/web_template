@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { delay, LoadingCont, Switch } from "@moix197/base-ui";
+import { LoadingCont, saveInOrder, Switch } from "@moix197/base-ui";
 import { TrueFalseWithIcons } from "@moix197/base-ui";
 import type { DataRecord } from "@moix197/helpers";
 
@@ -46,10 +46,9 @@ function SimpleToggle({
     }, [value]);
 
     async function fireToggleAction(givenValue: boolean) {
-        setIsLoading(true);
         if (isLoading) return;
-        let tempObj = {};
-        const result = await executeCb(givenValue);
+        setIsLoading(true);
+        const result = await saveInOrder(() => executeCb(givenValue));
         if (!result?.err) {
             setStatus(givenValue);
         }

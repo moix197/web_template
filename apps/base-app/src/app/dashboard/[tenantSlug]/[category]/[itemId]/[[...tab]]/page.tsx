@@ -23,9 +23,11 @@ import {
     useRelatedItemsData,
     useCategoryStatus,
     useRecordLists,
+    findRow,
 } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { useRouter } from "next/navigation";
 import { isRecord, readProperty } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
@@ -67,9 +69,10 @@ function CategoryTabs() {
     // The loaded item; `null` once the fetch finds none (access removed).
     const [existingValues, setExistingValues] = useState<DashboardItem | null>({});
     const { showNotification } = useNotificationActions();
-    const { config, clearCategoryCache } = useContext(DashboardDataContext);
+    const { config, updateFrontData } = useContext(DashboardDataContext);
     const { noteLoaded, getRows, noteSaved } = useRecordLists();
     const { activeTenant } = useTenantData();
+    const { locale } = useLocale();
     const router = useRouter();
 
     // Extract active tab from URL (default to "general")
@@ -166,11 +169,17 @@ function CategoryTabs() {
             let rows: unknown[] | null = null;
             if (listName !== undefined) {
                 const lastRows = getRows(id, parentValues, listName);
-                rows = arrayContext
-                    ? mergeIntoRow(lastRows, data, arrayContext.index)
-                    : (changeRows?.change(lastRows) ?? null);
-                // The rows on the screen are older than the saved ones.
-                if (!rows) return;
+                if (arrayContext) {
+                    const position = findRow(lastRows, arrayContext.row, arrayContext.index);
+                    rows = position === -1 ? null : mergeIntoRow(lastRows, data, position);
+                } else {
+                    rows = changeRows?.change(lastRows) ?? null;
+                }
+                if (!rows) {
+                    const gone = { err: true, message: uiStrings.errors.changedMeanwhile[locale] };
+                    showNotification(gone);
+                    return gone;
+                }
             }
 
             const postItem = {
@@ -183,13 +192,12 @@ function CategoryTabs() {
             showNotification(notificationFromResponse(result));
             if (listName !== undefined && rows && isRecord(result) && !result.err) {
                 noteSaved(id, listName, rows);
-                // Without live updates nothing else shows the new rows.
-                if (cat === category) setExistingValues((record) => (record?._id === id ? { ...record, [listName]: rows } : record));
-                else if (changeRows) clearCategoryCache(cat);
+                // Without live updates nothing else shows the new rows, here or on the next visit.
+                updateFrontData(cat, String(id), { [listName]: rows }, false);
             }
             return toAutoSaveResult(result);
         },
-        [activeTenant, itemId, category, showNotification, getRows, noteSaved, clearCategoryCache],
+        [activeTenant, itemId, locale, showNotification, getRows, noteSaved, updateFrontData],
     );
 
     const Icon = useMemo(

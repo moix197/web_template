@@ -46,6 +46,7 @@ import type {
     ArrayListTable,
     DashboardConfigMap,
 } from "../../types/sections.types";
+import { findRow } from "../../utils/findRow";
 import { spreadIterable } from "../../utils/listOps";
 import {
     EMPTY_VALUES,
@@ -133,7 +134,6 @@ function ArrayList({
         useContext(DashboardDataContext);
     const isDrawerOpen = useRef(false);
     const isRowChanged = useRef(false);
-    const isChangingRows = useRef(false);
     const config: DashboardConfigMap = contextConfig;
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
@@ -241,18 +241,6 @@ function ArrayList({
         );
     }
 
-    /** By position, so only one at a time and only while the rows on the screen are the saved ones: never the wrong row. */
-    async function changeShownRows(name: string, change: (rows: unknown[]) => unknown[]) {
-        if (isChangingRows.current) return;
-        const { length } = readRows(name);
-        isChangingRows.current = true;
-        try {
-            await saveRows(name, (rows) => (rows.length === length ? change(rows) : null));
-        } finally {
-            isChangingRows.current = false;
-        }
-    }
-
     async function addNewItem(parentName: string, newItem: unknown) {
         setIsLoading(true);
         await saveRows(parentName, (rows) => [...rows, newItem]);
@@ -274,7 +262,12 @@ function ArrayList({
             setIsLoading(false);
         } else {
             // Embedded array items — filter from parent and update
-            await changeShownRows(String(item.itemName), (rows) => rows.filter((_, index) => index !== item.index));
+            const name = String(item.itemName);
+            const shown = readRows(name);
+            await saveRows(name, (rows) => {
+                const position = findRow(rows, shown[item.index], item.index, shown.length);
+                return position === -1 ? null : rows.filter((_, index) => index !== position);
+            });
         }
     }
 
@@ -296,14 +289,17 @@ function ArrayList({
     const deleteItemCb = isRelated && isDeletePrevented(config, category) ? undefined : deleteItem;
 
     async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
-        const from = item.index;
-        const to = direction === "up" ? from - 1 : from + 1;
         const name = String(item.itemName);
-        if (to < 0 || to >= readRows(name).length) return; // can't move
+        const shown = readRows(name);
+        const step = direction === "up" ? -1 : 1;
+        if (!(item.index + step in shown)) return; // can't move
 
-        await changeShownRows(name, (rows) => {
+        await saveRows(name, (rows) => {
+            const from = findRow(rows, shown[item.index], item.index, shown.length);
+            if (from === -1) return null;
             const moved = [...rows];
-            [moved[from], moved[to]] = [moved[to], moved[from]];
+            // A quick second move may already have reached the end.
+            if (from + step in rows) [moved[from], moved[from + step]] = [moved[from + step], moved[from]];
             return moved;
         });
     }
@@ -711,6 +707,7 @@ function ArrayList({
                                       )
                                     : readProperty(componentValues, "_id"),
                                 activeIndex,
+                                activeRow: slot.activeItemValues,
                             });
                             if (isRelated && !readProperty(result, "err")) showChange();
                             return result;

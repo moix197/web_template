@@ -9,6 +9,8 @@ export type UpdateCbOptions = {
     arrayContext?: {
         arrayName: string;
         index: number;
+        /** The entry as the form was opened with it: it may have moved since. */
+        row?: unknown;
     };
     /**
      * Adds, removes or moves rows of an embedded array: gets the rows saved last and
@@ -22,6 +24,8 @@ export type UpdateCbOptions = {
     /** The parent record, with `arrayContext` and `changeRows`. */
     parentValues?: unknown;
     activeIndex?: number;
+    /** The row the open form shows, with `activeIndex`. */
+    activeRow?: unknown;
 };
 
 /**

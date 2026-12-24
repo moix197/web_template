@@ -38,15 +38,17 @@ vi.mock("../components/lists/arrayListHelpers", async (original) => ({ ...(await
 import { ArrayList } from "../components/lists/ArrayList";
 
 const updateCb = vi.fn<UpdateCbFn>();
+const [a, b, c] = ["a", "b", "c"].map((_id) => ({ _id }));
 const row = (index: number) => ({ index, itemName: "parts" });
-const change = (rows: string[]) => updateCb.mock.lastCall![0].changeRows!.change(rows);
+const change = (rows: unknown[]) => updateCb.mock.lastCall![0].changeRows!.change(rows);
+const remove = (index: number) => act(() => (seen.deleteRow as RowChange)(row(index)));
+const move = (index: number, direction: "up" | "down") => act(() => (seen.moveRow as RowChange)(row(index), direction));
 
-beforeEach(() => {
-    updateCb.mockReset().mockResolvedValue({ err: false });
+function show(parts: unknown[]) {
     render(
         <ArrayList
             arrayListItem={{ name: "parts", itemsTable: { values: [{ key: "Title", value: "title" }] } }}
-            existingValues={{ _id: "r1", title: "Not part of the change", parts: ["a", "b", "c"] }}
+            existingValues={{ _id: "r1", title: "Not part of the change", parts }}
             formValues={[]}
             category="repairs"
             parentCategory=""
@@ -55,36 +57,43 @@ beforeEach(() => {
             activeTenantId="t1"
         />,
     );
-});
+}
+
+beforeEach(() => void updateCb.mockReset().mockResolvedValue({ err: false }));
 
 describe("rows inside a record", () => {
-    it("deletes and moves the row in the saved list, and sends nothing else of the record", async () => {
-        await act(() => (seen.deleteRow as RowChange)(row(0)));
-        expect(updateCb).toHaveBeenCalledWith(expect.objectContaining({ itemId: "r1", data: { parts: ["b", "c"] } }));
-        expect(change(["a", "b changed", "c"])).toEqual(["b changed", "c"]);
-
-        await act(() => (seen.moveRow as RowChange)(row(0), "down"));
-        expect(change(["a", "b changed", "c"])).toEqual(["b changed", "a", "c"]);
+    it("deletes that row wherever it is saved now, and sends nothing else of the record", async () => {
+        show([a, b, c]);
+        await remove(0);
+        expect(updateCb).toHaveBeenCalledWith(expect.objectContaining({ itemId: "r1", data: { parts: [b, c] } }));
+        expect(change([b, a, c])).toEqual([b, c]);
+        expect(change([b, c])).toBeNull();
     });
 
-    it("changes no row when the saved list has other rows than the screen", async () => {
-        await act(() => (seen.deleteRow as RowChange)(row(0)));
-        expect(change(["b", "c"])).toBeNull();
-    });
+    it("moves that row from where it is saved now, not past the ends", async () => {
+        show([a, b, c]);
+        await move(1, "up");
+        expect(change([a, b, c])).toEqual([b, a, c]);
+        expect(change([a, c, b])).toEqual([a, b, c]);
+        expect(change([b, a, c])).toEqual([b, a, c]);
+        expect(change([a, c])).toBeNull();
 
-    it("counts a double click once", async () => {
-        await act(async () => void (await Promise.all([(seen.deleteRow as RowChange)(row(0)), (seen.deleteRow as RowChange)(row(0))])));
-        expect(updateCb).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not move a row past the ends", async () => {
-        await act(() => (seen.moveRow as RowChange)(row(0), "up"));
-        await act(() => (seen.moveRow as RowChange)(row(2), "down"));
+        updateCb.mockClear();
+        await move(0, "up");
+        await move(2, "down");
         expect(updateCb).not.toHaveBeenCalled();
     });
 
+    it("counts rows without an id by their place, while there are as many as on the screen", async () => {
+        show(["x", "y"]);
+        await remove(0);
+        expect(change(["x", "y changed"])).toEqual(["y changed"]);
+        expect(change(["y"])).toBeNull();
+    });
+
     it("adds a row to whatever is saved", async () => {
+        show([a]);
         await act(() => (seen.add as (item: unknown) => Promise<void>)("d"));
-        expect(change(["b changed"])).toEqual(["b changed", "d"]);
+        expect(change([b, c])).toEqual([b, c, "d"]);
     });
 });

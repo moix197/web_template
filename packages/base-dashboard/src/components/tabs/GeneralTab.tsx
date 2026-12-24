@@ -234,7 +234,7 @@ function GeneralTab({
                             return await updateCb({ ...options, parentValues: existingValues });
                         }
                         if (options.activeIndex !== undefined) {
-                            const arrayContext = { arrayName: item.name, index: options.activeIndex };
+                            const arrayContext = { arrayName: item.name, index: options.activeIndex, row: options.activeRow };
                             return await updateCb({ ...options, arrayContext, parentValues: existingValues });
                         }
                         return await updateCb(options);

@@ -13,6 +13,7 @@ vi.mock("@moix197/base-ui", async () => ({
     LoadingCont: () => null,
     SaveStatusIndicator: () => null,
     TrueFalseWithIcons: () => null,
+    saveInOrder: (save: () => Promise<unknown>) => save(),
     useAutoSave: vi.fn(),
     delay: vi.fn(),
 }));

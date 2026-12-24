@@ -183,6 +183,15 @@ describe("useCacheManager", () => {
             expect(result.current.dataByCategory.tasks?.[1]?.status).toBe("active");
         });
 
+        it("changes a record that was read without its list", () => {
+            const { result } = renderHook(() => useCacheManager(CATEGORIES, "t1"));
+            act(() => result.current.putItems("tasks", [{ ...makeTask("1", { status: "active" }), seqId: 7 }]));
+            act(() => result.current.updateFrontData("tasks", "1", { status: "done" }, false));
+            expect(result.current.getItem("tasks", "1")?.status).toBe("done");
+            expect(result.current.getItem("tasks", "7")?.status).toBe("done");
+            expect(result.current.dataByCategory.tasks).toBeNull();
+        });
+
         it("also patches matching items in filtered caches (by _id)", () => {
             const { result } = renderHook(() =>
                 useCacheManager(CATEGORIES, "t1"),
