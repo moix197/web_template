@@ -8,13 +8,13 @@ Each startup ("app") is a private repository of its own that shares its git hist
 |---|---|---|
 | `packages/product/`, `apps/base-app/src/app/(product)/`, `apps/base-app/src/app/api/product/`, `apps/base-app/public/product/`, `apps/base-app/src/__tests__/product/`, `apps/base-app/src/__tests__/integration/product/` | never after v1 | freely |
 | `.github/README.md` (GitHub shows it as the front page), `.github/workflows/app-*.yml` | never creates them | freely |
-| `package-lock.json` | yes | yes: npm keeps one lockfile for all workspaces, so the app's own npm packages are listed in it |
+| `package-lock.json` | yes | yes: npm keeps one lockfile for all workspaces, so the app's own npm packages are listed in it. No package in it may be older than in the template, unless recorded |
 | `plans/` | yes | yes: working notes, one file per plan |
 | `.gitleaksignore` | yes | yes: the app's own false alarms of the secret scan |
 | `.github/dependabot.yml`, `.github/workflows/codeql.yml` | yes | may delete them; an update does not bring them back |
 | Everything else ("core") | yes | only as a recorded edit |
 
-`npm run check:template` compares the last commit with the template, and CI runs it as "Template Boundary". In an app it fails when a core file differs from the merged template version. In the template it fails when an app's place differs from the last version. It downloads the template's versions, so it needs a connection. `-- --app` or `-- --template` overrides what it takes the repository for.
+`npm run check:template` compares the last commit with the template, and CI runs it as "Template Boundary". In an app it fails when a core file differs from the merged template version, when the lockfile holds an older library than that version, and when an update was undone without recording it. In the template it fails when an app's place differs from the last version. It downloads the template's versions, so it needs a connection. `-- --app` or `-- --template` overrides what it takes the repository for.
 
 ### Recording a core edit
 
@@ -61,13 +61,13 @@ Never move or delete a pushed tag: apps have already merged it. A mistake gets a
 
 What you do: read it, let the checks finish, back up the database when it has migrations, and press **"Create a merge commit"**.
 
-- **Never squash or rebase.** Git would forget that the version was merged. The next update then stops and says how to repair it.
-- Closing the pull request skips that version. The next one brings everything.
+- **Never squash or rebase.** Git would forget that the version was merged. The next update then often conflicts; it stops and says how to repair it.
+- Closing the pull request skips that version. The next one brings everything. Only the last version before a major one cannot be skipped: an issue then says that no updates come until you take it.
 - An app that is several versions behind gets one pull request with all of them.
 - Files in the app's places always stay as the app has them.
-- When the job cannot go on (a conflict, an unrecorded core edit, an update that was undone or squashed), it merges nothing. It opens the issue "The template update needs your help" with the files and the commands, and closes it once all is well.
+- When the job cannot go on (a conflict, an unrecorded core edit, an update that was undone, or squashed and now in conflict), it merges nothing. It opens the issue "The template update needs your help" with the files and the commands, and closes it once all is well.
 
-**By hand:** `npm run template:update` merges the next version into the current branch and leaves only the real conflicts to settle.
+**By hand:** `npm run template:update` merges the next version into the current branch and leaves only the real conflicts to settle. After a squashed update it first merges that one again; run it once more for the next.
 
 ### Switching it on
 
@@ -92,10 +92,40 @@ The template must stay public, or the job cannot read it. The job runs the app's
 ## Going back
 
 - **Fast:** redeploy the previous build. This works when the version only added to the database.
-- **In git:** revert the merge commit of the update, and in the same pull request record the version you went back to in `packages/product/core-patches.json`: `"rolledBackTo": "v1.0.0"`. The boundary check then compares with that version. Do not skip the record: the job recognises a `git revert` or GitHub's "Revert" button by its commit message, but not an update you undid in another way.
+- **In git:** revert the merge commit of the update, and in the same pull request record the version you went back to in `packages/product/core-patches.json`: `"rolledBackTo": "v1.0.0"`. The boundary check then compares with that version. Without the record the check fails. The check recognises a `git revert` or GitHub's "Revert" button by its commit message, and any other undo by the core files and the lockfile. It cannot see one thing: an undo by hand of a version that changed nothing but files you recorded as edited. So always use `git revert`.
 - **Data:** migrations do not run backwards. Restore the backup if the old version cannot read the new data.
 
 Git still counts the undone version as merged, so the next update would silently leave it out. The job notices and waits. To go forward again, follow the issue it opens: revert the revert, remove `rolledBackTo`, and merge that with a merge commit.
+
+## An app that is older than version 1
+
+Before version 1 the template's product folder held a real product, and one merge (`<M>` below) replaced it with a neutral example. An app that still uses the old product must not lose it. The update keeps the app's own places as they are, so let the update bring that merge, never a plain `git merge`:
+
+```bash
+git fetch --no-tags upstream main
+git merge --no-ff "<M>^1"
+npm run template:update
+npm install --package-lock-only --ignore-scripts
+git commit -am "chore: the lockfile lists this app's own packages again"
+npm ci
+```
+
+1. `<M>^1` is the template just before the removal. It is a plain merge, and it brings the update commands, so these must be in the template before the removal is.
+2. `npm run template:update` merges version 1: all of core, nothing in the app's places. Without "Merged template v1.0.0" in its output, stop there and read what it says.
+3. The two npm lines repair the lockfile: the version lists the packages of the example product, not those of this app. There may be nothing to commit.
+4. Run `npm run check:template`, `npm run typecheck` and `npm test`. The removal can also take something out of core that the app's own code or tests still use. The app then drops it, or keeps it in its own product folder.
+
+**When that way is not possible** (the update commands are not in `<M>^1`, or the removal has to come in before version 1 exists), record the removal as merged and take its core part by hand:
+
+```bash
+git merge --no-ff "<M>^1"
+git merge --no-ff -s ours -m "Record the removal as merged, without applying it" "<M>"
+git diff --name-status --no-renames "<M>^1" "<M>"
+```
+
+The last command lists what the removal did. For every file outside the app's places, `package-lock.json` included: `git checkout "<M>" -- <file>` when it says A or M, `git rm <file>` when it says D. If the app edited such a file, merge that edit in by hand. Then commit, and repair the lockfile as above. Do not skip this: git now counts the removal as merged and never offers these files again. `npm run check:template` names every one that is missing after the app has version 1, except `package-lock.json`.
+
+If the removal is not one merge but several commits in a row, use the parent of the first one in place of `<M>^1` and the last one in place of `<M>`. This only works when nothing else was committed between them.
 
 ## A new startup
 

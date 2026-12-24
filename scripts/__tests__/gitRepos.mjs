@@ -19,6 +19,9 @@ export const PAGE = "apps/base-app/src/app/api/product/visits/[id]/route.ts";
 /** 30 numbered lines, some replaced: far enough apart, git merges them without a conflict. */
 export const lines = (...changed) => Array.from({ length: 30 }, (_, index) => changed.find(([line]) => line === index)?.[1] ?? `line ${index}`).join("\n") + "\n";
 
+/** A lockfile with 30 packages in version 1.0.0, some in another one. */
+export const lock = (versions = {}) => JSON.stringify({ packages: Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`node_modules/p${index}`, { version: versions[`p${index}`] ?? "1.0.0", resolved: `p${index}` }])) }, null, 4) + "\n";
+
 /** Writes files (`null` deletes) and commits them. */
 export function commit(dir, files, message = "change") {
     for (const [file, content] of Object.entries(files)) {
@@ -39,7 +42,7 @@ function createFirst(base) {
     fs.mkdirSync(template, { recursive: true });
     git(template, ["init", "--quiet", "--initial-branch=main"]);
     commit(template, {
-        [CORE]: lines(), "packages/helpers/b.ts": "b\n", "package-lock.json": lines(), ".github/dependabot.yml": "version: 2\n", ".github/workflows/deploy-staging.yml": "on: push\n",
+        [CORE]: lines(), "packages/helpers/b.ts": "b\n", "package-lock.json": lock(), ".github/dependabot.yml": "version: 2\n", ".github/workflows/deploy-staging.yml": "on: push\n",
         [BRAND]: "Example\n", "packages/product/example.ts": "example\n", "CHANGELOG.md": "# Changelog\n\n## 1.0.0\n\nFirst.\n",
     });
     git(template, ["tag", "v1.0.0"]);

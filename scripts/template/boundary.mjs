@@ -6,6 +6,7 @@ import path from "node:path";
 export const TEMPLATE_REPO = "moix197/web_template";
 export const TEMPLATE_URL = `https://github.com/${TEMPLATE_REPO}.git`;
 export const PATCHES_FILE = "packages/product/core-patches.json";
+export const LOCKFILE = "package-lock.json";
 
 /** The app's own places. The template never changes them after v1, and an update never does either. */
 const APP_OWNED = [
@@ -19,7 +20,7 @@ const APP_OWNED = [
     /^\.github\/workflows\/app-[^/]+\.ya?ml$/i,
 ];
 
-/** Files both sides change: an update merges them, and the check does not look at them. */
+/** Files both sides change: an update merges them, and the check does not compare them (of the lockfile, only what is older). */
 const SHARED = [
     // npm keeps one lockfile for all workspaces, so the packages of packages/product are listed in it.
     /^package-lock\.json$/,
@@ -102,22 +103,36 @@ export function listVersions(root, mergedInto) {
         .sort(compareVersions);
 }
 
+const resolveCommit = (root, id) => (gitSays(root, ["rev-parse", "--verify", "--quiet", `${id}^{commit}`]) ? commitOf(root, id) : undefined);
+
+/** What the app's own commits say they revert. Git shortens the id with `--reference`, and indents the line in a squash. */
+function readReverts(root, commit) {
+    const log = git(root, ["log", "--format=%H%x00%B%x01", commit, "--not", "--glob=refs/template/*"]);
+    return log.split("\x01").flatMap((entry) => {
+        const [id, message = ""] = entry.trim().split("\0");
+        const named = message.matchAll(/^[ \t]*This reverts commit ([0-9a-f]{7,64})\b(?:, reversing\s+changes made to ([0-9a-f]{7,64})\b)?/gm);
+        return [...named].flatMap(([, undone, kept]) => {
+            const from = resolveCommit(root, undone);
+            // For a merge, git also says which side stayed. A commit without a parent has none.
+            const back = from && resolveCommit(root, kept ?? `${from}^1`);
+            return back ? [{ id, undone: from, back }] : [];
+        });
+    });
+}
+
+const contains = (root, commit, id) => gitSays(root, ["merge-base", "--is-ancestor", id, commit]);
+
 /**
  * The template version an app undid with `git revert`, if it did not take it back
  * since. The content alone does not always show it: an update may have changed only
- * the lockfile or a recorded file.
+ * a recorded file. Undoing a merge undoes every commit it brought, also a revert.
  */
-export function findUndoneVersion(root, commit, baseline) {
-    const log = git(root, ["log", "--format=%H%x00%B%x01", commit, `^${baseline}`]);
-    const reverts = log.split("\x01").flatMap((entry) => {
-        const [id, message = ""] = entry.trim().split("\0");
-        return [...message.matchAll(/^This reverts commit ([0-9a-f]{40})\b/gm)].map(([, undone]) => ({ id, undone }));
-    });
-    const isUndone = (id) => reverts.some((revert) => revert.undone === id && !isUndone(revert.id));
-    for (const { undone, id } of reverts) {
-        if (!gitSays(root, ["rev-parse", "--verify", "--quiet", `${undone}^2`])) continue;
+export function findUndoneVersion(root, commit) {
+    const reverts = readReverts(root, commit);
+    const isUndone = (id) => reverts.some(({ undone, back, id: by }) => contains(root, undone, id) && !contains(root, back, id) && !isUndone(by));
+    for (const { undone, back, id } of reverts) {
         const brought = listVersions(root, undone).at(-1);
-        const before = listVersions(root, `${undone}^1`).at(-1);
+        const before = listVersions(root, back).at(-1);
         if (brought && brought.name !== before?.name && !isUndone(id)) return { revert: id, version: before ?? { name: "an unreleased version" } };
     }
     return undefined;
@@ -152,10 +167,21 @@ export function readPatches(root, commit) {
     if (!isPlainObject(edits)) throw new Error(`${PATCHES_FILE}: "edits" must look like { "<file>": "<reason>" }`);
     for (const [file, reason] of Object.entries(edits)) {
         if (typeof reason !== "string" || !reason.trim()) throw new Error(`${PATCHES_FILE}: "${file}" needs a reason`);
-        if (isAppOwned(file) || isShared(file)) throw new Error(`${PATCHES_FILE}: "${file}" may be changed freely, remove it from the list`);
+        if (isAppOwned(file) || (isShared(file) && file !== LOCKFILE)) throw new Error(`${PATCHES_FILE}: "${file}" may be changed freely, remove it from the list`);
     }
     if (rolledBackTo !== undefined && !(typeof rolledBackTo === "string" && parseVersion(rolledBackTo))) throw new Error(`${PATCHES_FILE}: "rolledBackTo" must be a version such as "v1.0.0"`);
     return { edits, rolledBackTo };
+}
+
+const readLock = (root, commit) => JSON.parse(git(root, ["show", `${commit}:${LOCKFILE}`])).packages;
+const readNumbers = (version) => ({ parts: version.split(/[-+]/)[0].split(".").map(Number) });
+
+/** Whether the lockfile holds an older version of a package than the template's: then a library fix is lost. */
+export function isLockBehind(root, commit, baseline) {
+    if (!listFiles(root, baseline).includes(LOCKFILE)) return false;
+    if (!listFiles(root, commit).includes(LOCKFILE)) return true;
+    const own = readLock(root, commit);
+    return Object.entries(readLock(root, baseline)).some(([name, { version }]) => name.includes("node_modules/") && version && own[name]?.version && compareVersions(readNumbers(own[name].version), readNumbers(version)) < 0);
 }
 
 /** Compares the core files of `commit` with the template at `baseline`. */
@@ -163,6 +189,7 @@ export function compareCore(root, commit, baseline) {
     const { edits } = readPatches(root, commit);
     const present = new Set(listFiles(root, commit));
     const changed = changedFiles(root, baseline, commit).filter((file) => !isAppOwned(file) && !isShared(file));
+    if (isLockBehind(root, commit, baseline)) changed.push(LOCKFILE);
     return {
         unrecorded: changed.filter((file) => !Object.hasOwn(edits, file) && !(isRemovable(file) && !present.has(file))),
         stale: Object.keys(edits).filter((file) => !changed.includes(file)),
@@ -176,7 +203,9 @@ export function checkApp(root, commit) {
     const merged = listVersions(root, commit);
     if (rolledBackTo && !merged.some((version) => version.name === rolledBackTo)) throw new Error(`${PATCHES_FILE}: "rolledBackTo" names ${rolledBackTo}, which this app never had`);
     const baseline = rolledBackTo ? commitOf(root, `refs/template/tags/${rolledBackTo}`) : findBaseline(root, commit);
-    return { baseline, rolledBackTo, version: merged.at(-1), ...compareCore(root, commit, baseline) };
+    // Recorded, it is on purpose. Else nobody would notice when only the lockfile or a recorded file lost something.
+    const undone = rolledBackTo ? undefined : findUndoneVersion(root, commit);
+    return { baseline, rolledBackTo, undone, version: merged.at(-1), ...compareCore(root, commit, baseline) };
 }
 
 /** The template's check: the app-owned places are as the last version left them. */

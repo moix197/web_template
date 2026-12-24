@@ -4,7 +4,7 @@ import path from "node:path";
 import { checkApp, checkTemplate, fetchTemplate, findBaseline, git, parseVersion, readPatches } from "../template/boundary.mjs";
 import { reportTemplate } from "../template/check-boundary.mjs";
 import { pickTarget } from "../template/merge.mjs";
-import { BRAND, CORE, PATCHES, commit, isGreen, lines, read, setUp } from "./gitRepos.mjs";
+import { BRAND, CORE, PATCHES, commit, isGreen, lines, lock, read, setUp } from "./gitRepos.mjs";
 
 describe("choosing a version", () => {
     const versions = (...names) => names.map(parseVersion);
@@ -23,7 +23,7 @@ describe("the boundary check of an app", () => {
     it("allows the app's own places, the lockfile, plans and its own workflows", () => {
         const { app, template } = setUp();
         fetchTemplate(app, template);
-        commit(app, { "package-lock.json": lines([3, "own package"]), "plans/x.md": "x", ".github/README.md": "Acme", ".github/workflows/app-deploy.yml": "on: push\n", ".github/dependabot.yml": null });
+        commit(app, { "package-lock.json": lock({ p3: "1.1.0", p30: "1.0.0" }), "plans/x.md": "x", ".github/README.md": "Acme", ".github/workflows/app-deploy.yml": "on: push\n", ".github/dependabot.yml": null });
         expect(isGreen(app)).toBe(true);
     });
     it.each([

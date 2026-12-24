@@ -2,7 +2,8 @@
 //   npm run check:template [-- --app | --template]
 // It looks at the last commit, not at unsaved changes. Rules: docs/template-updates.md
 import path from "node:path";
-import { TEMPLATE_REPO, PATCHES_FILE, checkApp, checkTemplate, fetchTemplate, git, isMain } from "./boundary.mjs";
+import { LOCKFILE, PATCHES_FILE, TEMPLATE_REPO, checkApp, checkTemplate, fetchTemplate, git, isMain, versionRef } from "./boundary.mjs";
+import { repairLockfile } from "./messages.mjs";
 
 /** `owner/name` of this checkout: GitHub says it in a workflow, else the `origin` remote does. */
 function readRepoName(root) {
@@ -13,9 +14,16 @@ function readRepoName(root) {
 
 const bullets = (files) => files.map((file) => `  ${file}`).join("\n");
 
-export function reportApp({ baseline, version, rolledBackTo, unrecorded, stale, recorded }) {
+export function reportApp({ baseline, version, rolledBackTo, undone, unrecorded, stale, recorded }) {
     const base = `template ${rolledBackTo ?? version?.name ?? "without a version"} (${baseline.slice(0, 8)})`;
     const problems = [];
+    if (undone) {
+        problems.push(
+            `Commit ${undone.revert.slice(0, 12)} undid a template update: this app went back to ${undone.version.name}, but git still counts the newer version as merged.\n` +
+                `Record "rolledBackTo" in ${PATCHES_FILE} or take the update back: "Going back" in docs/template-updates.md.`,
+        );
+    }
+    if (unrecorded.includes(LOCKFILE)) problems.push(`${LOCKFILE} holds an older version of a library than ${base}. To repair it: ${repairLockfile(version && !rolledBackTo ? versionRef(version) : baseline)}.`);
     if (unrecorded.length > 0) {
         problems.push(
             `These core files differ from ${base}:\n${bullets(unrecorded)}\n` +

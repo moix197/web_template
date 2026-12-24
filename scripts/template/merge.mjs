@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-    changedFiles, checkApp, commitOf, compareCore, compareVersions, findBaseline, findUndoneVersion, git, gitSays, isAppOwned, isRemovable, listFiles, listVersions, splitNul, versionRef,
+    changedFiles, checkApp, commitOf, compareCore, compareVersions, findBaseline, git, gitSays, isAppOwned, isRemovable, listFiles, listVersions, splitNul, versionRef,
 } from "./boundary.mjs";
 
 /**
@@ -48,7 +48,7 @@ function keepRemovals(dir, base, baseline) {
 export function mergeWithoutCommit(dir, base, baseline, target) {
     try {
         // Without rename detection: it would carry a change of core into a similar file of the app, or back.
-        git(dir, ["-c", "merge.renames=false", "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-commit", "-m", mergeMessage(target), versionRef(target)]);
+        git(dir, ["-c", "merge.renames=false", "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-commit", "--no-overwrite-ignore", "-m", mergeMessage(target), versionRef(target)]);
     } catch (error) {
         // Exit code 1 is a conflict, or a merge git refused to start.
         if (error.status !== 1 || !gitSays(dir, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])) throw error;
@@ -63,7 +63,7 @@ const mergeMessage = (target) => `Merge template ${target.name}`;
 const BOT = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
 
 /** Merges in a folder of its own, so the app's files (and these scripts) stay as they are. */
-function mergeAside(root, base, baseline, target) {
+export function mergeAside(root, base, baseline, target) {
     const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "template-update-")), "merge");
     git(root, ["worktree", "add", "--quiet", "--detach", dir, base]);
     try {
@@ -80,7 +80,7 @@ function mergeAside(root, base, baseline, target) {
 /** Why the core of `base` differs from its template version, when git can tell. */
 function explainDifference(root, base, versions, current) {
     const equal = versions.filter((version) => compareCore(root, base, commitOf(root, versionRef(version))).unrecorded.length === 0);
-    // The oldest that fits: a later one may bring something this comparison leaves out, such as the lockfile.
+    // The oldest that fits: a later one may bring something this comparison leaves out, such as a recorded file.
     const newer = equal.find((version) => !current || compareVersions(version, current) > 0);
     if (newer) return { reason: "squashed", version: newer };
     const older = equal.findLast((version) => current && compareVersions(version, current) < 0);
@@ -90,11 +90,10 @@ function explainDifference(root, base, versions, current) {
 /** Stops an update that would hide a problem the app already has. */
 function findBlocker(root, base, versions) {
     const state = checkApp(root, base);
-    if (state.rolledBackTo) return { reason: "rolled-back", version: { name: state.rolledBackTo } };
-    const undone = findUndoneVersion(root, base, state.baseline);
-    if (undone) return { reason: "rolled-back", ...undone };
+    if (state.rolledBackTo) return { reason: "rolled-back", recorded: true, version: { name: state.rolledBackTo } };
+    if (state.undone) return { reason: "rolled-back", ...state.undone };
     if (state.unrecorded.length === 0) return undefined;
-    return { ...explainDifference(root, base, versions, state.version), files: state.unrecorded };
+    return { ...explainDifference(root, base, versions, state.version), files: state.unrecorded, has: state.version ? versionRef(state.version) : state.baseline };
 }
 
 /** The last word before anything is published: what must be true of every update. */
@@ -107,19 +106,29 @@ export function verifyMerge(root, base, commit, target) {
     return compareCore(root, commit, expected[1]);
 }
 
+function mergeNext(root, { base, current, target }) {
+    const baseline = findBaseline(root, base);
+    const common = { base, current, target, baseline };
+    const { conflicts, commit } = mergeAside(root, base, baseline, target);
+    if (conflicts.length > 0) return { ...common, outcome: "conflict", files: conflicts };
+    const { unrecorded, stale } = verifyMerge(root, base, commit, target);
+    if (unrecorded.length > 0) return { ...common, outcome: "conflict", files: unrecorded };
+    return { ...common, outcome: "ready", commit, stale };
+}
+
 /** Merges the next version, if there is one. Nothing leaves this computer. */
 export function prepareUpdate(root, base = commitOf(root, "HEAD")) {
     const versions = listVersions(root);
     const current = listVersions(root, base).at(-1);
     const target = pickTarget(current, versions);
-    if (!target) return { outcome: "current", current };
-    const common = { base, current, target };
     const blocker = findBlocker(root, base, versions);
-    if (blocker) return { ...common, outcome: "blocked", blocker };
-    const baseline = findBaseline(root, base);
-    const { conflicts, commit } = mergeAside(root, base, baseline, target);
-    if (conflicts.length > 0) return { ...common, baseline, outcome: "conflict", files: conflicts };
-    const { unrecorded, stale } = verifyMerge(root, base, commit, target);
-    if (unrecorded.length > 0) return { ...common, baseline, outcome: "conflict", files: unrecorded };
-    return { ...common, baseline, outcome: "ready", commit, stale };
+    const blocked = { base, current, target, outcome: "blocked", blocker };
+    // An app that went back on purpose has nothing to do until there is something newer.
+    if (!target) return blocker && !blocker.recorded ? blocked : { outcome: "current", current };
+    // After a squash git still merges from the older version: often without a conflict, and then nothing is missing.
+    if (blocker && blocker.reason !== "squashed") return blocked;
+    const merged = mergeNext(root, { base, current, target });
+    if (blocker && merged.outcome !== "ready") return blocked;
+    const later = versions.findLast((version) => compareVersions(version, target) > 0);
+    return { ...merged, later };
 }

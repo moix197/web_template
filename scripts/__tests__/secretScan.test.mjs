@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { findRange, toRevisions } from "../secret-scan.mjs";
+import { ROUNDS, SCAN_ENV, findRange, toRevisions } from "../secret-scan.mjs";
 import { commitOf, git } from "../template/boundary.mjs";
 import { commit, setUp } from "./gitRepos.mjs";
 
@@ -52,5 +52,11 @@ describe("the range of the secret scan", () => {
         expect(scanned(fresh(), { before: "1".repeat(40), after, ref: "refs/heads/main" })).toHaveLength(all);
     });
     it("scans every branch once a week", () => expect(toRevisions(findRange(".", { schedule: "40 5 * * 1" }))).toEqual(["--all"]));
+    it("sees files that .gitattributes hides from a diff", () => {
+        const { work } = checkOut();
+        const id = commit(work, { ".gitattributes": "*.ts -diff\n", "packages/product/.gitattributes": "*.ts binary\n", "packages/product/s.ts": "hidden text\n" });
+        expect(git(work, ["log", "-p", "-1", ...ROUNDS[0], id])).not.toContain("hidden text");
+        expect(git(work, ["log", "-p", "-1", ...ROUNDS[0], id], { env: SCAN_ENV })).toContain("hidden text");
+    });
     it("takes commit ids only", () => expect(() => toRevisions({ to: "--output=x", known: [] })).toThrow("Not a commit id"));
 });

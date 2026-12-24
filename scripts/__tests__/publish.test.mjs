@@ -4,7 +4,7 @@ import path from "node:path";
 import { commitOf, fetchTemplate, git, parseVersion } from "../template/boundary.mjs";
 import { HELP_TITLE, defuse, describeUpdate, readChangelog, readFacts } from "../template/messages.mjs";
 import { publishIssue, publishPullRequest, writeResult } from "../template/update.mjs";
-import { BRAND, CORE, commit, next, release, setUp } from "./gitRepos.mjs";
+import { BRAND, CORE, commit, lock, next, release, setUp } from "./gitRepos.mjs";
 
 describe("what the owner reads", () => {
     const CHANGELOG = "# Changelog\n\n## 1.2.0 (2027-01-02)\n\nTwo.\n\n## [1.1.0]\n\nOne, closes #12, thanks @someone.\n\n## 1.0.0\n\nFirst.\n";
@@ -53,6 +53,23 @@ describe("publishing", () => {
         publishPullRequest(app, folder, { gh, log: vi.fn() });
         expect(commitOf(origin, "refs/heads/template-update/v1.1.0")).toBe(result.commit);
         expect(commands(gh)).toEqual(["pr list", "pr create"]);
+    });
+    it.each([["CLOSED", "no more updates"], ["MERGED", "npm run template:update"]])("asks for help when a pull request is %s and nothing would ever follow", (state, text) => {
+        const { app, template, folder } = prepared({ [CORE]: "new\n" });
+        release(template, "v2.0.0", { [CORE]: "newer\n" });
+        fetchTemplate(app, template);
+        expect(writeResult(app, folder, "main").target.name).toBe("v1.1.0");
+        const gh = fakeGh({ "pr list": [{ state, url: "u", baseRefName: "main", isCrossRepository: false }] });
+        publishPullRequest(app, folder, { gh, log: vi.fn() });
+        publishIssue(folder, { gh, log: vi.fn() });
+        expect(commands(gh)).toEqual(["pr list", "issue list", "issue create"]);
+        expect(fs.readFileSync(path.join(folder, "body.md"), "utf8")).toContain(text);
+    });
+    it("stops at a branch that is a merge of the version but dropped its content", () => {
+        const { app, folder } = prepared({ "package-lock.json": lock({ p2: "1.0.1" }) });
+        const fake = git(app, ["commit-tree", "-p", "HEAD", "-p", "refs/template/tags/v1.1.0", "-m", "x", "HEAD^{tree}"]).trim();
+        git(app, ["push", "--quiet", "origin", `${fake}:refs/heads/template-update/v1.1.0`]);
+        expect(() => publishPullRequest(app, folder, { gh: fakeGh({}), log: vi.fn() })).toThrow("holds something else");
     });
     it.each(["OPEN", "CLOSED"])("leaves a pull request alone that is %s", (state) => {
         const { app, folder, origin } = prepared({ [CORE]: "new\n" });

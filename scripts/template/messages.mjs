@@ -1,5 +1,5 @@
 // What the owner reads about an update: the pull request, or the issue when it needs help.
-import { PATCHES_FILE, TEMPLATE_REPO, TEMPLATE_URL, changedFiles, commitOf, compareVersions, git, isAppOwned, listFiles, parseVersion, readPatches, versionRef } from "./boundary.mjs";
+import { LOCKFILE, PATCHES_FILE, TEMPLATE_REPO, changedFiles, commitOf, compareVersions, git, isAppOwned, listFiles, parseVersion, readPatches, versionRef } from "./boundary.mjs";
 
 /** GitHub refuses a text over 65,536 characters. */
 const CHANGELOG_LIMIT = 40_000;
@@ -95,42 +95,54 @@ export function describeUpdate({ current, target, stale }, facts) {
         section("Your recorded core edits that this version also changed", facts.editedByBoth.length > 0 ? `${bullets(facts.editedByBoth)}\n\nGit combined both without a conflict. Read these files before you merge.` : "") +
         section("Recorded edits you can drop", stale.length > 0 ? `${bullets(stale)}\n\nThe template now has the same content. Remove them from ${code(PATCHES_FILE)} on this branch; until then the boundary check fails.` : "") +
         section("Workflow files that changed", facts.workflows.length > 0 ? `${bullets(facts.workflows)}\n\nA new workflow file starts switched on. Switch it off if this app does not use it.` : "") +
-        section("Changed only in the template's example", facts.examples.length > 0 ? `${bullets(facts.examples)}\n\nYour own versions were kept.` : "") +
+        section("Changed only in the template's example", facts.examples.length > 0 ? `${bullets(facts.examples)}\n\nNone of this came in: this app's places are as they were. When something it used moved there, "What is new" says so.` : "") +
         // Last, so nothing in it can hide what stands above.
         section("What is new", changelog || "The template's CHANGELOG.md has no entry for this version.");
     return { title, body };
 }
 
-const FETCH = `git fetch --no-tags ${TEMPLATE_URL} "+refs/tags/v*:refs/template/tags/v*"`;
+const startBranch = (name, baseBranch) => ["git fetch origin", `git switch -c ${name} "origin/${baseBranch}"`, "npm run template:update"];
+/** How to get the template's library versions back without losing the app's own packages. */
+export const repairLockfile = (ref) => `${code(`git checkout ${ref} -- ${LOCKFILE}`)}, then ${code("npm install --package-lock-only --ignore-scripts")}`;
 
 function describeConflict({ target, files }, baseBranch) {
     return (
         `Template ${code(target.name)} and this app changed the same lines, so it was not merged. Nothing in the app changed.\n\nTo settle:\n\n${bullets(files)}\n\n` +
         `On your computer, in an up-to-date checkout without unsaved changes:\n\n` +
-        shell(["git fetch origin", `git switch -c ${branchName(target)} "origin/${baseBranch}"`, "npm run template:update", "# settle the files it names, then:", "git add <the files>", "git commit", `git push -u origin ${branchName(target)}`]) +
-        `\n\nThen open a pull request and merge it with a merge commit. If ${code("package-lock.json")} is one of the files: ` +
-        `${code(`git checkout ${versionRef(target)} -- package-lock.json`)}, then ${code("npm install --package-lock-only --ignore-scripts")}.`
+        shell([...startBranch(branchName(target), baseBranch), "# settle the files it names, then:", "git add <the files>", "git commit", `git push -u origin ${branchName(target)}`]) +
+        `\n\nThen open a pull request and merge it with a merge commit. If ${code(LOCKFILE)} is one of the files: ${repairLockfile(versionRef(target))}.`
     );
 }
 
 const BLOCKERS = {
-    squashed: ({ version }) =>
-        `The files of template ${code(version.name)} are here, but git does not know they came from it: that update was merged with squash or rebase. The next update would conflict everywhere.\n\nRecord it as merged. This changes no file:\n\n` +
-        shell([FETCH, `git merge --no-ff -s ours -m "Record template ${version.name} as merged" refs/template/tags/${version.name}`]) +
-        `\n\nBring that to the main branches with a merge commit, and switch squash and rebase merging off in the repository settings.`,
+    squashed: ({ version }, baseBranch) =>
+        `The core files of template ${code(version.name)} are here, but git does not know they came from it: that update was merged with squash or rebase, or copied by hand. The next one conflicts because of that.\n\nMerge ${code(version.name)} once more. This also brings whatever of it is still missing:\n\n` +
+        shell([...startBranch(`template-again/${version.name}`, baseBranch), `git push -u origin template-again/${version.name}`]) +
+        `\n\nOpen a pull request, merge it with a merge commit, and switch squash and rebase merging off in the repository settings. The next run then offers the new version.`,
     "rolled-back": ({ version, revert }) =>
-        `This app went back to template ${code(version.name)}. Git still counts the newer version as merged, so an update now would leave out everything that was undone, without a word.\n\nFirst take the undone version back:\n\n` +
+        `This app went back to template ${code(version.name)}. Git still counts the newer version as merged, so the next update would leave out everything that was undone, without a word.\n\n${parseVersion(version.name) ? `To stay there for now, record it in ${code(PATCHES_FILE)}: ${code(`"rolledBackTo": "${version.name}"`)}. ` : ""}To go forward again, take the undone version back:\n\n` +
         shell([...(revert ? [`git revert ${revert}`] : ["git log --oneline --grep='^This reverts commit'   # find the commit that undid the update", "git revert <that commit>"]), `# remove "rolledBackTo" from ${PATCHES_FILE}, if it is there, and commit`, "npm run check:template"]) +
         `\n\n${revert ? `If its changes are back already, say so instead: ${code(`git commit --allow-empty -m "This reverts commit ${revert}."`)}.\n\n` : ""}Merge that with a merge commit. The next run then offers the new version. To go live with both at once, run ${code("npm run template:update")} on the same branch before you merge it.`,
-    "core-edited": ({ files }) =>
-        `These core files differ from the template version this app has, and nobody recorded why:\n\n${bullets(files)}\n\nMove each change to the product folder, or record it with its reason in ${code(PATCHES_FILE)}. If an update was undone here, take it back first ("Going back" in docs/template-updates.md). ${code("npm run check:template")} shows when all is well.`,
+    "core-edited": ({ files, has }) =>
+        `These core files differ from the template version this app has, and nobody recorded why:\n\n${bullets(files)}\n\nMove each change to the product folder, or record it with its reason in ${code(PATCHES_FILE)}. ${files.includes(LOCKFILE) ? `${code(LOCKFILE)} holds an older version of a library than the template. Run ${code("npm run check:template")}, then ${repairLockfile(has)}. ` : ""}If an update was undone here, take it back first ("Going back" in docs/template-updates.md). ${code("npm run check:template")} shows when all is well.`,
 };
 
-const describeBlocker = ({ target, blocker }) => `Template ${code(target.name)} is waiting. It was not merged, because something in this app has to be put right first. Nothing in the app changed.\n\n${BLOCKERS[blocker.reason](blocker)}`;
+function describeBlocker({ target, blocker }, baseBranch) {
+    const start = target ? `Template ${code(target.name)} is waiting. It was not merged, because something in this app has to be put right first. Nothing in the app changed.` : "Something in this app has to be put right before the next template version can come in.";
+    return `${start}\n\n${BLOCKERS[blocker.reason](blocker, baseBranch)}`;
+}
+
+/** The pull request of this version is over, but the app does not have the version. */
+export function describeEnded({ state, url, target, later, baseBranch }) {
+    if (state === "MERGED") return `${url} was merged, but git does not know that this app has template ${code(target)}: it was merged with squash or rebase. Merge the version once more; this also brings back what was undone since:\n\n${shell([...startBranch(`template-again/${target}`, baseBranch), `git push -u origin template-again/${target}`])}\n\nOpen a pull request and merge it with a merge commit.`;
+    return `You closed ${url}, and template ${code(later)} is out. A major version comes only after the last one before it, so **this app gets no more updates** until it takes ${code(target)}. Reopen that pull request and merge it with a merge commit.`;
+}
+
+export const HELP_FOOTER = "This issue updates itself, and closes itself once there is nothing left to settle.";
 
 export const HELP_TITLE = "The template update needs your help";
 
 export function describeProblem(result, baseBranch) {
-    const text = result.outcome === "conflict" ? describeConflict(result, baseBranch) : describeBlocker(result);
-    return { title: HELP_TITLE, body: `${text}\n\nThis issue updates itself, and closes itself once the update can go on.` };
+    const text = result.outcome === "conflict" ? describeConflict(result, baseBranch) : describeBlocker(result, baseBranch);
+    return { title: HELP_TITLE, body: `${text}\n\n${HELP_FOOTER}` };
 }

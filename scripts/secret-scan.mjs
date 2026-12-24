@@ -53,6 +53,9 @@ export function toRevisions(range) {
  */
 export const ROUNDS = [["--full-history", "--remerge-diff"], ["--full-history", "--diff-merges=first-parent", "--min-parents=3"]];
 
+/** Git's empty tree instead of the .gitattributes files: `*.ts -diff` in one of them would hide every such file from the scan. */
+export const SCAN_ENV = { GIT_ATTR_SOURCE: "4b825dc642cb6eb9a060e54bf8d69288fbee4904" };
+
 if (isMain(import.meta)) {
     const root = process.cwd();
     const revisions = toRevisions(findRange(root, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"))));
@@ -61,7 +64,7 @@ if (isMain(import.meta)) {
         console.log(`Scanning ${count} commits (${round.at(-1)})`);
         if (count === 0) continue;
         const options = [...round, ...revisions].join(" ");
-        const { status, error } = spawnSync(process.argv[2], ["git", "--no-banner", "--redact", "--verbose", `--log-opts=${options}`, root], { stdio: "inherit" });
+        const { status, error } = spawnSync(process.argv[2], ["git", "--no-banner", "--redact", "--verbose", `--log-opts=${options}`, root], { stdio: "inherit", env: { ...process.env, ...SCAN_ENV } });
         if (error) throw error;
         if (status !== 0) process.exitCode = 1;
     }
