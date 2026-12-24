@@ -57,7 +57,8 @@ function claimTarget({ tenantId, invoice }: Attempt): ClaimTarget {
         category: "invoices",
         id: invoice._id.toString(),
         field: "captureClaim",
-        filter: { tenantId, status: { $in: CHARGEABLE_STATUSES } },
+        // The price too: the order charges what the invoice said when it was read.
+        filter: { tenantId, status: { $in: CHARGEABLE_STATUSES }, amountDue: invoice.amountDue, currency: invoice.currency ?? null },
     };
 }
 

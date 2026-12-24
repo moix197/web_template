@@ -35,21 +35,24 @@ import { POST as checkoutRoute } from "@/app/api/payments/checkout/route";
 
 const newId = () => new mongoose.Types.ObjectId();
 const captured = new Map<string, CaptureResponse>();
+/** What each order charges. */
+const orderAmounts = new Map<string, { amount: number; currency: string }>();
 let captureStatus: CaptureResponse["status"] = "paid";
 let orders = 0;
 
 const capturePayment = vi.fn(async (orderId: string) => {
     if (captured.has(orderId)) throw new Error("ORDER_ALREADY_CAPTURED");
-    const capture: CaptureResponse = { captureId: `CAP-${orderId}`, status: captureStatus, amount: 57, currency: "USD" };
+    const capture: CaptureResponse = { captureId: `CAP-${orderId}`, status: captureStatus, ...(orderAmounts.get(orderId) ?? { amount: 57, currency: "USD" }) };
     captured.set(orderId, capture);
     return capture;
 });
 const provider: Pick<PaymentProvider, "capturePayment" | "findCapture" | "createOneTimePayment"> = {
     capturePayment,
     findCapture: async (orderId) => captured.get(orderId) ?? null,
-    createOneTimePayment: async () => {
+    createOneTimePayment: async ({ amount, currency }) => {
         orders += 1;
         const id = `ORDER-${orders}`;
+        orderAmounts.set(id, { amount, currency });
         return { sessionId: id, providerSessionId: id, approvalUrl: `https://paypal.test/${id}` };
     },
 };
@@ -101,6 +104,7 @@ beforeEach(async () => {
     await clearCollections();
     vi.clearAllMocks();
     captured.clear();
+    orderAmounts.clear();
     captureStatus = "paid";
     orders = 0;
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -195,6 +199,118 @@ describe("paying again after a declined payment", () => {
         const first = await checkout();
         await CheckoutSession.deleteMany({});
         expect(await checkout()).not.toBe(first);
+        expect(await invoices()).toHaveLength(1);
+    });
+});
+
+describe("the price or the provider changes while an invoice is unpaid", () => {
+    const setPlan = (fields: Record<string, unknown>) =>
+        mongoose.connection.collection("plans").updateOne({ _id: planId }, { $set: fields });
+    /** An unfinished capture is left alone for a few minutes: it may still be running. */
+    const abandonCapture = () =>
+        Invoice.updateMany({}, { $set: { "captureClaim.claimedAt": new Date(Date.now() - 10 * 60_000) } });
+
+    it.each([
+        ["a higher price", { price: 80, totalPrice: 80 }, { amount: 80, currency: "USD" }],
+        ["a lower price", { price: 30, totalPrice: 30 }, { amount: 30, currency: "USD" }],
+        ["another currency", { currency: "EUR" }, { amount: 57, currency: "EUR" }],
+    ])("%s: the same invoice is paid at the new price", async (_label, change, expected) => {
+        const old = await checkout();
+        await setPlan(change);
+        const order = await checkout();
+        expect(order).not.toBe(old);
+        expect(orderAmounts.get(order)).toEqual(expected);
+        expect(await capture(order)).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect(await invoices()).toEqual([expect.objectContaining({ status: "paid", amountDue: expected.amount, currency: expected.currency })]);
+    });
+
+    it("another provider: the invoice names the new one", async () => {
+        await checkout();
+        await Invoice.updateMany({}, { $set: { provider: "mercadopago" } });
+        const order = await checkout();
+        expect(await capture(order)).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect(await invoices()).toEqual([expect.objectContaining({ provider: "paypal" })]);
+    });
+
+    it("another account of the same provider: its own order, not the old account's", async () => {
+        const old = await checkout();
+        // A provider has one account per workspace: it was removed and connected again.
+        await mongoose.connection.collection("merchantaccounts").deleteMany({ _id: accountId });
+        accountId = newId();
+        await mongoose.connection.collection("merchantaccounts").insertOne({ _id: accountId, tenantId, provider: "paypal", status: "connected", credentials: {} });
+        expect(await checkout()).not.toBe(old);
+    });
+
+    it("an order made at the old price is not captured any more, and nothing is charged", async () => {
+        const old = await checkout();
+        await setPlan({ price: 80, totalPrice: 80 });
+        await checkout();
+        const answer = await capture(old);
+        expect(answer).toMatchObject({ err: true, data: { retry: "new_order" } });
+        expect(answer.message).toContain("price");
+        expect(capturePayment).not.toHaveBeenCalled();
+    });
+
+    it("a price that changes while the old order is being captured: the invoice keeps the price that is charged", async () => {
+        const old = await checkout();
+        await setPlan({ price: 80, totalPrice: 80 });
+        let during: Answer | undefined;
+        capturePayment.mockImplementationOnce(async (orderId) => {
+            during = await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) });
+            const result: CaptureResponse = { captureId: `CAP-${orderId}`, status: "paid", amount: 57, currency: "USD" };
+            captured.set(orderId, result);
+            return result;
+        });
+        expect(await capture(old)).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect(during).toMatchObject({ err: true, message: expect.stringContaining("already being processed") });
+        expect(await invoices()).toEqual([expect.objectContaining({ status: "paid", amountDue: 57 })]);
+        expect(paidOrders()).toBe(1);
+    });
+
+    it("an unfinished capture that did take the money: recorded, never charged at the new price", async () => {
+        const old = await checkout();
+        capturePayment.mockImplementationOnce(async (orderId) => {
+            void orderId;
+            throw new Error("timeout");
+        });
+        expect((await capture(old)).err).toBe(true);
+        captured.set(old, { captureId: `CAP-${old}`, status: "paid", amount: 57, currency: "USD" });
+        await abandonCapture();
+        await setPlan({ price: 80, totalPrice: 80 });
+
+        expect((await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) })).message).toContain("already settled");
+        expect(await invoices()).toEqual([expect.objectContaining({ status: "paid", amountDue: 57 })]);
+    });
+
+    it("an unfinished capture that took nothing: the invoice moves to the new price", async () => {
+        const old = await checkout();
+        capturePayment.mockRejectedValueOnce(new Error("timeout"));
+        await capture(old);
+        await abandonCapture();
+        await setPlan({ price: 80, totalPrice: 80 });
+        expect(orderAmounts.get(await checkout())?.amount).toBe(80);
+    });
+
+    it("a payment on hold keeps the old price until it ends", async () => {
+        const old = await checkout();
+        captureStatus = "pending";
+        await capture(old);
+        await setPlan({ price: 80, totalPrice: 80 });
+        const answer = await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) });
+        expect(answer).toMatchObject({ err: true, message: expect.stringContaining("already being processed") });
+        expect((await invoices())[0]?.amountDue).toBe(57);
+    });
+
+    it("buying it again after it is paid is refused with a reason", async () => {
+        await capture(await checkout());
+        const answer = await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) });
+        expect(answer).toMatchObject({ err: true, message: expect.stringContaining("already has an invoice") });
+        expect(await invoices()).toHaveLength(1);
+    });
+
+    it("two first checkouts at once end on one invoice, both with an order", async () => {
+        const both = await Promise.all([checkout(), checkout()]);
+        expect(both).toHaveLength(2);
         expect(await invoices()).toHaveLength(1);
     });
 });

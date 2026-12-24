@@ -7,6 +7,7 @@ import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server
 import {
     captureInvoicePayment,
     assertInvoiceChargeable,
+    isInvoicePrice,
     providerAppOf,
     resolveCaptureProvider,
     type CaptureOutcome,
@@ -42,7 +43,6 @@ const declined = (retry: PaymentRetry["retry"]): CaptureResponse => ({
     message: "The payment was not completed. You have not paid this invoice. You can try again or choose another way to pay.",
     data: { retry },
 });
-
 
 function toResponse(outcome: CaptureOutcome): CaptureResponse {
     switch (outcome.state) {
@@ -154,6 +154,14 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     // A settled invoice is never captured again (no double charge).
     assertInvoiceChargeable(invoice);
+    // The order would charge the price of its own day, not what is due now.
+    if (!isInvoicePrice(invoice, checkoutSession)) {
+        return {
+            err: true,
+            message: "The price changed since you started this payment. You were not charged. Please start again.",
+            data: { retry: "new_order" },
+        };
+    }
     // Never charge while the transaction could not be recorded idempotently.
     await requirePaymentIndexes();
 

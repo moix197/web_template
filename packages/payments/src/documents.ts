@@ -287,6 +287,9 @@ export interface CheckoutSessionDoc extends TenantScopedDoc {
     targetId: DbId;
     provider: PaymentProviderName;
     merchantAccountId: DbId;
+    /** What the order charges; may be missing for recurring ones. */
+    amount?: number | null;
+    currency?: string | null;
     providerSessionId?: string | null;
     approvalUrl?: string | null;
     status: "pending" | "approved" | "canceled" | "expired";

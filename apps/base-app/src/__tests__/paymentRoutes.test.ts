@@ -72,6 +72,7 @@ vi.mock("@moix197/db/server", () => db);
 vi.mock("@moix197/payments/server", async () => {
     const status = await import("@moix197/payments/src/helpers/invoiceStatus");
     const checkoutParent = await import("@moix197/payments/src/helpers/checkoutParent");
+    const unpaidInvoice = await import("@moix197/payments/src/helpers/unpaidInvoice");
     const writeMatched = await import("@moix197/payments/src/helpers/assertWriteMatched");
     const indexGate = await import("@moix197/payments/src/helpers/paymentIndexGate");
     return {
@@ -79,6 +80,9 @@ vi.mock("@moix197/payments/server", async () => {
         PaymentIndexesUnavailableError: indexGate.PaymentIndexesUnavailableError,
         assertWriteMatched: writeMatched.assertWriteMatched,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
+        invoicePriceOf: unpaidInvoice.invoicePriceOf,
+        isInvoicePrice: unpaidInvoice.isInvoicePrice,
+        updateUnpaidInvoice: unpaidInvoice.updateUnpaidInvoice,
         providerAppOf: () => "app-1",
         resolveCaptureProvider: async () => provider,
         resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
@@ -136,7 +140,7 @@ afterEach(() => {
 });
 
 describe("POST /api/payments/capture", () => {
-    const session = { _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID };
+    const session = { _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID, amount: 57, currency: "USD" };
 
     it.each(["paid", "void", "refunded"])(
         "refuses to capture for a %s invoice and never calls the provider",
@@ -256,7 +260,7 @@ describe("POST /api/payments/checkout", () => {
         routeDb({
             plans: [plan],
             merchantAccounts: [merchantAccount],
-            invoices: [makeInvoice()],
+            invoices: [makeInvoice({ amountDue: plan.totalPrice, provider: "paypal" })],
             checkoutSessions: [stale],
         });
         payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
@@ -592,7 +596,7 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
 
     it("POST /api/payments/capture records the payment", async () => {
         routeDb({
-            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID, amount: 57, currency: "USD" }],
             invoices: [makeInvoice()],
             merchantAccounts: [merchantAccount],
         });
@@ -981,7 +985,7 @@ describe("payment routes refuse before any charge while the payment indexes are 
     it("capture: 503 and nothing is captured", async () => {
         await refuseIndexes();
         routeDb({
-            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID, amount: 57, currency: "USD" }],
             invoices: [makeInvoice()],
             merchantAccounts: [merchantAccount],
         });

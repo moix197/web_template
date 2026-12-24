@@ -1,0 +1,88 @@
+/**
+ * An item has one invoice. When its price or the payment provider changes
+ * while that invoice is unpaid, the invoice follows, unless money is already
+ * on its way: a payment started at the old price keeps it.
+ *
+ * @package @moix197/payments
+ */
+import { isRecord, type InvoiceDoc, type PaymentProviderName, type PlanDoc, type TransactionDoc } from "../documents";
+import { isInvoiceChargeable } from "./invoiceStatus";
+import { checkUnfinishedPayments, type UnfinishedPaymentsDeps } from "./unfinishedPayments";
+
+/** What a plan costs now, as an invoice stores it. */
+export interface InvoicePrice {
+    amountDue: number;
+    currency: string;
+    discount: number;
+}
+
+export function invoicePriceOf(plan: Pick<PlanDoc, "price"> & Partial<Pick<PlanDoc, "totalPrice" | "discount" | "currency">>): InvoicePrice {
+    return { amountDue: plan.totalPrice || plan.price, currency: plan.currency || "USD", discount: plan.discount || 0 };
+}
+
+/** True when an order of `amount` pays exactly what the invoice says now. */
+export function isInvoicePrice(invoice: Pick<InvoiceDoc, "amountDue" | "currency">, price: { amount?: number | null; currency?: string | null }): boolean {
+    return Number(price.amount) === Number(invoice.amountDue) && sameCurrency(price.currency, invoice.currency);
+}
+
+const sameCurrency = (a: string | null | undefined, b: string | null | undefined) => (a || "USD").toUpperCase() === (b || "USD").toUpperCase();
+
+export type UnpaidInvoiceUpdate =
+    | { state: "ready"; invoice: InvoiceDoc }
+    /** A payment at the old price is running or on hold: nothing may be charged now. */
+    | { state: "busy" }
+    /** Settled meanwhile, for example by a payment nobody had recorded yet. */
+    | { state: "settled" };
+
+interface UpdateUnpaidInvoiceParams {
+    tenantId: string;
+    invoice: InvoiceDoc;
+    price: InvoicePrice;
+    provider: PaymentProviderName;
+}
+
+async function readInvoice(tenantId: string, id: string, deps: UnfinishedPaymentsDeps): Promise<InvoiceDoc | undefined> {
+    return (await deps.getDataFromDb<InvoiceDoc>({ category: "invoices", data: { _id: id, tenantId }, models: deps.models }))[0];
+}
+
+async function hasPaymentUnderway(tenantId: string, invoice: InvoiceDoc, deps: UnfinishedPaymentsDeps): Promise<boolean> {
+    if (invoice.captureClaim) return true;
+    const pending = await deps.getDataFromDb<TransactionDoc>({
+        category: "transactions",
+        data: { tenantId, invoiceId: String(invoice._id), status: "pending" },
+        limit: 1,
+        models: deps.models,
+    });
+    return pending.length > 0;
+}
+
+/** Gives an unpaid invoice today's price and provider. Charges nothing. */
+export async function updateUnpaidInvoice(
+    { tenantId, invoice, price, provider }: UpdateUnpaidInvoiceParams,
+    deps: UnfinishedPaymentsDeps
+): Promise<UnpaidInvoiceUpdate> {
+    const isCurrent = ({ amountDue, currency, provider: current }: InvoiceDoc) =>
+        isInvoicePrice({ amountDue, currency }, { amount: price.amountDue, currency: price.currency }) && current === provider;
+    if (isCurrent(invoice)) return { state: "ready", invoice };
+
+    const id = String(invoice._id);
+    if (await hasPaymentUnderway(tenantId, invoice, deps)) {
+        await checkUnfinishedPayments(deps, new Date(), { tenantId, invoiceId: id });
+    }
+    const current = await readInvoice(tenantId, id, deps);
+    if (!current || !isInvoiceChargeable(current.status)) return { state: "settled" };
+    if (isCurrent(current)) return { state: "ready", invoice: current };
+    if (await hasPaymentUnderway(tenantId, current, deps)) return { state: "busy" };
+
+    const write = await deps.updateItemFromDb({
+        category: "invoices",
+        id,
+        data: { ...price, provider },
+        // Unchanged since it was read: a capture that began (or even ended) since then has touched it.
+        filterValues: { tenantId, status: current.status, updatedAt: current.updatedAt, "captureClaim.token": null },
+        models: deps.models,
+    });
+    if (isRecord(write) && Number(write.matchedCount) > 0) return { state: "ready", invoice: { ...current, ...price, provider } };
+    const winner = await readInvoice(tenantId, id, deps);
+    return winner && isInvoiceChargeable(winner.status) && isCurrent(winner) ? { state: "ready", invoice: winner } : { state: "busy" };
+}

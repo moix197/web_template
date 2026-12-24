@@ -57,9 +57,15 @@ interface Unfinished {
     record: { category: "invoices" | "transactions"; id: string; field: string; filter: DbFilter };
 }
 
+/** Narrows a check to one invoice, for a request that needs to know now. */
+export interface UnfinishedPaymentsScope {
+    tenantId: string;
+    invoiceId: string;
+}
+
 const isDue = (now: Date) => ({ $not: { $gt: now } });
 
-async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date): Promise<Unfinished[]> {
+async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date, only?: UnfinishedPaymentsScope): Promise<Unfinished[]> {
     const invoices = await deps.getDataFromDb<InvoiceDoc>({
         category: "invoices",
         data: {
@@ -67,6 +73,7 @@ async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date): P
             "captureClaim.claimedAt": { $exists: true, $lte: new Date(now.getTime() - CAPTURE_IN_FLIGHT_MS) },
             "captureClaim.provider": { $in: PROVIDERS },
             "captureClaim.recheck.nextAt": isDue(now),
+            ...(only ? { tenantId: only.tenantId, _id: only.invoiceId } : {}),
         },
         sort: { "captureClaim.claimedAt": 1 },
         limit: UNFINISHED_PAYMENTS_BATCH,
@@ -86,10 +93,10 @@ async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date): P
     });
 }
 
-async function findPendingPayments(deps: UnfinishedPaymentsDeps, now: Date): Promise<Unfinished[]> {
+async function findPendingPayments(deps: UnfinishedPaymentsDeps, now: Date, only?: UnfinishedPaymentsScope): Promise<Unfinished[]> {
     const payments = await deps.getDataFromDb<TransactionDoc>({
         category: "transactions",
-        data: { status: "pending", provider: { $in: PROVIDERS }, "recheck.nextAt": isDue(now) },
+        data: { status: "pending", provider: { $in: PROVIDERS }, "recheck.nextAt": isDue(now), ...only },
         sort: { "recheck.nextAt": 1 },
         limit: UNFINISHED_PAYMENTS_BATCH,
         models: deps.models,
@@ -160,12 +167,16 @@ function logUnfinished(message: string, { tenantId, invoiceId, order }: Unfinish
     });
 }
 
-/** The `check-unfinished-payments` job, over all tenants. */
-export async function checkUnfinishedPayments(deps: UnfinishedPaymentsDeps, now: Date = new Date()): Promise<UnfinishedPaymentsResult> {
+/** The `check-unfinished-payments` job, over all tenants; with `only`, the same for one invoice. */
+export async function checkUnfinishedPayments(
+    deps: UnfinishedPaymentsDeps,
+    now: Date = new Date(),
+    only?: UnfinishedPaymentsScope
+): Promise<UnfinishedPaymentsResult> {
     const result: UnfinishedPaymentsResult = { checked: 0, recorded: 0, released: 0, failed: 0 };
     const started = Date.now();
     const restingAccounts = new Set<string>();
-    for (const item of [...(await findAbandonedCaptures(deps, now)), ...(await findPendingPayments(deps, now))]) {
+    for (const item of [...(await findAbandonedCaptures(deps, now, only)), ...(await findPendingPayments(deps, now, only))]) {
         if (Date.now() - started > RUN_BUDGET_MS || result.failed >= MAX_PROVIDER_ERRORS) break;
         const { order } = item;
         if (order && restingAccounts.has(order.merchantAccountId)) continue;
