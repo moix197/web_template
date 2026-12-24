@@ -182,7 +182,7 @@ async function requireUserWithRole({
 }
 
 /** The role holds this exact permission only under some parents, e.g. `{ tasks: ["*"], projects: [] }`. */
-function hasScopedGrant(industry: string, roleKey: unknown, permission: string, action: string): boolean {
+function hasScopedGrant(industry: string, roleKey: unknown, permission: string, action: Action): boolean {
   const [category = "", permissionAction] = permission.split(":");
   if (permissionAction !== action) return false;
   const grant = getIndustryRoleRegistry()[industry]?.[String(roleKey)]?.fieldPermissions?.[category]?.[action];
