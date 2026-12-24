@@ -114,6 +114,22 @@ describe("a related list without live updates", () => {
         expect(seen.context.clearCategoryCache.mock.calls).toEqual(cleared);
     });
 
+    it.each([
+        ["reads the rows again when the change is saved after the form was closed", { err: false }, [["visits"]]],
+        ["reads nothing when that change was refused", { err: true }, []],
+    ])("%s", async (_label, answer, cleared) => {
+        let answerSave = (_answer: object) => {};
+        renderList({ showAsArrayList: true, useDrawerToUpdate: true }, vi.fn(() => new Promise<object>((resolve) => (answerSave = resolve))));
+        act(() => (seen.openRow as (item: object, index: number) => void)({ _id: "v1" }, 0));
+        const saving = seen.drawer?.cb({ data: { title: "Changed" } });
+        act(() => seen.drawer?.resetValues());
+        expect(seen.context.clearCategoryCache).not.toHaveBeenCalled();
+
+        answerSave(answer);
+        await saving;
+        expect(seen.context.clearCategoryCache.mock.calls).toEqual(cleared);
+    });
+
     it("lets the plan picker read the plans again", () => {
         renderList({ customComponent: "SelectionGrid" });
         (seen.reloadData as () => void)();

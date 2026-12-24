@@ -132,6 +132,7 @@ function ArrayList({
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
     const { config: contextConfig, removeItemFromFrontData, clearCategoryCache } =
         useContext(DashboardDataContext);
+    const isDrawerOpen = useRef(false);
     const isRowChanged = useRef(false);
     const config: DashboardConfigMap = contextConfig;
 
@@ -286,8 +287,15 @@ function ArrayList({
     /** Without live updates nothing else shows the change. Not before: reading again could close the open form. */
     function closeDrawer() {
         setDrawerValues({});
+        isDrawerOpen.current = false;
         if (isRowChanged.current) clearCategoryCache(category);
         isRowChanged.current = false;
+    }
+
+    /** A save can end after its form was closed: closing saves the field somebody was still in. */
+    function showChange() {
+        if (isDrawerOpen.current) isRowChanged.current = true;
+        else clearCategoryCache(category);
     }
 
     // Related rows of a category to keep have no working delete.
@@ -330,6 +338,7 @@ function ArrayList({
         tempItem[sectionKey].activeItemValues = item; // Set activeItemValues
         tempItem[sectionKey].activeItemIndex = index; // Set activeItemIndex
         setDrawerValues(tempItem);
+        isDrawerOpen.current = true;
     }
 
     const groupDropdownItems: DropdownAction[] = useMemo(() => {
@@ -723,7 +732,7 @@ function ArrayList({
                                     : readProperty(componentValues, "_id"),
                                 activeIndex,
                             });
-                            if (isRelated && !readProperty(result, "err")) isRowChanged.current = true;
+                            if (isRelated && !readProperty(result, "err")) showChange();
                             return result;
                         }}
                     ></FormDrawer>
