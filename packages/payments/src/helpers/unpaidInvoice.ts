@@ -38,7 +38,7 @@ const sameCurrency = (a: string | null | undefined, b: string | null | undefined
 
 export type UnpaidInvoiceUpdate =
     | { state: "ready"; invoice: InvoiceDoc }
-    /** A payment at the old price is running or on hold: nothing may be charged now. */
+    /** A payment for what the invoice says now is running or on hold: no other order may be made. */
     | { state: "busy" }
     /** Settled meanwhile, for example by a payment nobody had recorded yet. */
     | { state: "settled" };
@@ -76,9 +76,10 @@ export async function updateUnpaidInvoice(
     { tenantId, invoice, price, planCopy, provider }: UpdateUnpaidInvoiceParams,
     deps: UnfinishedPaymentsDeps
 ): Promise<UnpaidInvoiceUpdate> {
-    const isCurrent = ({ amountDue, currency, provider: current }: InvoiceDoc) =>
-        isInvoicePrice({ amountDue, currency }, { amount: price.amountDue, currency: price.currency }) && current === provider;
-    const isUpToDate = (row: InvoiceDoc) => isCurrent(row) && (!planCopy || isPlanCopy(row, planCopy));
+    const isUpToDate = (row: InvoiceDoc) =>
+        isInvoicePrice(row, { amount: price.amountDue, currency: price.currency }) &&
+        row.provider === provider &&
+        (!planCopy || isPlanCopy(row, planCopy));
     if (isUpToDate(invoice)) return { state: "ready", invoice };
 
     const id = String(invoice._id);
@@ -86,10 +87,8 @@ export async function updateUnpaidInvoice(
     const current = await readInvoice(tenantId, id, deps);
     if (!current || !isInvoiceChargeable(current.status)) return { state: "settled" };
     if (isUpToDate(current)) return { state: "ready", invoice: current };
-    if (await hasPaymentUnderway(tenantId, current, unanswered, deps)) {
-        // Only the contents differ: they stay as they were bought, and the capture itself says "busy".
-        return isCurrent(current) ? { state: "ready", invoice: current } : { state: "busy" };
-    }
+    // Also when only the contents differ: that payment may fail, and a new order would then pay for the old ones.
+    if (await hasPaymentUnderway(tenantId, current, unanswered, deps)) return { state: "busy" };
     if (await settleRecordedPayment({ tenantId, invoice: current, deps })) return { state: "settled" };
 
     const write = await deps.updateItemFromDb({
@@ -102,5 +101,5 @@ export async function updateUnpaidInvoice(
     });
     if (isRecord(write) && Number(write.matchedCount) > 0) return { state: "ready", invoice: { ...current, ...price, ...planCopy, provider } };
     const winner = await readInvoice(tenantId, id, deps);
-    return winner && isInvoiceChargeable(winner.status) && isCurrent(winner) ? { state: "ready", invoice: winner } : { state: "busy" };
+    return winner && isInvoiceChargeable(winner.status) && isUpToDate(winner) ? { state: "ready", invoice: winner } : { state: "busy" };
 }

@@ -498,13 +498,21 @@ describe("what a one-time plan included when it was sold", () => {
         expect(await Invoice.collection.findOne()).toEqual(before);
     });
 
-    it("a payment on its way keeps what was bought", async () => {
-        const order = await checkout();
+    it("a payment on its way keeps what was bought; once it is denied, the next order pays for what the plan includes then", async () => {
+        const first = await checkout();
         captureStatus = "pending";
-        await capture(order);
+        await capture(first);
+        await CheckoutSession.updateMany({}, { $set: { status: "expired" } });
         await changeLater();
-        await checkout();
+        // An order made now could be captured after the denial, for contents the invoice does not name.
+        const during = await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) });
+        expect(during).toMatchObject({ err: true, message: expect.stringContaining("already being processed") });
         expect(await kept()).toEqual(copyOf("Pack", CONTENTS));
+
+        await notify(`CAP-${first}`, "failed");
+        captureStatus = "paid";
+        expect(await capture(await checkout())).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect(await kept()).toEqual(copyOf("Pack 2", LATER));
     });
 
     it("a payment recorded just before the app stopped keeps what was bought", async () => {
