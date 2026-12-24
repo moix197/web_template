@@ -889,6 +889,7 @@ const errors = {
     subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
 
     /** Thrown when a paid plan would change between monthly and yearly billing: there is no billing for it yet */
+    planChangeInProgress: { en: "Another change to your plan is being saved. Please try again in a moment.", es: "Se está guardando otro cambio de tu plan. Inténtalo de nuevo en un momento." },
     planPeriodSwitchUnavailable: { en: "Switching between monthly and yearly billing isn't available yet. You can choose a plan with your current billing period.", es: "El cambio entre facturación mensual y anual aún no está disponible. Puedes elegir un plan con tu período de facturación actual." },
 
     // --- Phase 5: Category B — pwa-bridge/poll ---

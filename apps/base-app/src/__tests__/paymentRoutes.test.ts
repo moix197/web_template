@@ -58,6 +58,10 @@ vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/configHelpers/readFormFields")),
 }));
 vi.mock("@moix197/helpers/src/secureBroadcast", () => ({ secureBroadcast: vi.fn() }));
+// The lock itself is tested against MongoDB (integration/planChangeRace.test.ts).
+vi.mock("@/lib/planChangeLock", () => ({
+    withPlanChangeLock: (_id: string, _systemTenantId: string, change: () => Promise<unknown>) => change(),
+}));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
 vi.mock("@/data/config/configs", async () => {
     const checkoutSessions = (await import("@/data/config/checkoutSessions")).default;

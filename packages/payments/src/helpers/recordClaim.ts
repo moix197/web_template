@@ -7,7 +7,7 @@
  * @package @moix197/payments
  */
 import { randomUUID } from "crypto";
-import { isRecord, type DbDate, type DbFilter, type ModelRegistry, type UpdateItemFromDb } from "../documents";
+import { isRecord, type DbDate, type DbFilter, type GetDataFromDb, type ModelRegistry, type UpdateItemFromDb } from "../documents";
 
 export interface RecordClaim {
     /** Names this holder: release and takeover match it. */
@@ -74,4 +74,45 @@ export async function releaseClaim(
 
 export function claimAgeMs(claim: RecordClaim): number {
     return Date.now() - new Date(claim.claimedAt).getTime();
+}
+
+/**
+ * Runs `run` while holding the record's claim, for work of a few writes. A
+ * claim older than `staleMs` belongs to a request that died and is taken over.
+ * `done: false`: another request holds it (or the record no longer matches).
+ */
+export async function withClaim<T>(
+    target: ClaimTarget,
+    staleMs: number,
+    deps: ClaimDeps & { getDataFromDb: GetDataFromDb },
+    run: () => Promise<T>
+): Promise<{ done: true; value: T } | { done: false }> {
+    const claim = newClaim();
+    const taken = (await writeClaim(target, claim, null, deps)) || (await takeOverStaleClaim(target, claim, staleMs, deps));
+    if (!taken) return { done: false };
+    try {
+        return { done: true, value: await run() };
+    } finally {
+        // The work is done either way; an unreleased claim goes stale.
+        await releaseClaim(target, claim, deps).catch((error: unknown) =>
+            console.error(`[payments] Could not release ${target.field}`, error)
+        );
+    }
+}
+
+async function takeOverStaleClaim(
+    target: ClaimTarget,
+    claim: RecordClaim,
+    staleMs: number,
+    deps: ClaimDeps & { getDataFromDb: GetDataFromDb }
+): Promise<boolean> {
+    const rows = await deps.getDataFromDb<Record<string, unknown>>({
+        category: target.category,
+        data: { _id: target.id, ...target.filter },
+        models: deps.models,
+    });
+    const held = rows?.[0]?.[target.field];
+    if (!isRecord(held) || typeof held.token !== "string") return false;
+    if (Date.now() - new Date(String(held.claimedAt)).getTime() < staleMs) return false;
+    return writeClaim(target, claim, { token: held.token }, deps);
 }

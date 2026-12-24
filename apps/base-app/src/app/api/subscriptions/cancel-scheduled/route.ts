@@ -7,6 +7,7 @@ import { getDataFromDb, deleteItemFromDb, updateItemFromDb } from "@moix197/db/s
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isObjectIdString } from "@moix197/helpers";
 import type { CheckoutSessionDoc, SubscriptionDoc } from "@moix197/payments/server";
+import { withPlanChangeLock } from "@/lib/planChangeLock";
 import { parseRequestBody } from "@/lib/parseRequestBody";
 import { activeTenantIdFromBody, requireRouteTenantId } from "@/lib/routeContext";
 import { z } from "zod";
@@ -40,6 +41,24 @@ async function cancelScheduledSubscription(): Promise<CancelScheduledResponse> {
     // body.activeTenant._id via tenantIdFrom) — never the raw body value.
     const userTenantId = requireRouteTenantId(ctx);
 
+    const activeRows = await getDataFromDb<SubscriptionDoc>({
+        category: "subscriptions",
+        data: { tenantId: systemTenantId, parent_id: userTenantId, status: "active" },
+        models: basicModels,
+    });
+    const cancel = () => cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantId });
+    // Without an active plan there is no end date the scheduled one must agree with.
+    const active = activeRows?.[0];
+    return active ? withPlanChangeLock(active._id.toString(), systemTenantId, cancel) : cancel();
+}
+
+interface CancelScheduledPlan {
+    subscriptionId: string;
+    systemTenantId: string;
+    userTenantId: string;
+}
+
+async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantId }: CancelScheduledPlan): Promise<CancelScheduledResponse> {
     // 2. SECURITY: Verify subscription exists and belongs to this tenant
     const subscriptions = await getDataFromDb<ScheduledSubscriptionRow>({
         category: "subscriptions",

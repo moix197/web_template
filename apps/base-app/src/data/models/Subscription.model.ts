@@ -121,6 +121,15 @@ const subscriptionSchema = new Schema(
             ),
             default: undefined,
         },
+        // Held while a plan change is scheduled or cancelled (lib/planChangeLock.ts);
+        // server-only (in no category config).
+        planChangeClaim: {
+            type: new Schema(
+                { token: { type: String, required: true }, claimedAt: { type: Date, required: true } },
+                { _id: false, id: false },
+            ),
+            default: undefined,
+        },
     },
     { timestamps: true },
 );
