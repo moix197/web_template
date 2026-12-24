@@ -44,6 +44,7 @@ What was already sent to the AI provider cannot be taken back. Contexts stored w
 - **Do you have a role with `inherits: ["member"]`?** It gets the contacts too. List its permissions yourself if it should not.
 - **Does your code filter contacts** by one of the fields named in `privateFields` in `data/config/contacts.ts` (such as `taxId`, `companyName`, `tags` or `seqId`)? That filter no longer counts, so it answers with all contacts. Look the contact up on the server with `getDataFromDb` and the workspace's `tenantId` instead.
 - If the industry uses the standard roles, the list in `__tests__/product/` of what each role can read gains `contacts` for `member`. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`.
+- **Do your own tests compare `applied_plans` or `tenants` with a stored copy?** Both now also copy the plan's contents (`planContents`), with the lists your app adds to plans. Update the stored copy.
 - If your pages, or book pages and links stored in your database, use one of the old pictures, copy it to `public/product/` first and change the address.
 
 **New settings**
