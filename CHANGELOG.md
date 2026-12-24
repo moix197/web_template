@@ -4,11 +4,14 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
-## Unreleased
+## Unreleased (1.1.0)
 
 ### New
 
 - **Unfinished payments are looked up by themselves.** When the app stops in the middle of a payment, or the provider's message never arrives, a job asks PayPal what became of it and records the answer. It covers workspaces with their own PayPal app, which get no messages. It never charges, refunds or cancels anything.
+- **A sold plan keeps what it included.** Each sale of a plan now stores a copy of the plan's contents: its features, the lists your app adds to plans, and fields you added. Changing the plan later no longer changes what was sold. Email drafts use the copy. No screen of the template shows a sold plan's contents; one of your own should read `planContents` of the sale, not the plan. It can be missing (the plan was deleted before the update, or an old copy of the app sold it while the update ran): then show the plan as it is today, or say that the contents are unknown. Whoever may read sold plans also sees this copy, with the fields your app added to plans.
+- **You can name the fields an email draft gets** of your app's own records: `fields` in the `aiEmail` rules, now for every kind of rule.
+- **`planFields` in `aiEmail`** names what a draft may say of the plans on offer besides core's fields, such as `"includedSessions.label"`. What you already name in the `details` of sold plans counts too.
 
 ### Repaired
 
@@ -19,6 +22,13 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 - **Changing to another PayPal app** no longer hides a payment that was not finished.
 - **Scheduled downgrades:** an app that stops while one is scheduled or cancelled leaves no plan that ends with nothing after it. A scheduled plan waits while the workspace still has another plan, for example a free one you gave it, instead of making the workspace read-only. A plan renewed by hand gets its own end back when a downgrade is cancelled.
 - **MercadoPago:** a partial refund of an upgrade payment is recorded.
+- **Internal notes no longer reach the AI provider.** Email drafts sent the sender's whole contact record, with notes, tax number, addresses and ids. Now they send only the names, the kind of contact, the email address and the phone numbers. Invoices, plans and add-ons have such a list too. A field that is added later stays out. Drafts written again from an older stored context are limited in the same way; only a list your rules had already turned into one text keeps the values they named then.
+- **Your app's own records** are sent without notes, ids, write-only fields and the workspace when their rule names no `fields`. Notes and ids are known by their name (ids also by their form, 24 hexadecimal characters): a field called `remarks` is still sent, and so is everything else, such as names of colleagues. Naming `fields` is safer. If a draft needs a note, name it there.
+- Fields your app added to contacts, invoices or add-ons no longer reach the drafts. Fields and lists it added to plans only do when it names them (`planFields`).
+- `details` of sold plans can only name what the sale keeps: `desc`, `features`, `interval`, your lists and added fields. For the name and the price, name the sale's own `planName` and `totalPrice` in `fields`. Any other name is left out, with a warning at startup.
+- A long list in a draft's context is cut between two entries where possible, and ends in `…`.
+
+What was already sent to the AI provider cannot be taken back. Contexts stored with older drafts still hold the full contact in your own database; they are not sent any more.
 
 **New settings**
 
@@ -26,6 +36,7 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 
 **Migrations**
 
+- `2026-12-24-save-sold-plan-contents`: plans sold before this version have no copy. **What they really included at the time is unknown.** They get what the plan includes at the moment of the update, marked with `originalUnknown`, so that later changes do not reach them. If a plan was changed after a sale, that copy is wrong; correct it by hand where it matters. A sale whose plan was deleted gets no copy.
 - `2026-12-25-plan-invoice-per-customer`: replaces one index of the invoices. It changes no invoice.
 
 ## 1.0.0 (December 2026)

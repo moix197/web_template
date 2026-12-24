@@ -2855,6 +2855,10 @@
      {
       "name": "appliedAt",
       "rule": "now"
+     },
+     {
+      "name": "planContents.savedAt",
+      "rule": "now"
      }
     ],
     "fromDbValues": [
@@ -2910,6 +2914,38 @@
        {
         "key": "currency",
         "value": "currency"
+       },
+       {
+        "key": "planContents.desc",
+        "value": "desc"
+       },
+       {
+        "key": "planContents.features",
+        "value": "features"
+       },
+       {
+        "key": "planContents.entitlements",
+        "value": "entitlements"
+       },
+       {
+        "key": "planContents.limits",
+        "value": "limits"
+       },
+       {
+        "key": "planContents.interval",
+        "value": "interval"
+       },
+       {
+        "key": "planContents.intervalCount",
+        "value": "intervalCount"
+       },
+       {
+        "key": "planContents.allowedAddons",
+        "value": "allowedAddons"
+       },
+       {
+        "key": "planContents.includedInspections",
+        "value": "includedInspections"
        }
       ]
      }
@@ -3065,6 +3101,9 @@
      },
      {
       "name": "projectTitle"
+     },
+     {
+      "name": "planContents"
      }
     ]
    },

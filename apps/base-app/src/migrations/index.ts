@@ -18,11 +18,13 @@
  * retried on the next bootstrap attempt; later migrations wait.
  */
 import type { Migration } from "@moix197/db/server";
+import AppliedPlan from "@/data/models/AppliedPlan.model";
 import Comment from "@/data/models/Comment.model";
 import Notification from "@/data/models/Notification.model";
 import CheckoutSession from "@/data/models/CheckoutSession.model";
 import Invoice from "@/data/models/Invoice.model";
 import MerchantAccount from "@/data/models/MerchantAccounts.model";
+import Plan from "@/data/models/Plans.model";
 import Subscription from "@/data/models/Subscription.model";
 import Tenant from "@/data/models/Tenants.model";
 import Transaction from "@/data/models/Transactions.model";
@@ -32,6 +34,7 @@ import { combineMigrations } from "./combineMigrations";
 import { moveReservedWorkspaceSlugsMigration } from "./moveReservedWorkspaceSlugs";
 import { notificationDedupIndexMigration } from "./notificationDedupIndex";
 import { planInvoiceIndexMigration } from "./planInvoiceIndex";
+import { saveSoldPlanContentsMigration } from "./saveSoldPlanContents";
 import { storeProviderSubscriptionIdsMigration } from "./storeProviderSubscriptionIds";
 import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
 
@@ -46,6 +49,7 @@ const coreMigrations: readonly Migration[] = [
         merchantAccounts: MerchantAccount.collection,
     })),
     moveReservedWorkspaceSlugsMigration(() => Tenant.collection),
+    saveSoldPlanContentsMigration(() => ({ sales: AppliedPlan.collection, plans: Plan.collection })),
     planInvoiceIndexMigration(() => Invoice.collection),
 ];
 

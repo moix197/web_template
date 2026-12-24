@@ -22,6 +22,8 @@ export interface AppliedPlanDoc {
     taxSnapshot: number;
     discountSnapshot: number;
     currency: string;
+    /** What the plan included when it was sold (`lib/soldPlanContents.ts`). Missing on a sale whose plan is unknown. */
+    planContents?: { savedAt: Date; originalUnknown?: true } & Record<string, unknown>;
 
     // Calculated pricing
     totalPrice: number; // Calculated from basePrice + tax - discount
@@ -79,6 +81,7 @@ const AppliedPlanSchema = new Schema<AppliedPlanDoc>(
             enum: ["USD", "EUR", "ARS"],
             default: "USD",
         },
+        planContents: { type: Schema.Types.Mixed },
 
         totalPrice: { type: Number, required: true, min: 0 },
 

@@ -3,6 +3,7 @@ import { createLlmClient, resolveMaxInputChars, validateResponse } from "@moix19
 import { getAiEmailConfig } from "../config";
 import { classifyIntent } from "./intentClassifier";
 import { buildContext } from "./contextBuilder";
+import { limitContextData, resolveContextRules } from "./contextRules";
 import { generateDraft } from "./draftGenerator";
 import type { DraftGeneratorParams } from "./draftGenerator";
 import { preClassify } from "./preClassifier";
@@ -215,7 +216,7 @@ function buildFittedDraftParams(
             body: "",
             attachments,
         },
-        contextData: contextSnapshot,
+        contextData: limitContextData(contextSnapshot, resolveContextRules(pipelineConfig, industry)),
         tone: pipelineConfig.toneInstructions[industry] ?? "Respond professionally and helpfully.",
         businessName: tenant?.name ?? tenant?.businessName ?? "Our Business",
         language: draft.detectedLanguage ?? "en",

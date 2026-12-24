@@ -24,7 +24,7 @@ export interface AiEmailConfigShape {
     skipIntents: AiIntent[];
     contextCategories: Record<string, IndustryContextMap>;
     toneInstructions: Record<string, string>;
-    /** By [industry][category]: which records belong to the sender. */
+    /** By [industry][category]: which records belong to the sender, and what a draft gets of them. */
     industryContextScopes: Record<string, Record<string, ContextScopeRule>>;
     confidenceThreshold: number;
     maxBodyChars: number;
