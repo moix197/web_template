@@ -4,21 +4,59 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
-## 1.0.0 (not released yet)
+## 1.0.0 (December 2026)
 
 The first version that apps can start from and be updated from.
 
+### Templates and apps
+
 - **A place for the app.** Brand, colours, landing page, menus, icons, industries, roles, data models, payments, jobs, migrations, plans, languages, headers and own API routes live in the product folder. From this version on the template does not change it.
+- **A neutral example.** The product folder holds a small example app, "Services", with orders and visits. The wedding product and the gyms industry are no longer part of the template.
 - **A boundary check.** `npm run check:template` and CI say when an app changed core without recording it.
 - **Updates as pull requests.** New versions arrive by themselves with their changelog, new settings and migrations.
 - **A script for a new startup**, `npm run new:startup`.
 - **The secret scan** covers every new commit of every push, also those that arrive through a merge, a force push or a new branch, and once a week the whole history.
 
+### New for the people who use the app
+
+- **Daily summary email** of unread notifications, in the reader's language. Each person can switch it off, in their settings or from the email. It is on unless `ENABLE_NOTIFICATION_DIGEST` is `false`.
+- After signing in, people reach the dashboard page they had asked for.
+- A workspace that cannot be opened says why, and offers the other workspaces and a way to log out.
+- Button texts can be read on any brand colour, in light and dark. They turn white or black by themselves.
+- The titles of the home boxes and the texts next to the sign-in form can be in English and Spanish.
+
+### Repaired
+
+- **MercadoPago renewals are recorded.** Before, every renewal failed. **Test it in MercadoPago's sandbox before you sell subscriptions with it.**
+- **Payments:** an invoice is charged once, also when two tabs pay at the same moment or the app stops halfway. After a declined card it can be paid again. PayPal charges a plan at its own price and period.
+- **Plan changes:** scheduling and cancelling a downgrade no longer get in each other's way, and a plan that nobody bills any more ends on its date.
+- **Forms:** expenses can be created again. The add-on, plan and book page forms only offer choices the database accepts. An optional "pick a record" field may stay empty.
+- A plan sold twice at the same instant creates its items once.
+- Viewers and other limited roles can open the dashboard.
+- Links in task emails and notifications open the task.
+- Writing to a category that does not exist answers "not found".
+
+### An app that is older than this version must
+
+Follow "An app that is older than version 1" in `docs/template-updates.md`, and then:
+
+- **Decide whether it still needs gyms.** Its industry, roles and home page left core. An app with gym workspaces moves them into its product folder first. Without them such a workspace cannot be opened; its data stays.
+- **Bring its own tests in line:** those that expect gyms, and those that compare a core form with a stored copy.
+- **Look at its buttons.** Their text may have turned from white to black, or the other way round.
+- **Expect plans per day and per week to be gone from the plan form.** They could never be saved.
+- **Tell the owner of a workspace whose address was `workspaces`, `acceptinvite`, `settings` or `profile`** that it moved to, for example, `settings-1`. The app's log names each one.
+- **Add `PAYMENT.CAPTURE.DECLINED`** to its PayPal webhook, and "Plans and subscriptions" as well as "Payments" to its MercadoPago webhook.
+- **Allow the MCP server again** on each developer's computer: it is now called `web-template`.
+
 **New settings**
 
 - `TEMPLATE_UPDATE_CLIENT_ID`, `TEMPLATE_UPDATE_PRIVATE_KEY` and optionally `TEMPLATE_UPDATE_BRANCH`, in the app's GitHub settings: switch the updates on.
 - `CODEQL_ENABLED`, in GitHub, optional: only for a private app whose GitHub plan includes code scanning.
+- `ENABLE_NOTIFICATION_DIGEST` (default `true`) and `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (default every 15 minutes from 9:00 to 11:45 UTC): the daily summary.
 
 **Migrations**
 
-- `2026-12-14-unset-comment-emails`, `2026-12-23-notification-dedup-index` and `2026-12-23-store-provider-subscription-ids`. A new database has nothing to change.
+They run by themselves, once, when the app starts. A new database has nothing to change.
+
+- `2026-12-14-unset-comment-emails`, `2026-12-23-notification-dedup-index` and `2026-12-23-store-provider-subscription-ids`: an app may have run these already.
+- `2026-12-24-move-reserved-workspace-addresses`: gives a workspace a new address when its old one belongs to a page of the app.
