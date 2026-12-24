@@ -10,6 +10,7 @@ export default defineConfig({
     test: {
         globals: true,
         globalSetup: ["../../packages/test-utils/src/db/globalSetup.ts"],
+        setupFiles: ["./vitest.product.setup.ts"],
         environment: "node",
         include: ["src/__tests__/integration/**/*.test.ts"],
         // First run downloads the mongodb-memory-server binary.

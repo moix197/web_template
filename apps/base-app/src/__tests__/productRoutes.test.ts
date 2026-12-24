@@ -4,6 +4,9 @@ import path from "node:path";
 import type { RouteConfig } from "@moix197/next-server";
 import { featureForRoute, PRODUCT_ROUTE_FEATURES, ROUTE_FEATURES } from "@/lib/industryFeatures";
 
+// The app's real settings, not the empty ones core's tests get
+vi.unmock("@moix197/product");
+
 // The product's own API routes: each method goes through `customApiHandler` with
 // sign-in, workspace, permission and rate limit, and each folder is in `settings.routes`.
 

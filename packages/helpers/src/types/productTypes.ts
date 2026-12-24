@@ -64,7 +64,7 @@ export interface ProductCategoryField {
     readonly placeholder?: LocalizedText;
     readonly helperText?: LocalizedText;
     /** For `select`. */
-    readonly options?: readonly FieldOption[];
+    readonly options?: readonly Exclude<FieldOption, string>[];
     /** Also a column of the list. */
     readonly inTable?: boolean;
 }

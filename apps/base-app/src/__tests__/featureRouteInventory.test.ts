@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { RequestContext } from "@moix197/next-server";
@@ -11,6 +11,9 @@ import {
     featureGateMiddleware,
     type RouteFeature,
 } from "@/lib/industryFeatures";
+
+// The app's real settings: its own route folders are in the inventory too
+vi.unmock("@moix197/product");
 
 // Every API route is mapped to a feature (or "none"), and every feature route
 // is actually gated: through customApiHandler (featureGateMiddleware), and
