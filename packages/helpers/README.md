@@ -71,7 +71,7 @@ Startup report (never logs values):
 
 ### `hookCondition.ts` — `isHookConditionMet` / `isHookValueEmpty`
 
-`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). `in: [...]` needs the value to `===` one entry (an empty list is never met), e.g. `{ path: "industry", in: ["weddings", "gyms"] }`. Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
+`isHookConditionMet(condition: HookCondition, values: unknown, fallback?: unknown): boolean` evaluates a hook action's `condition`: `condition.path` is read from `values`, then (only when absent there) from `fallback` (the user context). `equals` compares with `===`; `exists: true` needs a non-empty value, `exists: false` an empty one (`isHookValueEmpty`: undefined, null, `""`, `[]`). `in: [...]` needs the value to `===` one entry (an empty list is never met), e.g. `{ path: "industry", in: ["workshop", "kiosk"] }`. Pure; shared by the hook engine (`runConfigActions`) and the mailer's `handleEmailHook` so both gate an action the same way.
 
 ### `safeRelativePath.ts` — `isSafeRelativePath` / `toSafeRelativePath`
 
@@ -598,7 +598,7 @@ import { parseFiltersAndSort } from "@moix197/helpers";
 
 const filtersParam = JSON.stringify({
     _dateFilter: "upcoming",
-    title: "wedding",
+    title: "repair",
 });
 
 const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam, {
@@ -607,7 +607,7 @@ const { filterQuery, sortObject } = parseFiltersAndSort(filtersParam, {
 });
 // filterQuery:
 // {
-//   title: { $regex: "wedding", $options: "i" },
+//   title: { $regex: "repair", $options: "i" },
 //   $and: [{
 //     eventDate: { $gte: <now> },
 //     status: { $nin: ["cancelled", "completed"] },
@@ -1282,7 +1282,7 @@ export const AI_DRAFT_PIPELINE_STATUSES = [
 
 #### `INTEREST_USER_TRANSITIONS`
 
-`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Used as `allowedTransitions` by the `interests` `validateStatusTransition` hook.
+`Partial<Record<RequestStatus, RequestStatus[]>>` (in `src/types/statusTypes.ts`): an interest (application) is answered once, `pending → accepted | declined`. Every other status is terminal and there is no self-transition, so re-sending `accepted` cannot re-run the `onAcceptance` parent hooks, notifications and emails. Meant as the `allowedTransitions` of a `validateStatusTransition` hook.
 
 #### `resolveInlineDraftBranch`
 

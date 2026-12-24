@@ -42,7 +42,7 @@ describe("stored payment records", () => {
         new model({ parentModel }).validate().then(() => [], ({ errors }: { errors: object }) => Object.keys(errors).filter((path) => path === "parentModel"));
 
     it("accept the app's own parents next to core's, and nothing else", async () => {
-        for (const parent of ["books", "gymMemberships", "repairs"]) expect(await problems(basicModels.payments, parent), parent).toEqual([]);
+        for (const parent of ["books", "repairs"]) expect(await problems(basicModels.payments, parent), parent).toEqual([]);
         for (const parent of ["Tenant", "Repair"]) expect(await problems(basicModels.subscriptions, parent), parent).toEqual([]);
         expect(await problems(basicModels.payments, "invoices")).toEqual(["parentModel"]);
         expect(await problems(basicModels.subscriptions, "Invoice")).toEqual(["parentModel"]);

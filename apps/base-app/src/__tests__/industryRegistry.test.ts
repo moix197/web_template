@@ -1,8 +1,8 @@
 /**
  * Industry registry (plans/in-progress/industry-registry.md, Phase 1).
  *
- * The industries are the example app's (`exampleApp/`); this app's own entries
- * are pinned in `product/industryRegistry.test.ts`. The registry modules are
+ * The industries are the example app's (`exampleApp/`). The registry
+ * modules are
  * loaded dynamically inside each test that needs them.
  */
 import { afterAll, describe, expect, it } from "vitest";
@@ -98,7 +98,7 @@ describe("derived config map", () => {
 
     // Legacy and unknown industries have no features (industry-features C01):
     // the common keys minus every feature category, never throws.
-    it.each(["lovebooks", "custom", "wedding"])("legacy / unknown industry %j: common keys without feature categories", (industry) => {
+    it.each(["lovebooks", "custom", "unknown"])("legacy / unknown industry %j: common keys without feature categories", (industry) => {
         const featureCategories = INDUSTRY_FEATURES.flatMap((feature) => FEATURE_CATEGORIES[feature]);
         const map = getConfigByCategory(industry);
         expect(Object.keys(map)).toEqual(COMMON_KEYS.filter((key) => !featureCategories.includes(key)));
@@ -120,7 +120,7 @@ describe("derived config map", () => {
         expect(getHomeConfig("workshop")).toBe(workshopHome);
         expect(getHomeConfig("kiosk")).toBeNull();
         expect(getHomeConfig("system")).toBe(homeSystem);
-        for (const industry of ["lovebooks", "custom", "wedding", "", undefined]) {
+        for (const industry of ["lovebooks", "custom", "unknown", "", undefined]) {
             expect(getHomeConfig(industry), String(industry)).toBeNull();
         }
     });

@@ -124,7 +124,7 @@ Both notification paths rely on `buildNotifications` from `@moix197/server-helpe
 
 ## Per-Integration AI Context
 
-Tenants can attach custom AI instructions to each email integration via the `aiContexts` collection (scope/scopeId pattern). These instructions are injected into the LLM prompt alongside the industry tone, allowing per-integration customization (e.g., "Always mention our wedding packages", "Respond formally").
+Tenants can attach custom AI instructions to each email integration via the `aiContexts` collection (scope/scopeId pattern). These instructions are injected into the LLM prompt alongside the industry tone, allowing per-integration customization (e.g., "Always mention our service packages", "Respond formally").
 
 **How it flows through the pipeline:**
 

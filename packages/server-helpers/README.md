@@ -16,7 +16,7 @@ The core engine that powers all lifecycle hooks (`beforeNew`, `afterNew`, `befor
 |---|---|
 | `runConfigActions(options)` | Main entry point. Executes an array of hook configs against a set of values. Supports atomic transactions via optional `session` parameter. Returns `{ resultValues, sideEffects }` (`RunConfigActionsResult`). Options: `RunConfigActionsOptions<TModels>` (`config: readonly HookAction[]`, `getCb: HookReadInput` (a `HookRead`, or a db read typed for its own query shape, checked bivariantly), `cb?: HookWrite<TModels>`, `user?: HookUserContext`). Untyped config lists are narrowed first with the exported `isHookActionEntry(entry): entry is HookAction` (the same test the engine uses to skip non-actions). Dispatch is a `switch (action.type)`; unknown types are skipped (compile-time `never` check only). |
 | `buildValuesFromConfig(ruleConfig, workingValues, user?, getCb?, models?, session?)` | Resolves a single `addValue` hook config: merges `staticValues`, `userValues`, `insertedItemValues`, `fromDbValues`, and `modifiedValues` into the working document. |
-| `runFieldListHooks(options)` | Runs hooks defined inside `fieldList` / `arrayList` sections (e.g., `beforeUpdate` on individual array entries like deliverable versions). |
+| `runFieldListHooks(options)` | Runs hooks defined inside `fieldList` / `arrayList` sections (e.g., `beforeUpdate` on individual array entries like document versions). |
 | `executeSideEffects(sideEffects: readonly HookSideEffect[], { itemData, changedFields?, user?, models?, broadcastCb? })` | Fires deferred side-effects (emails, broadcasts, notifications, scheduled jobs) after the transaction commits. |
 | `interpolateString(template, values)` | Replaces `{fieldName}` placeholders in a string with values from an object. Used for dynamic titles, email bodies, etc. |
 
@@ -77,21 +77,21 @@ Each hook in a config array has a `type` field that determines its behavior:
 ```typescript
 {
     type: "newItemsFromArray",
-    category: "shoot_sessions",
-    modelKey: "shoot_sessions",
+    category: "visits",
+    modelKey: "visits",
     triggerAfterHooks: true,
     sourceFromDb: {
         name: "plans",
         dynamicData: [{ key: "_id", value: "planId" }],
-        arrayField: "includedSessions",
+        arrayField: "includedVisits",
     },
-    staticValues: { scope: "projects" },
+    staticValues: { scope: "orders" },
     insertedItemValues: { scopeId: "scopeId", tenantId: "tenantId" },
-    arrayEntryValues: { label: "label", kind: "kind" },
-    repeatByField: "quantity",  // Optional: create N copies per entry
+    arrayEntryValues: { title: "title" },
+    repeatByField: "times",  // Optional: create N copies per entry
 }
 ```
-When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire recursively (e.g., shoot session creates a filming task). The entire tree runs atomically via session threading.
+When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire recursively (e.g., a visit creates a task). The entire tree runs atomically via session threading.
 
 **`updateItem`** — Update a related item matching a filter. Its values are plain fields: a database operator (`$push`, `$inc`) is refused and the save fails.
 ```typescript
@@ -100,11 +100,11 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
     category: "projects",
     itemId: "_id",                    // Direct ID match, OR
     filter: { _id: "linkedTaskId" },  // Filter-based match
-    insertedItemValues: { dataId: "weddingsId" },
-    staticValues: { dataModel: "Wedding" },
+    insertedItemValues: { dataId: "visitsId" },
+    staticValues: { dataModel: "Visit" },
 }
 ```
-`insertedItemValues` values ending in `Id` (`weddingsId`) are `<category>Id` references to an item inserted earlier in the same hook run, resolved on both the transactional and the sequential path; an unresolvable one throws (a placeholder is never written). The sequential path (one operation, or no `transactionCb`) keeps each insert's `modelKey`.
+`insertedItemValues` values ending in `Id` (`visitsId`) are `<category>Id` references to an item inserted earlier in the same hook run, resolved on both the transactional and the sequential path; an unresolvable one throws (a placeholder is never written). The sequential path (one operation, or no `transactionCb`) keeps each insert's `modelKey`.
 
 **`preventDuplicateCreate`** — Idempotency guard that checks for existing records before insert. Place in `beforeNew`. String `matchFields` values are paths (`user.` / `userTenant.` on the user context, others on the item); non-strings are literals. Every match field is required: an absent or empty value rejects the create (it never falls back to the path string).
 ```typescript
@@ -124,7 +124,7 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 {
     type: "validateStatusTransition",
     triggerFields: ["status"],
-    category: "applied_deliverables",
+    category: "documents",
     field: "status",
     lookupFilter: { _id: "_id" },
     allowedTransitions: {
@@ -149,14 +149,14 @@ When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire rec
 }
 ```
 
-**`atomicVersionCreate`** — Increment a version counter and push a new version entry to an array. Used for deliverable versioning.
+**`atomicVersionCreate`** — Increment a version counter and push a new version entry to an array. Used for document versioning.
 ```typescript
 {
     type: "atomicVersionCreate",
     triggerFields: ["status"],
     condition: { path: "status", equals: "revision" },
-    category: "applied_deliverables",
-    modelKey: "applied_deliverables",
+    category: "documents",
+    modelKey: "documents",
     maxVersions: 20,
 }
 ```
@@ -200,7 +200,7 @@ Any hook can include a `condition` to conditionally skip execution:
 ```typescript
 {
     type: "newItem",
-    condition: { path: "meta.shootSessionId", exists: true },  // Only run if field exists
+    condition: { path: "meta.visitId", exists: true },  // Only run if field exists
     // ...
 }
 {

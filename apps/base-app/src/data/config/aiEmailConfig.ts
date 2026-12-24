@@ -49,24 +49,10 @@ const aiEmailConfig: AiEmailConfigShape = {
     skipIntents: ["spam", "vendor_outreach", "calendar_invite", "newsletter", "unrelated"],
 
     // Per-industry, per-intent: which DB categories to query for context
-    contextCategories: {
-        ...product.contextCategories,
-        gyms: {
-            inquiry: ["contacts", "applied_plans"],
-            booking_request: ["contacts", "applied_plans"],
-            follow_up: ["contacts", "applied_plans"],
-            payment_question: ["contacts", "applied_plans", "invoices"],
-            cancellation: ["contacts", "applied_plans"],
-            complaint: ["contacts"],
-            feedback: ["contacts"],
-        },
-    },
+    contextCategories: product.contextCategories,
 
     // Per-industry tone guidance for draft generation (Stage 2)
-    toneInstructions: {
-        ...product.toneInstructions,
-        gyms: "Respond in a friendly and motivating tone. Keep it concise and action-oriented.",
-    },
+    toneInstructions: product.toneInstructions,
 
     industryContextScopes: product.contextScopes,
 
