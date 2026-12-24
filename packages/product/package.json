@@ -1,0 +1,26 @@
+{
+    "name": "@moix197/product",
+    "type": "module",
+    "version": "0.0.1",
+    "private": true,
+    "description": "App-owned folder: this app's brand, colours and texts, and what it adds to core (industries, roles, jobs, migrations)",
+    "main": "index.ts",
+    "sideEffects": ["**/*.css"],
+    "exports": {
+        ".": "./index.ts",
+        "./faq": "./faq.tsx",
+        "./headers": "./headers.mjs",
+        "./landing": "./landing.ts",
+        "./navigation": "./navigation.ts",
+        "./server": "./server.ts",
+        "./theme.css": "./theme.css"
+    },
+    "scripts": {
+        "lint": "eslint .",
+        "typecheck": "tsc --noEmit --incremental false -p ."
+    },
+    "dependencies": {
+        "@moix197/helpers": "*",
+        "@react-icons/all-files": "^4.1.0"
+    }
+}

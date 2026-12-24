@@ -67,7 +67,7 @@ The JWT only proves a past sign-in. Every server path that grants access re-read
 - `getVerifiedSessionUser({ req, secret?, models?, checkIfItemExistsOnDb? })` — `getAuthToken` + `verifySessionUser`. Use it (or `requireUserWithRole`) wherever a route trusts the session identity; never `getAuthToken` alone. Defaults come from `setAuthConfig`.
 - `isBannedSystemRole(role)` — the single ban rule, also used by the `signIn` callback and `/api/auth/verify-otp` so banned users cannot mint a new session.
 
-Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The proxy middleware (`authorized` callback, base-app `proxy.ts`) does not query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on ban / membership change by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`).
+Call-site rules: API routes use `routeConfig.auth` / `requireUserWithRole` (which calls `getVerifiedSessionUser`); non-guard routes (e.g. `/api/auth/pwa-bridge/complete` and `/context`) call `getVerifiedSessionUser` directly. The proxy middleware (`authorized` callback, base-app `proxy.ts`) does not query Mongo and is only a coarse redirect gate; it returns no data. Open Socket.io connections are authorized at handshake (via the guarded `/api/getUserTenantForSocket`) and are dropped on membership change or user deletion by the `disconnectRealtimeUser` hook (realtime server `POST /disconnect`), and after a system ban by the periodic re-check.
 
 #### Session policy (`src/server/sessionPolicy.ts`)
 - `resolveSessionMaxAgeSeconds(raw?)` / `resolveRoleRefreshSeconds(raw?)` — parse the env values above (positive integers, else defaults).
@@ -83,7 +83,7 @@ Magic-link lifetime from `MAGIC_LINK_TTL_MINUTES` (default 30 min). `authorizeMa
 Backs `POST /api/realtime/sessions` (base-app), called by the realtime server's periodic re-check (Docker mode).
 - `isRealtimeServerAuthorized(header, secret)` — constant-time `x-ws-secret` check; `false` when `WS_SECRET` is unset or shorter than 32 chars.
 - `parseRealtimeSessionBatch(body)` — `{ sessions: [{ userId, userTenantId, tenantId }] }`, 1..`MAX_REALTIME_SESSION_BATCH` (100) entries, every id an ObjectId string; else `null`.
-- `isRealtimeSessionAdmissible({ user, membership, tenantExists })` — the one realtime admission rule, applied by both the socket handshake (`/api/getUserTenantForSocket`) and the re-check: user exists and is not `banned`, system role in `REALTIME_SYSTEM_ROLES`, membership `active` with a tenant role in `REALTIME_TENANT_ROLES`, tenant exists. `realtimeAdmissionFromAuth({ userToken, userTenant })` builds its input from a guard result; the handshake route's `systemRoles` / `tenantRoles` are the same two lists.
+- `isRealtimeSessionAdmissible({ user, membership, tenantExists })` — the one realtime admission rule, applied by both the socket handshake (`/api/getUserTenantForSocket`) and the re-check: user exists and is not `banned`, system role in `REALTIME_SYSTEM_ROLES`, membership `active` with a tenant role in `realtimeTenantRoles()` (every registry role that holds at least one permission), tenant exists. `realtimeAdmissionFromAuth({ userToken, userTenant })` builds its input from a guard result; the handshake route's `systemRoles` / `tenantRolesFrom` are the same two lists.
 - `findInvalidRealtimeSessions(sessions, { models, getDataFromDb })` — the `userTenantId`s to disconnect: no `active` membership with that `_id` + `userId` + `tenantId` (query always filtered by `tenantId` and `status`), or `isRealtimeSessionAdmissible` false (deleted/banned user, refused system or tenant role, tenant missing). 3 batched `$in` queries; throws on DB failure (route answers 503 = no verdict).
 
 #### `requireUserWithRole(params)`
@@ -93,7 +93,8 @@ Key params:
 - `req: Request`
 - `allowedSystemRoles?`, `allowedTenantRoles?`, `requiredPermissions?`
 - `category: string` — **always `"userTenants"`**
-- `data?: { tenantId?: string }`
+- `data?: { tenantId?: string }` — pass it only together with `allowedTenantRoles` or `requiredPermissions`. A `tenantId` with neither throws a misconfiguration error: nothing would check the membership, so the call would only look tenant-scoped. Operator routes use `requireSystemOwner` (base-app `lib/billingAdmin.ts`), which checks an owner membership of the SYSTEM tenant.
+- `scopedGrantCovers?` — a role may hold a permission only under some parents (`fieldPermissions.comments.read = { tasks: ["*"] }`). That passes for exactly `comments:read` on a `read` action. List another required permission here only when the route checks the parent item itself (upload does)
 - `models`, `populate`, `checkIfItemExistsOnDb`
 - `secret?` — defaults to `config.secret`
 
@@ -130,7 +131,7 @@ Set/read the process-wide auth config (industry role registry, `basicConfigs`, `
 ### Client-side
 
 #### `<AuthProvider>`
-Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`).
+Wraps the app with next-auth's `SessionProvider` (configured with `refetchOnWindowFocus: false`, `refetchInterval: 0`). `session?` (`ClientSession`): the session the server already read for this page; without it the browser requests `/api/auth/session`. Opening a page with another user than before makes other open tabs read their session again (`SignedInUserAnnouncer`).
 
 #### `<UserSessionDataContainer>` + `UserSessionDataContext`
 Exposes `{ session, isLoading, update }` (`UserSessionContextValue`) to the component tree via React context; the context value is `UserSessionContextValue | null` (`null` outside the container).
@@ -157,13 +158,13 @@ Signs out with `redirectTo: buildLoginUrl(current path + query)`, i.e. `/login?c
 `/login?callbackUrl=<encoded path>` when `currentPath` passes `isSafeRelativePath` (`@moix197/helpers`: one leading `/`, no `//`, backslash or control characters) and is not the login page itself; plain `/login` otherwise. The login page re-validates `callbackUrl` with `toSafeRelativePath`, so no open redirect.
 
 #### `<SessionInvalidationListener onSessionInvalid? />`
-Client component; mount once inside an authenticated layout (base-app: `app/dashboard/layout.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.
+Client component; mount once inside an authenticated layout (base-app: `components/dashboard/DashboardShell.tsx`). While mounted it registers `onSessionInvalid` (default `signOutToLogin`) with `setSessionInvalidHandler` (`@moix197/base-ui`), so any 401 `session_invalid` response seen by `getCall` / `postCall` (hence `useDashboardData`) signs the user out once per page load. Renders nothing.
 
 ### Middleware
 
 `packages/web_auth/src/middleware.ts` exports the v5 `auth` middleware built from `authConfig` (Node.js runtime proxy: the session secret derivation uses `node:crypto`). `apps/base-app/src/proxy.ts` (Next.js proxy) default-exports it and sets `config.matcher` (`/dashboard/:path*`).
 
-The `authorized` callback simply checks `!!auth?.user` — unauthenticated requests to matched routes are redirected to `/login`. It does not query Mongo, so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
+The `authorized` callback checks `!!auth?.user` and, when signed in, passes the page its own path and query in the `x-request-path` request header (`REQUEST_PATH_HEADER`, `src/requestPath.ts`), overwriting any value the client sent. Layouts have no other way to read the path; it says what was asked for, never what is allowed. Unauthenticated requests to matched routes are redirected to `/login`. It does not query Mongo, so a banned user with an unexpired cookie still passes this redirect gate; every data-returning handler behind it is DB-verified per request.
 
 ---
 
@@ -180,7 +181,7 @@ uiStrings.auth.logOut[locale]            // "Log out" / "Cerrar sesión"
 ```
 
 - `useLocale()` must only be called inside Client Components (`'use client'` directive required).
-- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/components/dashboard/DashboardShell.tsx`.
 
 ## Types (`src/types.ts`)
 

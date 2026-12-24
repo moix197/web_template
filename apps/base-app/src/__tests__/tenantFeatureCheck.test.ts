@@ -27,8 +27,8 @@ function makeDeps(rows: Array<{ industry?: string | null }> | null): TenantFeatu
 }
 
 describe("createTenantFeatureCheck", () => {
-    it("is true for a tenant whose industry has the feature (weddings)", async () => {
-        const deps = makeDeps([{ industry: "weddings" }]);
+    it("is true for a tenant whose industry has the feature (workshop)", async () => {
+        const deps = makeDeps([{ industry: "workshop" }]);
         await expect(createTenantFeatureCheck("gmail", deps)(TENANT)).resolves.toBe(true);
         expect(deps.getDataFromDb).toHaveBeenCalledTimes(1);
         expect(deps.getDataFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "tenants", data: { _id: TENANT } }));
@@ -43,7 +43,7 @@ describe("createTenantFeatureCheck", () => {
     });
 
     it.each(["", "not-an-id", "0000000000000000000000zz"])("is false for malformed id %j without a DB call", async (id) => {
-        const deps = makeDeps([{ industry: "weddings" }]);
+        const deps = makeDeps([{ industry: "workshop" }]);
         await expect(createTenantFeatureCheck("gmail", deps)(id)).resolves.toBe(false);
         expect(deps.getDataFromDb).not.toHaveBeenCalled();
     });
@@ -55,7 +55,7 @@ describe("createTenantFeatureCheck", () => {
     });
 
     it("reads again on every call (no cache)", async () => {
-        const deps = makeDeps([{ industry: "weddings" }]);
+        const deps = makeDeps([{ industry: "workshop" }]);
         const check = createTenantFeatureCheck("gmail", deps);
         await check(TENANT);
         await check(TENANT);
@@ -66,7 +66,7 @@ describe("createTenantFeatureCheck", () => {
 describe("isBillingEnabledForIndustry", () => {
     it("is false only for a known billing-off industry", () => {
         expect(isBillingEnabledForIndustry("poc_a")).toBe(false);
-        expect(isBillingEnabledForIndustry("weddings")).toBe(true);
+        expect(isBillingEnabledForIndustry("workshop")).toBe(true);
     });
 
     it.each(["lovebooks", "custom", "not_registered", null, undefined, 42])("treats legacy/unknown %j as billing on", (industry) => {

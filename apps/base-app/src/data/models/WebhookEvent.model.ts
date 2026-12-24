@@ -1,4 +1,4 @@
-import mongoose, { Schema, Types } from "mongoose";
+import mongoose, { Schema, Types, type InferSchemaType, type Model } from "mongoose";
 
 const WebhookEventSchema = new Schema(
     {
@@ -48,7 +48,7 @@ WebhookEventSchema.index(
     { expireAfterSeconds: 60 * 60 * 24 * 90 }
 );
 
-const WebhookEventModel =
+const WebhookEventModel: Model<InferSchemaType<typeof WebhookEventSchema>> =
     mongoose.models.WebhookEvent ||
     mongoose.model("WebhookEvent", WebhookEventSchema);
 

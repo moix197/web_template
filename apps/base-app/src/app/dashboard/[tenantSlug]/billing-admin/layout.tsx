@@ -5,10 +5,13 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { setupAuth } from "@/config/setupAuth";
 import { requireBillingOperator } from "@/lib/billingAdmin";
 
 export default async function BillingAdminLayout({ children }: { children: ReactNode }) {
     const requestHeaders = await headers();
+    // Only API routes set the auth config up; a page has its own copy of the module.
+    setupAuth();
     try {
         await requireBillingOperator(new Request("http://localhost/dashboard/billing-admin", { headers: requestHeaders }));
     } catch {

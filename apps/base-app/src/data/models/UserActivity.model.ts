@@ -1,4 +1,6 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
+import { ActivityOutcomeValues, type ActivityOutcome } from "@moix197/helpers/src/types/statusTypes";
+import { keepRecords } from "../../lib/keptRecords";
 
 export interface UserActivityDoc {
     _id: Types.ObjectId;
@@ -10,6 +12,8 @@ export interface UserActivityDoc {
     source: "server" | "client";
     requestId?: string;
     durationMs?: number;
+    /** Absent on client events. */
+    outcome?: ActivityOutcome;
     metadata?: Record<string, unknown>;
     recordedAt: Date;
     createdAt: Date;
@@ -46,6 +50,7 @@ const UserActivitySchema = new Schema<UserActivityDoc>(
         },
         requestId: { type: String, default: null },
         durationMs: { type: Number },
+        outcome: { type: String, enum: ActivityOutcomeValues },
         metadata: { type: Schema.Types.Mixed },
         recordedAt: { type: Date, required: true, default: Date.now },
     },
@@ -64,7 +69,10 @@ UserActivitySchema.index({ requestId: 1 }, { sparse: true });
 // TTL index: auto-delete records after 90 days (7,776,000 seconds)
 UserActivitySchema.index({ recordedAt: 1 }, { expireAfterSeconds: 7776000 });
 
-const UserActivity =
+// Written once, never changed or deleted by the app
+UserActivitySchema.plugin(keepRecords, { fixed: "all" });
+
+const UserActivity: Model<UserActivityDoc> =
     models.UserActivity ||
     model<UserActivityDoc>("UserActivity", UserActivitySchema);
 

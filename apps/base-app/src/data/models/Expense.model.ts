@@ -1,6 +1,6 @@
 // models/Expense.model.ts
 import mongoose from "mongoose";
-import type { HydratedDocument, Types as MongooseTypes } from "mongoose";
+import type { HydratedDocument, Types as MongooseTypes, InferSchemaType, Model } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
@@ -114,5 +114,6 @@ expenseSchema.pre<HydratedDocument<ExpenseSeqIdFields>>("validate", async functi
     }
 });
 
-const Expense = models.Expense || model("Expense", expenseSchema);
+const Expense: Model<InferSchemaType<typeof expenseSchema>> =
+    models.Expense || model("Expense", expenseSchema);
 export default Expense;

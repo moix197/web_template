@@ -106,45 +106,45 @@ describe("generateExampleRows", () => {
 
     it("maps text fields with row-specific suffix", () => {
         const rows = generateExampleRows([textField], 2);
-        expect(rows[0].name).toBe("Example Plan name 1");
-        expect(rows[1].name).toBe("Example Plan name 2");
+        expect(rows[0]!.name).toBe("Example Plan name 1");
+        expect(rows[1]!.name).toBe("Example Plan name 2");
     });
 
     it("maps number fields with row-specific increment", () => {
         const rows = generateExampleRows([numberField], 2);
-        expect(rows[0].price).toBe(100);
-        expect(rows[1].price).toBe(101);
+        expect(rows[0]!.price).toBe(100);
+        expect(rows[1]!.price).toBe(101);
     });
 
     it("maps email fields with row-specific prefix", () => {
         const rows = generateExampleRows([emailField], 2);
-        expect(rows[0].email).toBe("user1@example.com");
-        expect(rows[1].email).toBe("user2@example.com");
+        expect(rows[0]!.email).toBe("user1@example.com");
+        expect(rows[1]!.email).toBe("user2@example.com");
     });
 
     it("cycles select field values across rows", () => {
         const rows = generateExampleRows([selectField], 3);
-        expect(rows[0].currency).toBe("USD");
-        expect(rows[1].currency).toBe("EUR");
-        expect(rows[2].currency).toBe("USD");
+        expect(rows[0]!.currency).toBe("USD");
+        expect(rows[1]!.currency).toBe("EUR");
+        expect(rows[2]!.currency).toBe("USD");
     });
 
     it("cycles searchableSelect field values across rows", () => {
         const rows = generateExampleRows([searchableSelectField], 2);
-        expect(rows[0].interval).toBe("once");
-        expect(rows[1].interval).toBe("month");
+        expect(rows[0]!.interval).toBe("once");
+        expect(rows[1]!.interval).toBe("month");
     });
 
     it("maps multiSearchableSelect fields to arrays cycling through options", () => {
         const rows = generateExampleRows([multiSearchableSelectField], 3);
-        expect(rows[0].roles).toEqual(["lead", "customer"]);
-        expect(rows[1].roles).toEqual(["customer", "vendor"]);
-        expect(rows[2].roles).toEqual(["vendor", "lead"]);
+        expect(rows[0]!.roles).toEqual(["lead", "customer"]);
+        expect(rows[1]!.roles).toEqual(["customer", "vendor"]);
+        expect(rows[2]!.roles).toEqual(["vendor", "lead"]);
     });
 
     it("maps multiValue fields without options to an empty array", () => {
         const rows = generateExampleRows([multiValueField], 1);
-        expect(rows[0].tags).toEqual([]);
+        expect(rows[0]!.tags).toEqual([]);
     });
 
     it("skips calculated fields", () => {
@@ -287,7 +287,7 @@ describe("generateCsvTemplate", () => {
             type: "text",
         };
         const csv = generateCsvTemplate([commaField], 1);
-        const dataLine = csv.split("\n")[1];
+        const dataLine = csv.split("\n")[1]!;
         expect(dataLine.startsWith('"')).toBe(true);
     });
 });

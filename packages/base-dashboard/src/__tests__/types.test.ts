@@ -71,6 +71,7 @@ describe("DashboardContextValue", () => {
             clearCategoryCache: () => undefined,
             getCategoryStatus: () => ({ phase: "idle" }),
             bulkFetch: async () => undefined,
+            retryFailedLists: () => {},
             optimisticUpdate: () => {},
         };
         expect(value.isLoading).toBe(false);
@@ -97,6 +98,7 @@ describe("DashboardContextValue", () => {
             clearCategoryCache: () => undefined,
             getCategoryStatus: () => ({ phase: "idle" }),
             bulkFetch: async () => undefined,
+            retryFailedLists: () => {},
             optimisticUpdate: () => {},
             tasks: [{ _id: "t1" }],
             anyOtherCategory: null,

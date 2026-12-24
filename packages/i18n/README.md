@@ -95,7 +95,9 @@ interpolate("Missing {{token}} here", {});
 > localStorage helpers (and the underlying `storage.ts` module) were removed. The
 > dashboard locale is now driven entirely by the DB-backed user preference via
 > `DashboardLocaleBridge` and `resolveLocaleFromPreference`. `LocaleProvider` no
-> longer accepts a `userId` prop — mount it as `<LocaleProvider>` with no props.
+> longer accepts a `userId` prop — mount it as `<LocaleProvider>`. Optional
+> `initialLocale` (default `"en"`): the saved locale, when the server already read it,
+> so the first render is in the right language.
 
 #### `resolveLocaleFromPreference(raw)`
 
@@ -167,10 +169,21 @@ isLocaleObject({});                            // false (empty)
 #### `SUPPORTED_LOCALES`
 
 ```ts
-const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"]
+const SUPPORTED_LOCALES: readonly string[]; // ["en", "es"] plus registered ones
 ```
 
-List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection.
+List of locale codes the platform actively supports. Used by `isLocaleObject` to anchor detection. In the app, import it from `@/config/languages`, which registers the product's languages first.
+
+#### `registerLanguages(languages)`
+
+```ts
+registerLanguages({
+    fr: { name: "Français", texts: { "common.save": "Enregistrer" } }, // adds a language
+    en: { texts: { "common.cancel": "Never mind" } },                  // replaces a core text
+});
+```
+
+Adds languages to `SUPPORTED_LOCALES` and `uiStrings`, keyed by the path in `uiStrings`. A text an added language leaves out shows in English. Throws for a path that does not exist, a new language without a `name` or a code that is not 2-3 lowercase letters. The browser, pages and API routes each hold their own copy, so the app calls it once per copy in `apps/base-app/src/config/languages.ts`. Texts written inside email code exist in English and Spanish only; other languages get the English one.
 
 ### Components
 
@@ -244,7 +257,7 @@ uiStrings.common.save[locale]
 | Namespace | Keys | Description |
 |---|---|---|
 | `common` | ~45 | Generic action labels (save, cancel, delete, loading, etc.). Phase 9.5 added filter/tab chrome (allItems, clear, clearAll, item, language, mine, newPrefix, past, previous, saving, search, switchToDark/LightMode, unknownUser, unsavedChanges, upcoming, user, etc.) |
-| `forms` | 14 | Form labels, placeholders, and helper text |
+| `forms` | 18 | Form labels, placeholders, and helper text |
 | `confirmDialog` | ~10 | Confirmation modal defaults (areYouSure, yesImSure, deleteComment, deleteThisFile, deleteThisPreset, etc.) |
 | `creation` | ~10 | Creation/bulk-create action labels (createNew, bulkCreate, plus Phase 9.5 aria-label keys for the bulk-create form/preview) |
 | `nav` | ~28 | Sidebar, topbar, and dashboard page chrome. Phase 9.5 added workspace/invite modal text, member filter labels, timeline aria, theme/language tooltips, etc. |

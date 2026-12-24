@@ -36,12 +36,12 @@ import { customApiHandler } from "@/lib/customApiHandler";
 import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import type { Model } from "mongoose";
 import type { VerificationTokenRecord, OtpSessionPayload } from "@/lib/verifyOtp";
 import { connectToDatabase, getDataFromDb, incrementItemFieldInDb } from "@moix197/db/server";
 import { findOrCreateUserByEmail } from "@/lib/userAccountResolver";
 import { userAccountDeps } from "@/lib/userAccounts";
-import { verifyOtpCode, type VerifyOtpDeps, type VerifyOtpResult } from "@/lib/verifyOtp";
+import { hashOtpCode } from "@/lib/otpCodeHash";
+import { verifyOtpCode, type VerifyOtpDeps } from "@/lib/verifyOtp";
 import { encode as encodeJwt } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import { resolveSessionMaxAgeSeconds } from "@moix197/auth/src/server/sessionPolicy";
@@ -88,15 +88,12 @@ async function handleVerifyOtp(req: Request) {
     // After the secret check, so a config error keeps precedence.
     const { email, otpCode } = parseRequestBody(verifyOtpBody, body, verifyOtpBodyError);
 
-    // basicModels values form a union of heterogeneous Model types,
-    // so indexing widens method overloads into an incompatible union.
-    // Narrow to a single Model type for these raw deletes (no db helper
-    // deletes by an arbitrary filter / many documents).
-    const verificationTokens =
-        basicModels["verificationTokens"] as Model<VerificationTokenRecord>;
+    // Raw deletes: no db helper deletes by an arbitrary filter / many documents.
+    const { verificationTokens } = basicModels;
 
     // Wire up dependencies for the pure verification function
     const deps: VerifyOtpDeps = {
+        hashOtpCode: (emailAddr, code) => hashOtpCode(emailAddr, code, secret),
         findVerificationToken: async (emailAddr: string) => {
             const docs = await getDataFromDb<VerificationTokenRecord>({
                 category: "verificationTokens",
@@ -124,7 +121,9 @@ async function handleVerifyOtp(req: Request) {
                 field: "failedOtpAttempts",
                 models: basicModels,
             });
-            return updated ? (updated.failedOtpAttempts as number) : null;
+            const attempts = updated?.failedOtpAttempts;
+            // Always a number on an updated row: `$inc` just wrote it.
+            return typeof attempts === "number" ? attempts : null;
         },
         findOrCreateUser: async (emailAddr: string) =>
             findOrCreateUserByEmail(
@@ -145,8 +144,7 @@ async function handleVerifyOtp(req: Request) {
     const result = await verifyOtpCode(email, otpCode, deps);
 
     if (!result.ok) {
-        const failure = result as Extract<VerifyOtpResult, { ok: false }>;
-        throw new UserFacingError({ key: failure.key, args: failure.args, statusCode: failure.statusCode });
+        throw new UserFacingError({ key: result.key, args: result.args, statusCode: result.statusCode });
     }
 
     // Build response with session cookie.

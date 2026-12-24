@@ -210,7 +210,7 @@ describe("B — upgrade proration payment", () => {
 
         const after = db.find("subscriptions", NEW_SUB)!;
         expect(after.currentPeriodEnd).toEqual(periodEnd);
-        const invoice = db.tables.invoices[0];
+        const invoice = db.tables.invoices![0]!;
         expect(invoice.status).toBe("paid");
         expect(invoice.amountDue).toBe(PRORATION);
     });
@@ -243,7 +243,7 @@ describe("B — upgrade proration payment", () => {
 
         expect(await verify()).toBe(false);
 
-        db.tables.checkoutSessions[0].status = "approved"; // PreApproval `authorized` webhook
+        db.tables.checkoutSessions![0]!.status = "approved"; // PreApproval `authorized` webhook
         expect(await verify()).toBe(true);
     });
 
@@ -575,5 +575,61 @@ describe("C — superseded subscription on upgrade", () => {
         expect(db.tables.auditLogs).toEqual([
             expect.objectContaining({ action: "billing.payment.refund_review", targetModel: "Subscription", targetId: OLD_SUB }),
         ]);
+    });
+
+    it("a charge without an id is refused before the subscription changes", async () => {
+        const { db, deps } = dispatchDeps({
+            subscriptions: [makeSub({ _id: OLD_SUB, status: "payment_session_pending" })],
+            checkoutSessions: sessions(),
+        });
+
+        await expect(
+            dispatchWebhookEvent(
+                event({ type: "subscription.payment_completed", providerSubscriptionId: "I-OLD", amount: 10, currency: "USD" }),
+                deps,
+                "paypal",
+            ),
+        ).rejects.toThrow("no charge id");
+
+        expect(db.find("subscriptions", OLD_SUB)!.status).toBe("payment_session_pending");
+        expect(deps.secureBroadcast).not.toHaveBeenCalled();
+    });
+
+    describe("a redelivered charge whose invoice was deleted", () => {
+        const charge = (providerEventId: string) =>
+            event({ type: "subscription.payment_completed", providerSubscriptionId: "I-OLD", amount: 10, currency: "USD", captureId: "SALE-1", providerEventId });
+
+        async function recordThenDeleteInvoice(status: string) {
+            const run = dispatchDeps({ subscriptions: [makeSub({ _id: OLD_SUB, status })], checkoutSessions: sessions() });
+            await dispatchWebhookEvent(charge("evt-1"), run.deps, "paypal");
+            run.db.tables.invoices = [];
+            return run;
+        }
+
+        // Throwing answers non-2xx, and no retry can bring the invoice back.
+        it("is acknowledged as an error, with no new invoice, transaction or paid period", async () => {
+            const { db, deps } = await recordThenDeleteInvoice("active");
+            const periodEnd = db.find("subscriptions", OLD_SUB)!.currentPeriodEnd;
+
+            const result = await dispatchWebhookEvent(charge("evt-2"), deps, "paypal");
+
+            expect(result).toEqual(expect.objectContaining({ status: "error", message: expect.stringContaining("Invoice not found") }));
+            expect(result.retryable).toBeUndefined();
+            expect(db.tables.invoices).toEqual([]);
+            expect(db.tables.transactions).toHaveLength(1);
+            expect(db.find("subscriptions", OLD_SUB)!.currentPeriodEnd).toEqual(periodEnd);
+        });
+
+        it("on an ended subscription still leaves the refund-review flag", async () => {
+            const { db, deps } = await recordThenDeleteInvoice("cancelled");
+            db.tables.auditLogs = [];
+
+            const result = await dispatchWebhookEvent(charge("evt-2"), deps, "paypal");
+
+            expect(result.status).toBe("error");
+            expect(db.tables.auditLogs).toEqual([
+                expect.objectContaining({ action: "billing.payment.refund_review", targetId: OLD_SUB }),
+            ]);
+        });
     });
 });

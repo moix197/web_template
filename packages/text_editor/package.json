@@ -4,6 +4,7 @@
     "version": "0.0.8",
     "description": "Text editor package for different projects",
     "main": "index.ts",
+    "sideEffects": ["**/*.css"],
     "scripts": {
         "lint": "eslint .",
         "typecheck": "tsc --noEmit --incremental false -p .",
@@ -18,11 +19,18 @@
         "url": "https://github.com/moix197/web_template.git"
     },
     "dependencies": {
+        "@floating-ui/dom": "^1.8.1",
+        "@tiptap/core": "^3.35.3",
+        "@tiptap/extension-mention": "^3.35.3",
+        "@tiptap/pm": "^3.35.3",
+        "@tiptap/react": "^3.35.3",
+        "@tiptap/starter-kit": "^3.35.3",
+        "@tiptap/suggestion": "^3.35.3",
         "react": "*",
-        "react-dom": "*",
-        "@tiptap/react": "^2.1.0",
-        "@tiptap/starter-kit": "^2.1.0",
-        "@tiptap/extension-mention": "^2.1.0",
-        "@tiptap/suggestion": "^2.7.0"
+        "react-dom": "*"
+    },
+    "devDependencies": {
+        "@moix197/helpers": "*",
+        "@testing-library/react": "^16.3.3"
     }
 }

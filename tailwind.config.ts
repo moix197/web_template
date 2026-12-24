@@ -24,6 +24,15 @@ const config: Config = {
                 success: "var(--color-success)",
                 "success-strong": "var(--color-success-strong)",
                 successStrong: "#064E3B",
+                action: "var(--color-action)",
+                "action-hover": "var(--color-action-hover)",
+                link: "var(--color-link)",
+                info: {
+                    DEFAULT: "var(--color-info)",
+                    border: "var(--color-info-border)",
+                    foreground: "var(--color-info-foreground)",
+                    icon: "var(--color-info-icon)",
+                },
 
                 // shadcn/ui CSS variables
                 border: "hsl(var(--border))",

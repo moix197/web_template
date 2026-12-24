@@ -1,7 +1,7 @@
 /** itemsTable column types of every registered config have a renderer. */
 import { describe, it, expect } from "vitest";
 import type { ItemsTableColumnType } from "@moix197/helpers";
-import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { registeredConfigs } from "./registeredConfigs";
 
 const RENDERED_TYPES: ReadonlySet<string> = new Set([
     "badge",
@@ -12,15 +12,10 @@ const RENDERED_TYPES: ReadonlySet<string> = new Set([
     "quickMenu",
 ] as const satisfies readonly ItemsTableColumnType[]);
 
-const registries = {
-    common: basicConfigs,
-    weddings: getConfigByCategory("weddings"),
-    system: getConfigByCategory("system"),
-};
 
 describe("itemsTable column types", () => {
     it("are all types TableHover / StackedList / TimelineList render", () => {
-        const unrendered = Object.entries(registries).flatMap(([industry, registry]) =>
+        const unrendered = Object.entries(registeredConfigs).flatMap(([industry, registry]) =>
             Object.entries(registry).flatMap(([category, config]) =>
                 (config?.itemsTable?.values ?? []).flatMap((column: unknown) =>
                     typeof column === "object" &&

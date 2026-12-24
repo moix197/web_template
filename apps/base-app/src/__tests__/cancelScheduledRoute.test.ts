@@ -52,7 +52,8 @@ vi.mock("@moix197/web_auth/src/server/sessionUser", () => ({
 import "../app/api/subscriptions/cancel-scheduled/route";
 import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
 import { setAuthConfig } from "@moix197/auth/config";
-import { industryRoleRegistry } from "@/data/roles/registry";
+// workshop: an owner whose rights are listed one by one; kiosk: the standard one, with "*"
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,
@@ -83,7 +84,7 @@ async function authenticate(body: Record<string, unknown>, memberships: Record<s
 }
 
 function makeMembership(tenantId: string) {
-    return { _id: "64b0000000000000000000bb", role: "owner", status: "active", tenantId: { _id: tenantId, industry: "weddings" } };
+    return { _id: "64b0000000000000000000bb", role: "owner", status: "active", tenantId: { _id: tenantId, industry: "workshop" } };
 }
 
 beforeEach(() => {
@@ -122,6 +123,26 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         expect(m.deleteItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID }),
         );
+    });
+
+    it("keeping the plan drops the retry flag of a failed provider cancellation", async () => {
+        const ACTIVE_ID = "64b0000000000000000000e2";
+        m.getDataFromDb.mockResolvedValueOnce([{
+            _id: ACTIVE_ID,
+            tenantId: SYSTEM_TENANT,
+            status: "active",
+            cancelAt: new Date(),
+            meta: { pendingProviderCancel: { since: new Date() } },
+        }]);
+        m.ctx = { body: { subscriptionId: SCHEDULED_ID }, tenantId: TENANT };
+
+        await (m.handler as () => Promise<unknown>)();
+
+        expect(m.updateItemFromDb).toHaveBeenCalledWith(expect.objectContaining({
+            id: ACTIVE_ID,
+            customUpdateField: { $unset: { "meta.pendingProviderCancel": "" } },
+            filterValues: { tenantId: SYSTEM_TENANT, status: "active" },
+        }));
     });
 
     // Characterization (zod-validation Phase 8): a malformed subscriptionId

@@ -3,6 +3,8 @@
 import { encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
+import { PUBLIC_HTTP_ERROR_BRAND } from "@moix197/next-server/src/api/handlers/publicHttpError";
+import type { ClientSession, Model, QueryFilter } from "mongoose";
 
 function isCredentialPath(key: string): boolean {
     return key === "credentials" || key.startsWith("credentials.");
@@ -44,6 +46,55 @@ export function toError(error: unknown): Error {
 export function toCredentialsObject(credentials: unknown): object {
     const boxed: object = Object(credentials);
     return boxed;
+}
+
+/**
+ * The stored row an update targets, read past the model's find hooks: those
+ * decrypt `credentials`, answering {} under a wrong key, which hides from the
+ * merge that a ciphertext is about to be overwritten.
+ */
+export async function readStoredCredentialRow<T>(
+    model: Model<T>,
+    filter: QueryFilter<T>,
+    session: ClientSession | null | undefined,
+): Promise<unknown> {
+    const query = model.findOne(filter);
+    query.cast(model); // The driver does not cast id strings.
+    const conditions: Record<string, unknown> = { ...query.getFilter() };
+    return model.collection.findOne(conditions, {
+        projection: { credentials: 1, tenantId: 1, provider: 1 },
+        ...(session ? { session } : {}),
+    });
+}
+
+type CredentialsUnreadableKey = "errors.merchantCredentialsUnreadable" | "errors.emailCredentialsUnreadable";
+
+/**
+ * Branded instead of a `UserFacingError`: mongoose keeps the first registered
+ * model, maybe from another server bundle, whose classes fail `instanceof`.
+ */
+class CredentialsUnreadableError extends Error {
+    readonly [PUBLIC_HTTP_ERROR_BRAND] = true as const;
+    readonly expose = true;
+    readonly statusCode = 409;
+
+    constructor(readonly translationKey: CredentialsUnreadableKey) {
+        super("Stored credentials can't be decrypted");
+        this.name = "CredentialsUnreadableError";
+    }
+}
+
+/**
+ * `decryptCredentials` answers {} when the key is wrong: merging a single new
+ * value into that would drop the other stored credentials. Throws instead.
+ */
+export function assertCredentialsDecrypted(
+    decrypted: object,
+    messageKey: CredentialsUnreadableKey,
+): void {
+    if (Object.keys(decrypted).length > 0) return;
+    console.error("Stored credentials can't be decrypted: the encryption key changed (PAYMENT_ENCRYPTION_KEY/SALT or APP_SECRET)");
+    throw new CredentialsUnreadableError(messageKey);
 }
 
 const CREDENTIAL_REFERENCE = /^\$?credentials(\.|$)/;

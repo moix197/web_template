@@ -39,6 +39,7 @@ async function getAiTokenUsage(): Promise<TokenUsageResponse> {
     const userTenant = requireRouteUserTenant(ctx);
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
+    // Unchecked query value: any other one groups by intent and is echoed back.
     const groupBy = (searchParams.get("groupBy") ?? "intent") as GroupBy;
 
     const tenantId = userTenant.tenantId._id.toString();

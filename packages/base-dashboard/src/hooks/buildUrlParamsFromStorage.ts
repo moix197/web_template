@@ -8,11 +8,14 @@ import type { UrlParamSpecMap } from "./useUrlState";
  * **No React, no router, no global `window.localStorage` access** — the caller
  * injects a `getStorageValue` function so this helper is usable in both:
  * - `useUrlState` (passes `(key) => window.localStorage.getItem(key)`)
- * - `layout.tsx`'s `buildCategoryHref` (passes `(key) => getLocalStorage(key, null)`)
+ * - the app's `buildCategoryHref` (side menu links)
+ *
+ * The accessor must return the stored text unparsed (not `getLocalStorage`, which
+ * parses it: a record would then be skipped here).
  *
  * Rules (must stay in sync with `useUrlState`'s hydration `useEffect`):
  * - Spec entries without a `localStorage` config are never read.
- * - `null` or `""` raw values → skip (no param emitted).
+ * - `null` or `""` values, raw or as stored JSON → skip (no param emitted).
  * - `kind: "record"` → JSON.parse; each non-empty entry key becomes a top-level
  *   URL param. Keys matching the spec's `reserved` list are excluded. Empty-string
  *   values are excluded.
@@ -27,8 +30,7 @@ export function buildUrlParamsFromStorage(
 ): URLSearchParams {
     const params = new URLSearchParams();
 
-    for (const specKey of Object.keys(spec)) {
-        const entry = spec[specKey];
+    for (const [specKey, entry] of Object.entries(spec)) {
         if (!entry.localStorage) continue;
 
         const raw = getStorageValue(entry.localStorage.key);
@@ -55,11 +57,14 @@ export function buildUrlParamsFromStorage(
             } else {
                 // "string" | "enum" — stored as JSON; unwrap before setting URL param so value is raw ("all", not '"all"').
                 // Inner try handles legacy raw values (e.g. 'all' → JSON.parse throws → fall back to raw).
+                let value: unknown = raw;
                 try {
-                    params.set(urlKey, JSON.parse(raw));
+                    value = JSON.parse(raw);
                 } catch {
-                    params.set(urlKey, raw);
+                    // legacy raw value
                 }
+                // `""` / null: saved as "nothing chosen", so no param.
+                if (value !== "" && value !== null) params.set(urlKey, String(value));
             }
         } catch {
             // Malformed JSON for record kind — skip this entry.

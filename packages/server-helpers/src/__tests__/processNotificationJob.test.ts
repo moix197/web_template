@@ -196,7 +196,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(job, config);
 
-		const findCall = config.models.userTenants.find.mock.calls[0][0];
+		const findCall = config.models.userTenants.find.mock.calls[0]![0];
 		expect(findCall.status).toBe("active");
 		expect(findCall.tenantId).toBeInstanceOf(Types.ObjectId);
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
@@ -431,7 +431,7 @@ describe("processNotificationJob (regression after buildNotifications refactor)"
 
 		await processNotificationJob(job, config);
 
-		const findCall = config.models.userTenants.find.mock.calls[0][0];
+		const findCall = config.models.userTenants.find.mock.calls[0]![0];
 		expect(String(findCall.tenantId)).toBe(TENANT_ID.toString());
 
 		const insertedArg = getLastCallArg<{ data: { tenantId: unknown } }>(
@@ -457,7 +457,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			message: "Se agregó una nueva tarea 'Mi tarea' al proyecto",
 			type: "info",
 			priority: "normal",
-			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+			linkTo: { category: "appointments", itemId: "_id" },
 		}));
 
 		const config = makeConfig([
@@ -472,7 +472,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
 					type: "info",
 					priority: "normal",
-					linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+					linkTo: { category: "appointments", itemId: "_id" },
 				},
 			},
 		});
@@ -491,7 +491,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			message: "A new task 'My task' was added to the project",
 			type: "info",
 			priority: "normal",
-			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+			linkTo: { category: "appointments", itemId: "_id" },
 		}));
 
 		const config = makeConfig([
@@ -529,7 +529,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			expect.objectContaining({ getDataFromDb: expect.any(Function) }),
 		);
 		// Verify tenantId value matches TENANT_ID regardless of type
-		const actualTenantId = mockLocalizeFieldsForTenant.mock.calls[0][2];
+		const actualTenantId = mockLocalizeFieldsForTenant.mock.calls[0]![2];
 		expect(String(actualTenantId)).toBe(TENANT_ID.toString());
 	});
 
@@ -552,7 +552,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 			message: "Se agregó una nueva tarea '{title}' al proyecto",
 			type: "info",
 			priority: "normal",
-			linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+			linkTo: { category: "appointments", itemId: "_id" },
 		}));
 
 		const config = makeConfig([
@@ -572,7 +572,7 @@ describe("processNotificationJob — i18n (Phase 2)", () => {
 					message: { en: "A new task '{title}' was added to the project", es: "Se agregó una nueva tarea '{title}' al proyecto" },
 					type: "info",
 					priority: "normal",
-					linkTo: { category: "wedding_videography_tasks", itemId: "_id" },
+					linkTo: { category: "appointments", itemId: "_id" },
 				},
 			},
 		});
@@ -620,7 +620,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 			itemData: {
 				_id: new Types.ObjectId(),
 				tenantId: TENANT_ID,
-				scope: "weddings",
+				scope: "repairs",
 				scopeId: new Types.ObjectId(),
 				createdByDisplay: { name: "Ana", email: "ana@x.com" },
 			},
@@ -667,7 +667,7 @@ describe("processNotificationJob — i18n Phase 3 (remaining configs)", () => {
 			itemData: {
 				_id: new Types.ObjectId(),
 				tenantId: TENANT_ID,
-				scope: "weddings",
+				scope: "repairs",
 				scopeId: new Types.ObjectId(),
 				title: "Boda García",
 			},

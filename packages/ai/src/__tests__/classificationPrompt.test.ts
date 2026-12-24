@@ -10,7 +10,7 @@ const TEST_INTENTS: IntentDefinition[] = [
 ];
 
 const TEST_INPUT: ClassifyInput = {
-    text: "Hi, I wanted to ask about your wedding packages.",
+    text: "Hi, I wanted to ask about your repair packages.",
     from: "client@example.com",
     subject: "Question about services",
     intents: TEST_INTENTS,
@@ -37,7 +37,7 @@ describe("buildClassificationPrompt", () => {
     it("includes the content text in the user prompt", () => {
         const { user } = buildClassificationPrompt(TEST_INPUT, TEST_INTENTS);
 
-        expect(user).toContain("Hi, I wanted to ask about your wedding packages.");
+        expect(user).toContain("Hi, I wanted to ask about your repair packages.");
     });
 
     it("includes from field when provided", () => {

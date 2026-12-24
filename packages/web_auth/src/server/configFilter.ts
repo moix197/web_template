@@ -299,7 +299,8 @@ function filterCategoryConfig(
     // Filter form fields
 
     const createValues = categoryConfig.forms?.create?.values;
-    const createFields = Array.isArray(createValues) ? createValues : undefined;
+    const createFields: ReadonlyArray<string | FormFieldConfig> | undefined =
+        Array.isArray(createValues) ? createValues : undefined;
     const filteredForms = categoryConfig.forms
         ? {
               ...categoryConfig.forms,

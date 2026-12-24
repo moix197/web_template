@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { gmail as gmailApi } from "./gmailApi";
 import { buildGmailOAuth2Client } from "./client";
 import type { OAuthTokens } from "../../config";
 import { isSingleEmailAddress } from "../../helpers/emailAddress";
@@ -70,7 +70,7 @@ export async function sendGmailReply(params: SendGmailReplyParams): Promise<Send
         refresh_token: tokens.refreshToken,
     });
 
-    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+    const gmail = gmailApi({ version: "v1", auth: oauth2Client });
     const raw = buildRfc2822Message({ to, subject, body, inReplyTo, references });
     const encodedMessage = encodeBase64Url(raw);
 

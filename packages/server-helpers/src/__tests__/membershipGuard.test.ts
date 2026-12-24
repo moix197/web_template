@@ -40,7 +40,7 @@ function makeMembership(
 }
 
 function makeCaller(role: string) {
-    return { ...makeMembership({ role }), tenantId: { _id: TENANT_ID, industry: "weddings" } };
+    return { ...makeMembership({ role }), tenantId: { _id: TENANT_ID, industry: "workshop" } };
 }
 
 const noOtherOwner = () => Promise.resolve(null);
@@ -404,7 +404,7 @@ describe("last active owner check inside a transaction", () => {
             checkIfItemExistsOnDb: null,
             basicModels: null,
             basicConfigs: null,
-            industryRoleRegistry: { weddings: ROLES },
+            industryRoleRegistry: { workshop: ROLES },
             secret: "",
         });
         const ownerA = makeMembership({ role: "owner" });
@@ -432,7 +432,7 @@ describe("validateMembershipChange hook via runConfigActions", () => {
             checkIfItemExistsOnDb: null,
             basicModels: null,
             basicConfigs: null,
-            industryRoleRegistry: { weddings: ROLES },
+            industryRoleRegistry: { workshop: ROLES },
             secret: "",
         });
     });
@@ -476,7 +476,7 @@ describe("runBeforeDeleteHooks", () => {
             checkIfItemExistsOnDb: null,
             basicModels: null,
             basicConfigs: null,
-            industryRoleRegistry: { weddings: ROLES },
+            industryRoleRegistry: { workshop: ROLES },
             secret: "",
         });
     });

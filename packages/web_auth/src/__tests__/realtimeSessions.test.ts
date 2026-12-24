@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { setAuthConfig } from "@moix197/auth/config";
 import {
     MAX_REALTIME_SESSION_BATCH,
     findInvalidRealtimeSessions,
@@ -7,6 +8,20 @@ import {
     type GetDataFromDb,
     type RealtimeSession,
 } from "../server/realtimeSessions";
+
+setAuthConfig({
+    checkIfItemExistsOnDb: null,
+    basicModels: null,
+    basicConfigs: null,
+    industryRoleRegistry: {
+        workshop: {
+            owner: { key: "owner", permissions: ["*"] },
+            technician: { key: "technician", permissions: ["tasks:read"] },
+            guest: { key: "guest", permissions: [] },
+        },
+    },
+    secret: "",
+});
 
 const SECRET = "s".repeat(32);
 const TENANT_A = "64b000000000000000000001";
@@ -93,28 +108,29 @@ describe("findInvalidRealtimeSessions", () => {
     });
 
     it.each([
-        ["banned user", (db: FakeDb) => { db.users[0].role = "banned"; }],
+        ["banned user", (db: FakeDb) => { db.users[0]!.role = "banned"; }],
         ["deleted user", (db: FakeDb) => { db.users.splice(0, 1); }],
-        ["paused membership", (db: FakeDb) => { db.userTenants[0].status = "paused"; }],
+        ["paused membership", (db: FakeDb) => { db.userTenants[0]!.status = "paused"; }],
         ["removed membership", (db: FakeDb) => { db.userTenants.splice(0, 1); }],
-        ["membership of another user", (db: FakeDb) => { db.userTenants[0].userId = makeId(0x9999); }],
-        ["membership moved to another tenant", (db: FakeDb) => { db.userTenants[0].tenantId = TENANT_B; }],
+        ["membership of another user", (db: FakeDb) => { db.userTenants[0]!.userId = makeId(0x9999); }],
+        ["membership moved to another tenant", (db: FakeDb) => { db.userTenants[0]!.tenantId = TENANT_B; }],
         // Regression: a demotion to a role the handshake refuses kept the socket.
-        ["membership demoted to a refused tenant role", (db: FakeDb) => { db.userTenants[0].role = "client"; }],
-        ["user demoted to a refused system role", (db: FakeDb) => { db.users[0].role = "guest"; }],
-        ["membership without a role", (db: FakeDb) => { delete db.userTenants[0].role; }],
+        ["membership demoted to a refused tenant role", (db: FakeDb) => { db.userTenants[0]!.role = "client"; }],
+        ["membership demoted to a role without permissions", (db: FakeDb) => { db.userTenants[0]!.role = "guest"; }],
+        ["user demoted to a refused system role", (db: FakeDb) => { db.users[0]!.role = "guest"; }],
+        ["membership without a role", (db: FakeDb) => { delete db.userTenants[0]!.role; }],
     ])("reports a %s", async (_label, mutate) => {
         const { getDataFromDb } = makeDb(sessions, mutate);
         await expect(findInvalidRealtimeSessions(sessions, { models: {}, getDataFromDb })).resolves.toEqual([
-            sessions[0].userTenantId,
+            sessions[0]!.userTenantId,
         ]);
     });
 
     it("keeps a session whose roles changed within the admitted roles", async () => {
         const { getDataFromDb } = makeDb(sessions, (db) => {
-            db.userTenants[0].role = "videographer";
-            db.users[0].role = "viewer";
-            db.users[1].role = "owner";
+            db.userTenants[0]!.role = "technician";
+            db.users[0]!.role = "viewer";
+            db.users[1]!.role = "owner";
         });
         await expect(findInvalidRealtimeSessions(sessions, { models: {}, getDataFromDb })).resolves.toEqual([]);
     });
@@ -122,8 +138,8 @@ describe("findInvalidRealtimeSessions", () => {
     it("reports every member of a deleted tenant", async () => {
         const { getDataFromDb } = makeDb(sessions, (db) => { db.tenants = [{ _id: TENANT_B }]; });
         await expect(findInvalidRealtimeSessions(sessions, { models: {}, getDataFromDb })).resolves.toEqual([
-            sessions[0].userTenantId,
-            sessions[1].userTenantId,
+            sessions[0]!.userTenantId,
+            sessions[1]!.userTenantId,
         ]);
     });
 

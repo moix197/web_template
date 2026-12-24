@@ -167,7 +167,7 @@ describe("executeSideEffects — sendEmail locale resolution", () => {
         await executeSideEffects([sideEffect], context);
 
         const handleEmailHook = await getHandleEmailHook();
-        const [callArg] = handleEmailHook.mock.calls[0];
+        const [callArg] = handleEmailHook.mock.calls[0]!;
         expect(typeof readProperty(readProperty(callArg, "email"), "subject")).toBe("string");
     });
 

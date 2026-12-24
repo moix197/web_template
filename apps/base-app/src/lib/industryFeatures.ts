@@ -10,8 +10,9 @@
  * Fail closed: legacy, unknown or missing industries have no features, and a
  * pathname with no route entry is refused.
  */
-import type { CategoryConfig, CategoryConfigMap } from "@moix197/helpers";
+import type { CategoryConfig, CategoryConfigMap, RouteFeature } from "@moix197/helpers";
 import type { MiddlewareModule, RequestContext } from "@moix197/next-server";
+import { settings } from "@moix197/product";
 // Relative imports: `configs.ts` (required by the MCP server without the `@/` alias) imports this file.
 import { industryRegistry } from "../industries/registry";
 import { resolveFeatures } from "../industries/_core/defineIndustry";
@@ -24,13 +25,10 @@ import {
     type IndustryFeature,
 } from "../industries/_core/features";
 
-export type { IndustryFeature };
-
-/** One feature, any of a list (mixed routes), or `"none"` (not gated). */
-export type RouteFeature = IndustryFeature | readonly IndustryFeature[] | "none";
+export type { IndustryFeature, RouteFeature };
 
 /**
- * Every `app/api/**\/route.ts`, keyed by its folder path under `app/api`
+ * Every core `app/api/**\/route.ts`, keyed by its folder path under `app/api`
  * (bracket segments kept). `featureRouteInventory.test.ts` fails on a route
  * folder without an entry and on an entry without a route file.
  */
@@ -89,6 +87,13 @@ export const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = {
     "webhooks/gmail/push": "gmail",
     workspaceIndustries: "none",
 };
+
+/** The product's own routes. The prefix keeps them under `api/product/`: none can change a core entry. */
+export const PRODUCT_ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = Object.fromEntries(
+    Object.entries(settings.routes ?? {}).map(([route, feature]) => [`product/${route}`, feature]),
+);
+
+const ALL_ROUTE_FEATURES = { ...PRODUCT_ROUTE_FEATURES, ...ROUTE_FEATURES };
 
 /** Routes that do not use `customApiHandler` (the gate never runs there), and why that is safe. */
 export const ENFORCED_ELSEWHERE: Readonly<Record<string, string>> = {
@@ -189,36 +194,34 @@ export function assertIndustryFeature(
     if (!industryHasFeature(userTenant?.tenantId?.industry, feature)) throw new FeatureNotEnabledError(403);
 }
 
-function segmentMatches(pattern: string, segment: string): boolean {
+function segmentMatches(pattern: string, segment: string | undefined): boolean {
     return (pattern.startsWith("[") && pattern.endsWith("]")) || pattern === segment;
 }
 
 /** `[x]` matches one segment, `[...x]` the rest (one or more). */
 function routeKeyMatches(key: string, segments: readonly string[]): boolean {
     const parts = key.split("/");
-    const last = parts[parts.length - 1];
-    if (last.startsWith("[...")) {
+    if (parts.at(-1)?.startsWith("[...")) {
         const fixed = parts.slice(0, -1);
         return segments.length > fixed.length && fixed.every((part, i) => segmentMatches(part, segments[i]));
     }
     return parts.length === segments.length && parts.every((part, i) => segmentMatches(part, segments[i]));
 }
 
-/** Static keys first, then dynamic, then catch-all (Next.js precedence). */
-function routeKeyRank(key: string): number {
-    if (key.includes("[...")) return 2;
-    return key.includes("[") ? 1 : 0;
+/** Next.js precedence, one digit per segment: static, then `[x]`, then `[...x]`. So `visits/[id]` comes before `[kind]/today`. */
+function routeKeyRank(key: string): string {
+    return key.split("/").map((segment) => (segment.includes("[...") ? 2 : segment.startsWith("[") ? 1 : 0)).join("");
 }
 
-const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ROUTE_FEATURES).sort((a, b) => routeKeyRank(a) - routeKeyRank(b));
+const ROUTE_KEYS_BY_PRECEDENCE = Object.keys(ALL_ROUTE_FEATURES).sort((a, b) => routeKeyRank(a).localeCompare(routeKeyRank(b)));
 
 /** The route entry for an `/api/...` pathname; `undefined` when no route file matches. */
 export function featureForRoute(pathname: string): RouteFeature | undefined {
-    const match = /^\/api\/(.+?)\/?$/.exec(pathname);
-    if (!match) return undefined;
-    const segments = match[1].split("/");
+    const routePath = /^\/api\/(.+?)\/?$/.exec(pathname)?.[1];
+    if (routePath === undefined) return undefined;
+    const segments = routePath.split("/");
     const key = ROUTE_KEYS_BY_PRECEDENCE.find((candidate) => routeKeyMatches(candidate, segments));
-    return key === undefined ? undefined : ROUTE_FEATURES[key];
+    return key === undefined ? undefined : ALL_ROUTE_FEATURES[key];
 }
 
 function routeFeatureList(feature: RouteFeature): readonly IndustryFeature[] {

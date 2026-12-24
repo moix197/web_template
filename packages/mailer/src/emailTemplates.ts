@@ -10,12 +10,11 @@
 
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
-
-const DEFAULT_BRAND_COLOR = "#3b82f6";
+import { getMailConfig } from "./config";
 
 /** Only 6-digit hex colors are accepted (adjustBrightness parses them). */
 function safeBrandColor(color?: string): string {
-    return color && /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_BRAND_COLOR;
+    return color && /^#[0-9a-f]{6}$/i.test(color) ? color : getMailConfig().accentColor;
 }
 
 /**
@@ -37,7 +36,7 @@ function safeBrandColor(color?: string): string {
 export function buildBrandedEmail(
     content: string,
     options?: {
-        /** Custom app name (defaults to env APP_NAME or SYSTEM_TENANT_NAME) */
+        /** Custom app name (defaults to env SYSTEM_TENANT_NAME, then the mail config) */
         appName?: string;
         /** Primary brand color (hex) */
         brandColor?: string;
@@ -47,7 +46,7 @@ export function buildBrandedEmail(
         footerText?: string;
     }
 ): string {
-    const rawAppName = options?.appName || process.env.SYSTEM_TENANT_NAME || "Timioo";
+    const rawAppName = options?.appName || process.env.SYSTEM_TENANT_NAME || getMailConfig().appName;
     const appName = escapeHtml(rawAppName);
     const brandColor = safeBrandColor(options?.brandColor);
     const showFooterLinks = options?.showFooterLinks ?? true;
@@ -271,10 +270,10 @@ export const QuickEmails = {
         actionLabel?: string;
     }) => {
         const details = [
-            params.projectTitle && { label: 'Project', value: params.projectTitle },
-            params.dueDate && { label: 'Due Date', value: params.dueDate },
-            params.priority && { label: 'Priority', value: params.priority },
-        ].filter(Boolean) as Array<{ label: string; value: string }>;
+            ...(params.projectTitle ? [{ label: 'Project', value: params.projectTitle }] : []),
+            ...(params.dueDate ? [{ label: 'Due Date', value: params.dueDate }] : []),
+            ...(params.priority ? [{ label: 'Priority', value: params.priority }] : []),
+        ];
 
         const content = `
             ${EmailBlocks.heading('New Task Available', 'A new task has been added')}

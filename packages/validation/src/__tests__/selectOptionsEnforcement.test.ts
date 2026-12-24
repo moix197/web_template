@@ -8,8 +8,8 @@ const industryField = {
     type: "select",
     validation: "text",
     options: [
-        { value: "weddings", name: { en: "Weddings" } },
-        { value: "gyms", name: { en: "Gyms" } },
+        { value: "workshop", name: { en: "Repairs" } },
+        { value: "kiosk", name: { en: "Kiosk" } },
     ],
 };
 const roleField = { name: "role", type: "select", validation: "text", options: "roles" };
@@ -52,7 +52,7 @@ describe("static select options", () => {
     });
 
     it("accepts a publicly selectable industry", () => {
-        expect(validate("tenants", { industry: "gyms" })).toEqual({ industry: "gyms" });
+        expect(validate("tenants", { industry: "kiosk" })).toEqual({ industry: "kiosk" });
     });
 
     it("supports plain string option arrays (single and multi)", () => {

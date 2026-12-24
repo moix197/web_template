@@ -2,8 +2,10 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext, UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { basicConfigs } from "@/data/config/configs";
-import { requireRouteUserTenant } from "@/lib/routeContext";
+import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { addItemToDb, getDataFromDb } from "@moix197/db/server";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { isRecord } from "@moix197/helpers/src/configHelpers/readFormFields";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import {
     writeUserActivity,
@@ -29,41 +31,37 @@ import {
 const MAX_EVENTS_PER_REQUEST = 50;
 
 /** Actions allowed for client-side tracking. "view" is stripped. */
-const ALLOWED_ACTIONS = new Set(["create", "update", "delete", "customAction"]);
+const ALLOWED_ACTIONS: ReadonlySet<unknown> = new Set(["create", "update", "delete", "customAction"]);
 
+/** One event as the client sent it: nothing is checked yet. */
 interface ClientEvent {
-    name: string;
-    action?: string;
-    props?: Record<string, unknown>;
+    name?: unknown;
+    action?: unknown;
+    props?: unknown;
     // Fields that will be stripped / overridden:
-    source?: string;
-    tenantId?: string;
-    userTenantId?: string;
-}
-
-interface TrackRequestBody {
-    events: ClientEvent[];
-    activeTenant?: { _id?: unknown };
+    source?: unknown;
+    tenantId?: unknown;
+    userTenantId?: unknown;
 }
 
 async function trackRoute(): Promise<{ received: number }> {
     const ctx = getRequestContext();
-    const body = ctx.body as TrackRequestBody;
+    const events = readProperty(ctx.body, "events");
 
     // Validate events array
-    if (!Array.isArray(body?.events)) {
+    if (!Array.isArray(events)) {
         throw new UserFacingError({ key: "errors.eventsArrayRequired", statusCode: 400 });
     }
 
-    if (body.events.length > MAX_EVENTS_PER_REQUEST) {
+    if (events.length > MAX_EVENTS_PER_REQUEST) {
         throw new UserFacingError({
             key: "errors.tooManyEvents",
-            args: { max: MAX_EVENTS_PER_REQUEST, received: body.events.length },
+            args: { max: MAX_EVENTS_PER_REQUEST, received: events.length },
             statusCode: 400,
         });
     }
 
-    if (body.events.length === 0) {
+    if (events.length === 0) {
         return { received: 0 };
     }
 
@@ -85,22 +83,22 @@ async function trackRoute(): Promise<{ received: number }> {
 
     const writes: Promise<unknown>[] = [];
 
-    for (const event of body.events) {
+    // Entries that are not objects are skipped like events without a name.
+    const clientEvents: ClientEvent[] = events.filter(isRecord);
+    for (const event of clientEvents) {
         // Destructure to strip server-controlled fields
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { source: _source, tenantId: _tenantId, userTenantId: _userTenantId, ...safeEvent } = event;
 
-        // Skip events without a name
-        if (!safeEvent.name) continue;
+        // Skip events without a text name (it becomes a query filter value)
+        const { name } = safeEvent;
+        if (typeof name !== "string" || !name) continue;
 
         // Determine action: strip "view", validate against allowlist, default to "create"
-        let action = safeEvent.action ?? "create";
-        if (action === "view") {
-            action = "create"; // "view" is not a valid action — downgrade to "create"
-        }
-        if (!ALLOWED_ACTIONS.has(action)) {
-            action = "create"; // fallback for invalid actions
-        }
+        const action =
+            typeof safeEvent.action === "string" && ALLOWED_ACTIONS.has(safeEvent.action)
+                ? safeEvent.action
+                : "create";
 
         // Awaited below: on serverless a pending write dies with the response.
         writes.push(writeUserActivity(
@@ -109,10 +107,11 @@ async function trackRoute(): Promise<{ received: number }> {
                 tenantId,
                 userTenantId,
                 userId,
-                category: safeEvent.name,
+                category: name,
                 action,
                 source: "client", // Always server-set
-                metadata: safeEvent.props,
+                // Unchecked client value: validated against the config before the write.
+                metadata: safeEvent.props as Record<string, unknown> | undefined,
             },
             deps,
         ));
@@ -140,10 +139,7 @@ export const POST = apiHandler(
             // No per-category permission check — analytics writes are self-reports.
             // Any role, but the membership lookup is pinned to the active tenant.
             tenantRoles: ["*"],
-            tenantIdFrom: (ctx) => {
-                const id = (ctx.body as TrackRequestBody | null)?.activeTenant?._id;
-                return typeof id === "string" ? id : undefined;
-            },
+            tenantIdFrom: activeTenantIdFromBody,
         },
         rateLimit: {
             strategy: "fixed-window",

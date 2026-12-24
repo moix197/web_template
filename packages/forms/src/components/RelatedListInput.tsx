@@ -16,7 +16,10 @@ import {
     toRenderableNode,
     useCustomActionHandler,
 } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import { getNestedValue, readProperty } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 import type { ComponentType } from "react";
@@ -347,8 +350,10 @@ function RelatedListInput({
                                                     },
                                                 },
                                             );
-                                            showNotification(result);
-                                            if (!result?.err) {
+                                            const notice =
+                                                notificationFromResponse(result);
+                                            showNotification(notice);
+                                            if (!notice.err) {
                                                 setEditingItemId(null);
                                                 // Websocket handles data refresh automatically
                                             }

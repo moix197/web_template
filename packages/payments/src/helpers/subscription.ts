@@ -8,12 +8,12 @@
 
 import type { BillablePlan, PaymentProvider } from "../interface";
 import type { InitializeProviderParams } from "./provider";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { paypalPlanDescriptions } from "./paypalPlanDescriptions";
+import { neverHadProviderSubscription, resolveProviderSubscription } from "./providerSubscriptionRef";
 import {
     isRecord,
     readStringField,
-    type CheckoutSessionDoc,
-    type DbId,
     type GetDataFromDb,
     type MerchantAccountDoc,
     type ModelRegistry,
@@ -235,67 +235,57 @@ export function mapIntervalToProvider(
 /**
  * Outcome code of `cancelProviderSubscription`:
  * - `cancelled` / `already_ended`: success (the provider no longer bills it);
- * - `no_provider_subscription`: nothing to cancel (e.g. comped / manually paid);
+ * - `no_provider_subscription`: nothing to cancel, the row never had one (free,
+ *   trial, or a scheduled plan that never went through checkout);
+ * - `provider_id_missing`: failure: a paid row without a stored id, so the
+ *   provider may still bill it and an operator has to check;
+ * - `not_found_at_provider`: failure: the provider doesn't know an id the
+ *   payer did authorize, so we asked with the wrong account;
  * - `not_found` / `merchant_account_not_found` / `provider_error`: failure.
  */
 export type ProviderCancelCode =
     | "cancelled"
     | "already_ended"
     | "no_provider_subscription"
+    | "provider_id_missing"
     | "not_found"
+    | "not_found_at_provider"
     | "merchant_account_not_found"
     | "provider_error";
 
-/** Provider statuses meaning the subscription no longer bills (lower-cased). */
-const ENDED_PROVIDER_STATUSES = ["cancelled", "canceled", "expired", "finished"];
-/** Provider error text meaning the subscription is gone or already ended. */
-const ALREADY_ENDED_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|SUBSCRIPTION_STATUS_INVALID|not[ _]found|already (cancel|ended)/i;
+/**
+ * Provider statuses (lower-cased) with nothing left to cancel: ended, or never
+ * approved by the payer (an approval after this queues a new cancellation, see
+ * `cancelActivatedAfterEnd`).
+ */
+const NOTHING_TO_CANCEL_STATUSES = ["cancelled", "canceled", "expired", "finished", "approval_pending"];
+const ALREADY_ENDED_ERROR = /already (cancel|ended)/i;
+const NOT_FOUND_ERROR = /RESOURCE_NOT_FOUND|INVALID_RESOURCE_ID|not[ _]found/i;
+
+function errorText(error: unknown): string {
+    return String((isRecord(error) ? error.message : undefined) ?? error);
+}
 
 /**
- * After a failed cancel call: true when the provider says the subscription is
- * already gone (error text) or reports it ended (status re-read).
+ * After a failed cancel call: true when the provider says the subscription has
+ * already ended (error text, else the status re-read). "Not found" counts only
+ * for one the payer never authorized: a provider keeps ended subscriptions, so
+ * for an authorized one it means we asked with the wrong account.
  */
 async function isAlreadyEndedAtProvider(
     provider: Pick<PaymentProvider, "getSubscriptionDetails">,
     providerSubscriptionId: string,
+    wasAuthorized: boolean,
     error: unknown
 ): Promise<boolean> {
-    const message = isRecord(error) ? error.message : undefined;
-    if (ALREADY_ENDED_ERROR.test(String(message ?? error))) return true;
+    if (ALREADY_ENDED_ERROR.test(errorText(error))) return true;
+    if (NOT_FOUND_ERROR.test(errorText(error))) return !wasAuthorized;
     try {
         const details = await provider.getSubscriptionDetails?.(providerSubscriptionId);
-        return ENDED_PROVIDER_STATUSES.includes(String(details?.status ?? "").toLowerCase());
+        return NOTHING_TO_CANCEL_STATUSES.includes(String(details?.status ?? "").toLowerCase());
     } catch {
         return false;
     }
-}
-
-function sessionTime(session: CheckoutSessionDoc): number {
-    const time = session.createdAt ? new Date(session.createdAt).getTime() : NaN;
-    return Number.isNaN(time) ? 0 : time;
-}
-
-/**
- * The SYSTEM recurring checkout session holding a platform subscription's
- * provider subscription id (`providerSessionId`: PayPal `I-...` / MercadoPago
- * PreApproval id; the subscription row stores none). Any session status: the
- * `activate-paid` fallback can activate while the session is still `pending`.
- * An `approved` session wins, else the newest.
- */
-export async function findProviderSubscriptionSession(
-    subscriptionId: DbId,
-    systemTenantId: string,
-    getDataFromDb: GetDataFromDb,
-    models: ModelRegistry
-): Promise<CheckoutSessionDoc | undefined> {
-    const sessions = await getDataFromDb<CheckoutSessionDoc>({
-        category: "checkoutSessions",
-        data: { tenantId: systemTenantId, targetModel: "Subscription", targetId: subscriptionId },
-        models,
-    });
-    const candidates = (sessions ?? []).filter((s) => s.kind !== "one_time" && !!s.providerSessionId);
-    const rank = (s: CheckoutSessionDoc) => (s.status === "approved" ? 1 : 0);
-    return candidates.sort((a, b) => rank(b) - rank(a) || sessionTime(b) - sessionTime(a))[0];
 }
 
 interface CancelProviderSubscriptionParams {
@@ -322,10 +312,29 @@ export interface CancelProviderSubscriptionResult {
     error?: unknown;
 }
 
+/** Shown to the operator (billing page, audit log) when the id is missing. */
+export const PROVIDER_ID_MISSING_MESSAGE =
+    "The provider subscription id is not stored, so the provider may still bill this subscription. Cancel it at the provider by hand, then run \"Confirm cancelled at provider\"";
+
+/** Outcome for a row without a provider subscription id: only a proven "never had one" or a confirmed end is no failure. */
+function withoutProviderId(subscription: SubscriptionDoc): CancelProviderSubscriptionResult {
+    if (subscription.paypalCancelledAt) {
+        return { success: true, code: "already_ended", message: "Provider subscription was already cancelled" };
+    }
+    if (neverHadProviderSubscription(subscription)) {
+        return {
+            success: false,
+            code: "no_provider_subscription",
+            message: "No provider subscription found for this subscription",
+        };
+    }
+    return { success: false, code: "provider_id_missing", message: PROVIDER_ID_MISSING_MESSAGE };
+}
+
 /**
  * Cancel the provider subscription for a given subscription record.
- * Provider is resolved dynamically from the checkoutSession.provider field,
- * so this works for any registered provider (PayPal, MercadoPago, etc.).
+ * Provider, id and merchant account come from the row's `providerSubscription`
+ * (`resolveProviderSubscription`), so this works for any registered provider.
  *
  * Reusable helper for:
  * - Scheduled downgrades (upgrade-subscription route)
@@ -350,60 +359,55 @@ export async function cancelProviderSubscription(
             models,
         });
 
-        if (!subscriptions || subscriptions.length === 0) {
+        const subscription = subscriptions?.[0];
+        if (!subscription) {
             return { success: false, code: "not_found", message: "Subscription not found" };
         }
 
-        const subscription = subscriptions[0];
-
-        // 2. The CheckoutSession holding the provider subscription ID (any status)
-        const checkoutSession = await findProviderSubscriptionSession(subscription._id, systemTenantId, getDataFromDb, models);
-        const providerSessionId = checkoutSession?.providerSessionId;
-        if (!checkoutSession || !providerSessionId) {
-            return {
-                success: false,
-                code: "no_provider_subscription",
-                message: "No provider subscription found for this subscription",
-            };
+        if (subscription.paypalCancelledAt && readProperty(subscription.meta?.providerCancel, "code") === "operator_confirmed") {
+            return { success: true, code: "already_ended", message: "Cancelled at the provider by the operator" };
         }
 
-        // 3. Resolve provider from checkoutSession.provider
-        const providerName: string = checkoutSession.provider ?? "paypal";
+        // 2. Provider, id and account stored on the row
+        const ref = await resolveProviderSubscription(subscription, { systemTenantId, getDataFromDb, models });
+        if (!ref) return withoutProviderId(subscription);
 
-        // 4. Get merchant account
-        const merchantAccounts = await getDataFromDb<MerchantAccountDoc>({
-            category: "merchantAccounts",
-            // Platform subscriptions are billed through the SYSTEM tenant's account.
-            data: { _id: checkoutSession.merchantAccountId, tenantId: systemTenantId },
-            models,
-        });
+        // 3. Get merchant account
+        const merchantAccounts = ref.merchantAccountId
+            ? await getDataFromDb<MerchantAccountDoc>({
+                  category: "merchantAccounts",
+                  // Platform subscriptions are billed through the SYSTEM tenant's account.
+                  data: { _id: ref.merchantAccountId, tenantId: systemTenantId },
+                  models,
+              })
+            : [];
 
-        if (!merchantAccounts || merchantAccounts.length === 0) {
+        const merchantAccount = merchantAccounts?.[0];
+        if (!merchantAccount) {
             return { success: false, code: "merchant_account_not_found", message: "Merchant account not found" };
         }
 
-        // 5. Initialize provider via registry (resolves any registered provider)
+        // 4. Initialize provider via registry (resolves any registered provider)
         const provider = initializePaymentProvider({
-            provider: providerName,
-            merchantAccount: merchantAccounts[0],
+            provider: ref.provider,
+            merchantAccount,
             tenantId: systemTenantId,
         });
 
-        // 6. Cancel provider subscription ("already cancelled / not found" = done)
+        // 5. Cancel provider subscription (already ended = done)
         let code: ProviderCancelCode = "cancelled";
         try {
-            await provider.cancelSubscription(
-                providerSessionId,
-                reason || "Subscription cancelled"
-            );
+            await provider.cancelSubscription(ref.id, reason || "Subscription cancelled");
         } catch (cancelError) {
-            if (!(await isAlreadyEndedAtProvider(provider, providerSessionId, cancelError))) {
-                throw cancelError;
+            const wasAuthorized = !!ref.authorizedAt || !!subscription.lastBilledAt;
+            if (!(await isAlreadyEndedAtProvider(provider, ref.id, wasAuthorized, cancelError))) {
+                if (!NOT_FOUND_ERROR.test(errorText(cancelError))) throw cancelError;
+                return { success: false, code: "not_found_at_provider", error: cancelError, message: errorText(cancelError) };
             }
             code = "already_ended";
         }
 
-        // 7. Optionally update cancelAt in database. `paypalCancelledAt` (legacy name,
+        // 6. Optionally update cancelAt in database. `paypalCancelledAt` (legacy name,
         // any provider) marks the provider subscription as cancelled.
         if (updateCancelAt && subscription.currentPeriodEnd) {
             await updateItemFromDb({

@@ -4,7 +4,10 @@ import { SolidButton } from "@moix197/base-ui";
 import FormDrawer from "@moix197/forms/src/components/FormDrawer";
 import { DashboardDataContext } from "@moix197/dashboard/src/providers/DashboardDataContextProvider";
 import { LoadingCont } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
 import { readPropertyStrict } from "@moix197/helpers";
 import { readListValue } from "../utils/apiResponse";
 import type { DashboardItem } from "../types/dashboard.types";
@@ -59,7 +62,7 @@ function RelatedItem({ item, category, btnText = "" }: RelatedItemProps) {
     async function createRelatedItem() {
         const postItem = { data: item, category };
         const result = await postCall("/api/create", postItem);
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
     }
 
     async function getItemValues() {
@@ -79,7 +82,7 @@ function RelatedItem({ item, category, btnText = "" }: RelatedItemProps) {
             id: readPropertyStrict(itemDbData, "_id"),
         };
         const result = await postCall("/api/update", postItem);
-        showNotification(result);
+        showNotification(notificationFromResponse(result));
     }
 
     return (

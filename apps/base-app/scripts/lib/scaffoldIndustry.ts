@@ -16,7 +16,7 @@ const RESERVED_KEYS: readonly string[] = ["common", "system", ...LEGACY_INDUSTRY
 const MAX_LABEL_LENGTH = 60;
 
 /** Snapshot tests that enumerate industries (paths relative to `apps/base-app`); only these are ever run with `-u`. */
-export const SNAPSHOT_TESTS = ["src/__tests__/rbacReadMatrix.test.ts"] as const;
+export const SNAPSHOT_TESTS = ["src/__tests__/product/rbacReadMatrix.test.ts"] as const;
 
 const MARKERS = {
     importsStart: "// @industry-imports:start",
@@ -83,7 +83,7 @@ const defaultDeps: ScaffoldDeps = {
 };
 
 export function registeredIndustryKeys(registrySource: string): string[] {
-    return [...registrySource.matchAll(/from\s+"\.\/([A-Za-z0-9_]+)\/industry"/g)].map((match) => match[1]);
+    return [...registrySource.matchAll(/from\s+"\.\/([A-Za-z0-9_]+)\/industry"/g)].flatMap((match) => match[1] ?? []);
 }
 
 export function validateIndustryKey(key: string, registeredKeys: readonly string[]): void {
@@ -107,16 +107,18 @@ function lineEnding(line: string): string {
 
 function findMarkerLine(lines: readonly string[], marker: string): number {
     const hits = lines.flatMap((line, index) => (line.trim() === marker ? [index] : []));
-    if (hits.length !== 1) throw new Error(`registry.ts must contain exactly one "${marker}" line (found ${hits.length}); refusing to guess.`);
-    return hits[0];
+    const [hit] = hits;
+    if (hit === undefined || hits.length !== 1) throw new Error(`registry.ts must contain exactly one "${marker}" line (found ${hits.length}); refusing to guess.`);
+    return hit;
 }
 
 function insertBefore(lines: string[], endMarker: string, startMarker: string, text: string): void {
     const start = findMarkerLine(lines, startMarker);
     const end = findMarkerLine(lines, endMarker);
     if (start > end) throw new Error(`registry.ts markers "${startMarker}" and "${endMarker}" are out of order.`);
-    const indent = /^\s*/.exec(lines[end])?.[0] ?? "";
-    lines.splice(end, 0, `${indent}${text}${lineEnding(lines[end])}`);
+    const endLine = lines[end] ?? "";
+    const indent = /^\s*/.exec(endLine)?.[0] ?? "";
+    lines.splice(end, 0, `${indent}${text}${lineEnding(endLine)}`);
 }
 
 /** Adds the import and the list element at the markers; throws when a marker is missing or ambiguous. */

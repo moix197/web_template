@@ -10,10 +10,13 @@ import {
 } from "@moix197/base-ui";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
-import { GeneralTab } from "@moix197/dashboard";
-import { useNotificationActions } from "@moix197/notifications";
+import { GeneralTab, toAutoSaveResult } from "@moix197/dashboard";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import type { DataRecord } from "@moix197/helpers";
-import { readProperty } from "@moix197/helpers";
+import { isRecord, readProperty, readPropertyStrict } from "@moix197/helpers";
 import type { UpdateCbOptions } from "@moix197/dashboard";
 import type {
     FormsConfigMap,
@@ -35,7 +38,7 @@ type FormModalItemValues =
       })
     | LegacyEmptyCreateForm["values"];
 
-interface FormModalProps {
+export interface FormModalProps {
     itemValues: FormModalItemValues | undefined;
     category?: string;
     sectionTitle?: string;
@@ -118,25 +121,28 @@ function FormModal({
                 data: rawData,
             });
 
-            showNotification(result);
+            showNotification(notificationFromResponse(result));
 
-            if (!result.err && result.value) {
+            // Strict read: a null body throws here, as before.
+            const created = readProperty(result, "value");
+            if (!readPropertyStrict(result, "err") && isRecord(created)) {
                 // Return created item to parent
-                onItemCreated?.(result.value);
+                onItemCreated?.(created);
 
                 // Close modal on success
                 handleClose();
             }
 
             setIsCreating(false);
-            return result;
+            return toAutoSaveResult(result);
         }
 
         // Fallback: use custom callback (existing behavior)
         if (cb) {
             const result = await cb(rawData);
-            return result;
+            return toAutoSaveResult(result);
         }
+        return undefined;
     }
 
     return (

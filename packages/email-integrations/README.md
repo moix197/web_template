@@ -102,6 +102,8 @@ packages/email-integrations/
     ├── providers/
     │   └── gmail/
     │       ├── client.ts              ← buildGmailOAuth2Client() from config singleton
+    │       ├── gmailApi.ts            ← the Gmail API client only; import `gmail` from here, never from the
+    │       │                             `googleapis` root (it loads every Google API: ~100 MB, ~0.7 s)
     │       ├── oauth.ts               ← generateAuthUrl(), exchangeCodeForTokens(),
     │       │                             refreshAccessToken(), revokeToken(),
     │       │                             getConnectedEmail()
@@ -230,7 +232,7 @@ POST /api/webhooks/gmail/push
 
 The webhook route delegates to a pure `handleGmailPush(rawBody, authHeader, deps)` function (testable without HTTP).
 
-1. **OIDC verification**: verifies the Bearer token via Google's JWKS using `google-auth-library`. The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`, the `email` claim must equal `GMAIL_PUBSUB_SERVICE_ACCOUNT` and `email_verified` must be `true` (any Google-signed token for another account is rejected). Fails closed when either env var is empty. Non-2xx is never returned — all errors log silently and return `200` to prevent Pub/Sub retry storms.
+1. **OIDC verification**: verifies the Bearer token via Google's JWKS using `google-auth-library` (v11). The `aud` claim must match `GMAIL_PUBSUB_AUDIENCE`, the `email` claim must equal `GMAIL_PUBSUB_SERVICE_ACCOUNT` and `email_verified` must be `true` (any Google-signed token for another account is rejected). Fails closed when either env var is empty. Non-2xx is never returned — all errors log silently and return `200` to prevent Pub/Sub retry storms.
 2. **Payload decode**: `decodePubSubPayload()` base64-decodes the Pub/Sub message and extracts `emailAddress` + `historyId`.
 3. **Tenant resolution**: queries `emailIntegrations` by `{ email: emailAddress, status: "connected" }`. If no match, logs a warning and returns `200` without enqueuing. The same mailbox may be connected by several tenants: every matching integration gets its own job (a failed enqueue for one does not skip the others).
 4. **Enqueue**: calls `enqueueEmailIngest(integrationId, historyId, tenantId)` per integration (the worker pins its integration lookup to `tenantId`) with:
@@ -360,7 +362,7 @@ Stores per-tenant OAuth connection state and Gmail watch metadata.
 
 Indexes: `{ tenantId, provider, email }` unique · `{ tenantId, status }`
 
-**Encryption:** The `credentials` field is encrypted at rest using `encryptCredentials` / `decryptCredentials` from `@moix197/helpers`. Encryption uses `EMAIL_ENCRYPTION_KEY` + `EMAIL_ENCRYPTION_SALT` (not the payment keys). The Mongoose `pre("save")` and `pre("updateOne")` hooks handle both full-object assignment and dot-notation key updates.
+**Encryption:** The `credentials` field is encrypted at rest using `encryptCredentials` / `decryptCredentials` from `@moix197/helpers`. Encryption uses the payment pair (`PAYMENT_ENCRYPTION_KEY` + `PAYMENT_ENCRYPTION_SALT`, or the one derived from `APP_SECRET`), as for merchant accounts; `EMAIL_ENCRYPTION_*` are not used for it. The Mongoose `pre("save")` and `pre("updateOne")` hooks handle both full-object assignment and dot-notation key updates.
 
 ### `incomingEmails`
 
@@ -632,7 +634,7 @@ src/providers/outlook/
 
 | Concern | Gmail | Outlook |
 |---|---|---|
-| OAuth library | `google-auth-library` / `googleapis` | `@azure/msal-node` + `@microsoft/microsoft-graph-client` |
+| OAuth library | `google-auth-library` 11 / `googleapis` 191 (Node ≥22; bump both together) | `@azure/msal-node` + `@microsoft/microsoft-graph-client` |
 | Push mechanism | Google Pub/Sub | Microsoft Graph change notifications (webhook per subscription) |
 | Watch expiry | ~7 days | Up to 4230 minutes (~3 days) — renew more often |
 | History equivalent | `users.history.list` with `startHistoryId` | Delta query: `GET /me/mailFolders/inbox/messages/delta` |

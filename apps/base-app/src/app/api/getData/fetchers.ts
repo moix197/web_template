@@ -27,6 +27,7 @@ import {
     scopeFilterToTenant,
 } from "@moix197/helpers";
 import { getRoleOptionsForIndustry } from "@/data/roles/utils";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { filterNestedArrays } from "@moix197/helpers/src/arrayFiltering";
 import type {
     DataRecord,
@@ -106,7 +107,7 @@ export interface ResolvedContext {
 }
 
 export function resolveContext(
-    params: Record<string, string>,
+    params: { category: string; filters: string | undefined; parentCategory?: string },
     userTenant: ReadUserTenant,
     userToken: ReadUserToken,
 ): ResolvedContext {
@@ -136,6 +137,7 @@ export function resolveContext(
     const select = [...readAllowed, "_id"].join(" ");
 
     const { visibilityContext, visibilityConfig } = prepareVisibilityContext(
+        category,
         cfgForCat,
         userTenant,
         userToken,
@@ -155,10 +157,11 @@ export function resolveContext(
     // ============================================
     // Apply user-scoped filtering for categories that store user-specific data
     // This runs AFTER frontend filters are parsed but BEFORE building the query
-    // Owner/admin bypass this restriction automatically. Skipped categories
+    // Roles with globalVisibility for the category bypass it. Skipped categories
     // (tenants) use their own fetcher and may be read without a membership.
     if (!SKIPPED_CATEGORIES.includes(category)) {
         filterQuery = buildDataScopeFilter(
+            category,
             cfgForCat, // Category config (contains scope field)
             userTenant, // Current user context
             userToken, // User auth token
@@ -186,8 +189,9 @@ export function resolveContext(
 export interface FetchDataParams {
     category: string;
     data: string | undefined;
-    activeTenantId: string;
-    filters: string;
+    /** Missing when the client sent none (only possible for `SKIPPED_CATEGORIES`). */
+    activeTenantId: string | undefined;
+    filters: string | undefined;
     userToken: ReadUserToken;
     userTenant: ReadUserTenant;
     cfgForCat: ReadCategoryConfig | undefined;
@@ -360,7 +364,7 @@ async function fetchFileSystemWithParent({
     parentCategory: string;
     parentItemId: string;
     otherFilters: Record<string, string | number | boolean>;
-    activeTenantId: string;
+    activeTenantId: string | undefined;
     select: string;
     userTenant: ReadUserTenant;
     limit: number | undefined;
@@ -504,7 +508,7 @@ export async function applyArrayFiltering<TItem extends DataRecord>(
     parentItemId: string | undefined,
     parentCategory: string | undefined,
     activeTenantConfigs: CategoryConfigs,
-    activeTenantId: string,
+    activeTenantId: string | undefined,
 ): Promise<TItem[]> {
     if (!parentItemId || !parentCategory || !dataFromDb) return dataFromDb;
 
@@ -526,12 +530,13 @@ export async function applyArrayFiltering<TItem extends DataRecord>(
             models: basicModels,
         });
 
-        if (!parentItem || parentItem.length === 0) return dataFromDb;
+        const parent = parentItem?.[0];
+        if (!parent) return dataFromDb;
 
         return filterNestedArrays(
             dataFromDb,
             relatedConfig.arrayFilter, // ✅ Trusted config, not user input
-            parentItem[0],
+            parent,
             basicModels,
         );
     } catch (error) {
@@ -556,8 +561,9 @@ export async function applyArrayFiltering<TItem extends DataRecord>(
 export interface FetchCategoryDataParams {
     category: string;
     data?: string;
-    activeTenantId: string;
-    filters: string;
+    /** Missing when the client sent none (only possible for `SKIPPED_CATEGORIES`). */
+    activeTenantId: string | undefined;
+    filters: string | undefined;
     parentItemId?: string;
     parentCategory?: string;
     userToken: ReadUserToken;
@@ -584,8 +590,13 @@ export async function fetchCategoryData(
         userTenant,
     } = params;
 
+    // Permissions come from the membership, rows from `activeTenantId`: they must be the same workspace.
+    if (!SKIPPED_CATEGORIES.includes(category) && !isMembershipOf(userTenant, activeTenantId)) {
+        return denied(`No membership in the requested workspace for ${category}`);
+    }
+
     const ctx = resolveContext(
-        { category, filters, parentCategory: parentCategory as string },
+        { category, filters, parentCategory },
         userTenant,
         userToken,
     );
@@ -646,10 +657,15 @@ export async function fetchCategoryData(
     );
 
     return {
-        value: dataFromDb,
+        value: dataFromDb.map((row) => redactWriteOnlyFields(row, ctx.cfgForCat)),
         allowed: true,
         message: `${category} data retrieved successfully`,
     };
+}
+
+function isMembershipOf(userTenant: ReadUserTenant, activeTenantId: string | undefined): boolean {
+    const tenantId = userTenant?.tenantId;
+    return !!tenantId && String(tenantId._id ?? tenantId) === activeTenantId;
 }
 
 function denied(message: string): FetchCategoryDataResult {

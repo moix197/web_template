@@ -23,7 +23,7 @@ function makeContextData(overrides: Partial<ContextData> = {}): ContextData {
         tenantId: TENANT_ID,
         incomingEmailId: "email_123",
         contactInfo: { name: "Alice", email: "alice@example.com" },
-        categories: [{ category: "weddings", items: [{ title: "Smith Wedding" }] }],
+        categories: [{ category: "repairs", items: [{ title: "Smith Repair" }] }],
         threadHistory: [],
         snapshotGeneratedAt: new Date("2026-03-01"),
         ...overrides,
@@ -107,7 +107,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         expect(callArgs.context).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({ label: "Contact Info", trusted: false }),
@@ -123,7 +123,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         const contactBlock = callArgs.context.find((b: { label: string }) => b.label === "Contact Info");
         expect(contactBlock.content).toContain("Bob");
     });
@@ -137,7 +137,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         const threadBlock = callArgs.context.find((b: { label: string }) => b.label === "Thread History");
         expect(threadBlock.content).toContain("Earlier message");
         expect(threadBlock.content).toContain("Prior thread content");
@@ -161,7 +161,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         const contactBlock = callArgs.context.find((b: { label: string }) => b.label === "Contact Info");
         expect(contactBlock.content).toContain("Alice");
         expect(contactBlock.content).toContain("alice@example.com");
@@ -176,7 +176,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ contextData }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         const contactBlock = callArgs.context.find((b: { label: string }) => b.label === "Contact Info");
         expect(contactBlock.content).toBe("(unknown contact)");
     });
@@ -188,7 +188,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ language: "es" }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         expect(callArgs.language).toBe("es");
     });
 
@@ -197,7 +197,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ language: "fr" }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         expect(callArgs.language).toBe("fr");
     });
 
@@ -225,13 +225,13 @@ describe("generateDraft", () => {
         mockGenerateResponse.mockResolvedValue(makeGenericResponse());
 
         await generateDraft(
-            makeParams({ userContext: "Always mention our wedding packages" }),
+            makeParams({ userContext: "Always mention our repair packages" }),
             STUB_CLIENT,
             STUB_MODEL,
         );
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
-        expect(callArgs.userContext).toBe("Always mention our wedding packages");
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
+        expect(callArgs.userContext).toBe("Always mention our repair packages");
     });
 
     it("passes undefined userContext to generateResponse when userContext is null", async () => {
@@ -239,7 +239,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams({ userContext: null }), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         expect(callArgs.userContext).toBeUndefined();
     });
 
@@ -248,7 +248,7 @@ describe("generateDraft", () => {
 
         await generateDraft(makeParams(), STUB_CLIENT, STUB_MODEL);
 
-        const callArgs = mockGenerateResponse.mock.calls[0][0];
+        const callArgs = mockGenerateResponse.mock.calls[0]![0];
         expect(callArgs.userContext).toBeUndefined();
     });
 

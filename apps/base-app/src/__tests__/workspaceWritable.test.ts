@@ -3,7 +3,7 @@ import type { UserTenantContext } from "@moix197/helpers";
 
 // The read-only gate of every mutating route: only a known industry with
 // `billing` off is exempt from the billing freeze. Registry: the real
-// entries (weddings billing on) plus `poc_a` (billing off); `lovebooks` is legacy.
+// entries (workshop billing on) plus `poc_a` (billing off); `lovebooks` is legacy.
 
 vi.mock("@/industries/registry", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/industries/registry")>();
@@ -30,7 +30,7 @@ function makeUserTenant(tenantId: unknown): UserTenantContext {
 }
 
 function makeTenant(overrides: Record<string, unknown> = {}) {
-    return { _id: TENANT_ID, status: "paused", industry: "weddings", ...overrides };
+    return { _id: TENANT_ID, status: "paused", industry: "workshop", ...overrides };
 }
 
 describe("assertWorkspaceWritable", () => {
@@ -39,7 +39,7 @@ describe("assertWorkspaceWritable", () => {
     });
 
     it("freezes a paused workspace of a billing-on industry (today's behaviour)", () => {
-        expect(() => assertWorkspaceWritable(makeUserTenant(makeTenant({ industry: "weddings" })))).toThrow(FROZEN);
+        expect(() => assertWorkspaceWritable(makeUserTenant(makeTenant({ industry: "workshop" })))).toThrow(FROZEN);
     });
 
     it.each(["lovebooks", "acme", "", null, undefined])("freezes a paused workspace of the unknown/legacy industry %j", (industry) => {

@@ -495,7 +495,8 @@ function validateMentionsArray(value: unknown) {
     }
 
     // Validate each mention object
-    for (const mention of value as unknown[]) {
+    const mentions: unknown[] = value;
+    for (const mention of mentions) {
         // Each mention must be an object
         if (!isObjectLike(mention)) {
             return {
@@ -544,23 +545,8 @@ function validateMentionsArray(value: unknown) {
             };
         }
 
-        // Validate email (REQUIRED - every user must have an email)
-        if (
-            !mention.display.email ||
-            typeof mention.display.email !== "string"
-        ) {
-            return {
-                err: true,
-                message: "Mention display email is required",
-            };
-        }
-        const emailValidation = validateEmail(mention.display.email);
-        if (emailValidation.err) {
-            return {
-                err: true,
-                message: "Invalid email in mention display",
-            };
-        }
+        // display.email is not checked: emails are never stored with mentions
+        // (the Comment model has no such path); recipients resolve them by subjectId.
     }
 
     return { err: false };
@@ -599,7 +585,8 @@ function createMultiSelectValidator(options: readonly SelectOption[]) {
         if (!Array.isArray(value)) {
             return { err: true, message: "Invalid options selected" };
         }
-        for (const item of value) {
+        const items: unknown[] = value;
+        for (const item of items) {
             if (typeof item !== "string") {
                 return { err: true, message: "Invalid options selected" };
             }

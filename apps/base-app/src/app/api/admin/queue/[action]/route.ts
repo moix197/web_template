@@ -1,7 +1,7 @@
 // Destructive queue operations endpoint — drain / retry / remove.
 //
-// Security: `requireUserWithRole({ allowedSystemRoles: ["owner"] })` is the
-// authorization boundary. The `confirm: true` body field is an additional UX
+// Security: `requireSystemOwner` (system role owner AND an active owner
+// membership of the SYSTEM tenant) is the authorization boundary. The `confirm: true` body field is an additional UX
 // guard so accidental fetches (e.g. from devtools or a misconfigured tool)
 // cannot mutate live queue state without an explicit confirmation flag from
 // the client confirmation dialog.
@@ -9,12 +9,9 @@
 // Both `action` (path) and `queueName` (body) are validated against
 // allowlists before any BullMQ call.
 
-import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requireSystemOwner } from "@/lib/billingAdmin";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { UserFacingError } from "@moix197/next-server";
-import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import {
     QueueManager,
     VALID_QUEUE_NAMES,
@@ -60,15 +57,7 @@ interface ActionResponse {
 }
 
 async function runQueueAction(req: Request): Promise<ActionResponse> {
-    await requireUserWithRole({
-        req,
-        allowedSystemRoles: ["owner"],
-        secret: getSessionSecret(),
-        category: "userTenants",
-        models: basicModels,
-        data: { tenantId: requireSystemTenantId() },
-        populate: { path: "tenantId" },
-    });
+    await requireSystemOwner(req);
 
     // Action allowlist — derived from URL path segment.
     const { pathname } = new URL(req.url);

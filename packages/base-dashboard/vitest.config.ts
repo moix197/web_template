@@ -3,8 +3,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
     // Use the automatic JSX runtime in test — source files rely on Next's
     // transform in production and do not explicitly `import React`.
-    esbuild: {
-        jsx: "automatic",
+    oxc: {
+        jsx: { runtime: "automatic" },
     },
     test: {
         globals: true,

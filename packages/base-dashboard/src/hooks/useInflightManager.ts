@@ -12,29 +12,34 @@ export type InflightManager = {
         asyncFn: () => Promise<T>,
         scope?: InflightScope,
     ) => Promise<T>;
-    nextRequestId: (category: string, scope?: InflightScope) => number;
+    nextRequestId: (key: string, scope?: InflightScope) => number;
     isCurrentRequest: (
-        category: string,
+        key: string,
         id: number,
         scope?: InflightScope,
     ) => boolean;
     isInflight: (key: string, scope?: InflightScope) => boolean;
     clearInflight: (category?: string) => void;
-    clearInflightKey: (key: string) => void;
+    supersedeCategory: (category: string) => string[];
+    markAnswered: (category: string, id: number) => boolean;
 };
 
 // Encapsulates request deduplication and race-condition guards.
 // Previously these lived as four refs on the provider
 // (inflightRef, inflightSystemRef, lastReqIdRef, lastSystemReqIdRef).
-// Note: in the original provider `lastSystemReqIdRef` was a single counter
-// shared across all system categories — a latent race where an unrelated
-// system fetch would abandon the one before it. The per-category Map used
-// here is strictly safer and still passes the existing tests.
+//
+// The current request is tracked per cache key, like the shared promises: a
+// request for one sort or page must not outdate another's, which a caller
+// coming back to it may still be waiting for. Ids come from one counter that
+// never restarts, so an abandoned request can never be current again, not even
+// after a workspace switch.
 export function useInflightManager(): InflightManager {
     const inflightRef = useRef<Map<string, Promise<unknown>>>(new Map());
     const inflightSystemRef = useRef<Map<string, Promise<unknown>>>(new Map());
     const lastReqIdRef = useRef<Map<string, number>>(new Map());
     const lastSystemReqIdRef = useRef<Map<string, number>>(new Map());
+    const idCounterRef = useRef(0);
+    const newestAnswerRef = useRef<Map<string, number>>(new Map());
 
     const getInflightMap = (scope: InflightScope) =>
         scope === "system" ? inflightSystemRef.current : inflightRef.current;
@@ -51,14 +56,17 @@ export function useInflightManager(): InflightManager {
             scope: InflightScope = "regular",
         ): Promise<T> => {
             const map = getInflightMap(scope);
+            // Unchecked: the map holds Promise<unknown>; callers share a key only for the same T.
             const existing = map.get(key) as Promise<T> | undefined;
             if (existing) return existing;
 
-            const promise = (async () => {
+            let promise: Promise<T> | undefined = undefined;
+            promise = (async () => {
                 try {
                     return await asyncFn();
                 } finally {
-                    map.delete(key);
+                    // An evicted request must not remove the one that replaced it.
+                    if (map.get(key) === promise) map.delete(key);
                 }
             })();
             map.set(key, promise);
@@ -68,10 +76,9 @@ export function useInflightManager(): InflightManager {
     );
 
     const nextRequestId = useCallback(
-        (category: string, scope: InflightScope = "regular"): number => {
-            const map = getReqIdMap(scope);
-            const next = (map.get(category) || 0) + 1;
-            map.set(category, next);
+        (key: string, scope: InflightScope = "regular"): number => {
+            const next = ++idCounterRef.current;
+            getReqIdMap(scope).set(key, next);
             return next;
         },
         [],
@@ -79,11 +86,11 @@ export function useInflightManager(): InflightManager {
 
     const isCurrentRequest = useCallback(
         (
-            category: string,
+            key: string,
             id: number,
             scope: InflightScope = "regular",
         ): boolean => {
-            return getReqIdMap(scope).get(category) === id;
+            return getReqIdMap(scope).get(key) === id;
         },
         [],
     );
@@ -103,26 +110,27 @@ export function useInflightManager(): InflightManager {
             lastSystemReqIdRef.current.clear();
             return;
         }
-        const regularPrefix = `${category}::`;
         const systemKey = `system.${category}`;
-        for (const key of Array.from(inflightRef.current.keys())) {
-            if (key.startsWith(regularPrefix)) inflightRef.current.delete(key);
-        }
-        if (inflightSystemRef.current.has(systemKey)) {
-            inflightSystemRef.current.delete(systemKey);
-        }
-        lastReqIdRef.current.delete(category);
-        lastSystemReqIdRef.current.delete(category);
+        deleteCategoryKeys(inflightRef.current, category);
+        deleteCategoryKeys(lastReqIdRef.current, category);
+        inflightSystemRef.current.delete(systemKey);
+        lastSystemReqIdRef.current.delete(systemKey);
     }, []);
 
-    // Intentionally cross-scope: the caller (clearCategoryCache) iterates
-    // cache keys built by `useCacheManager`, which use distinct namespaces
-    // per scope (e.g. `tasks::t1::{}` vs `system.plans`). A delete against
-    // the other map is a no-op, so deleting from both is a safe idempotent
-    // operation and avoids threading a scope arg through the cache layer.
-    const clearInflightKey = useCallback((key: string): void => {
-        inflightRef.current.delete(key);
-        inflightSystemRef.current.delete(key);
+    // Abandons every tenant-scoped request of the category that is under way
+    // (its answer may predate the change) and returns their keys.
+    const supersedeCategory = useCallback((category: string): string[] => {
+        deleteCategoryKeys(lastReqIdRef.current, category);
+        return deleteCategoryKeys(inflightRef.current, category);
+    }, []);
+
+    // Records that request `id` answered. False when a later request of the
+    // category (any sort or page) answered before it: its rows are then the
+    // older ones for whatever the category's lists share.
+    const markAnswered = useCallback((category: string, id: number): boolean => {
+        if ((newestAnswerRef.current.get(category) ?? 0) > id) return false;
+        newestAnswerRef.current.set(category, id);
+        return true;
     }, []);
 
     // Stable identity across renders — each callback above has empty deps
@@ -138,7 +146,8 @@ export function useInflightManager(): InflightManager {
             isCurrentRequest,
             isInflight,
             clearInflight,
-            clearInflightKey,
+            supersedeCategory,
+            markAnswered,
         }),
         [
             deduplicateOrRun,
@@ -146,7 +155,15 @@ export function useInflightManager(): InflightManager {
             isCurrentRequest,
             isInflight,
             clearInflight,
-            clearInflightKey,
+            supersedeCategory,
+            markAnswered,
         ],
     );
+}
+
+/** Removes the category's tenant-scoped cache keys from `map` and returns them. */
+function deleteCategoryKeys(map: Map<string, unknown>, category: string): string[] {
+    const keys = Array.from(map.keys()).filter((key) => key.startsWith(`${category}::`));
+    for (const key of keys) map.delete(key);
+    return keys;
 }

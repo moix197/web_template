@@ -9,6 +9,7 @@ import type {
     ReceivedCategoryConfigs,
 } from "../types/dashboard.types";
 import { buildCacheKey as buildCacheKeyPure } from "../utils/cacheKeys";
+import type { SeededList } from "../providers/dashboardSeed";
 
 export type CacheManager = ReturnType<typeof useCacheManager>;
 
@@ -41,15 +42,19 @@ type CacheSlotUpdate = CachedCategoryValue | CacheSlotUpdater;
 export function useCacheManager(
     categories: DashboardCategoryEntry[],
     activeTenantId: string | undefined,
+    seededLists: readonly SeededList[] = NO_LISTS,
 ) {
-    const [dataByCategory, setDataByCategory] = useState<CategoryCache>({});
+    // Seeded lists only set the initial state; later renders ignore them.
+    const [dataByCategory, setDataByCategory] = useState<CategoryCache>(() =>
+        collectSeededSlots(seededLists, "tenant"),
+    );
     const [systemDataByCategory, setSystemDataByCategory] =
-        useState<CategoryCache>({});
+        useState<CategoryCache>(() => collectSeededSlots(seededLists, "system"));
     const [cacheVersion, setCacheVersion] = useState(0);
 
     // Synchronous mirror of `dataByCategory` read by the fetcher before the
     // state update has committed. Writes happen inside `setCategoryData`.
-    const dataByCategoryRef = useRef<CategoryCache>({});
+    const dataByCategoryRef = useRef<CategoryCache>(dataByCategory);
 
     // Keyed by `buildCacheKey(category, tenantId, filters, variant?)`. Stores
     // filtered/variant results. The main cache above stores only unfiltered
@@ -183,7 +188,9 @@ export function useCacheManager(
     const putItems = useCallback(
         (category: string, items: readonly DashboardItem[] | null | undefined): void => {
             if (!category || !Array.isArray(items) || items.length === 0) return;
-            for (const item of items) {
+            // Array.isArray narrows to any[]; restore the declared element type.
+            const rows: readonly DashboardItem[] = items;
+            for (const item of rows) {
                 if (!item || !item._id) continue;
                 const idKey = buildIdKey(category, String(item._id));
                 itemIndexRef.current.set(idKey, item);
@@ -207,6 +214,18 @@ export function useCacheManager(
         },
         [buildIdKey, buildSeqIdKey],
     );
+
+    const isSeededRef = useRef(false);
+    if (!isSeededRef.current) {
+        isSeededRef.current = true;
+        for (const { category, filters, rows } of seededLists) {
+            if (isSystemCategory(category)) continue;
+            if (hasKeys(filters)) {
+                filteredDataCacheRef.current.set(buildCacheKey(category, filters), rows);
+            }
+            putItems(category, rows);
+        }
+    }
 
     // Synchronous read. Tries `_id` key first, then `seqId` key. Returns
     // undefined on miss. The `_id`-first order is deliberate: it makes the
@@ -260,7 +279,7 @@ export function useCacheManager(
                 );
                 if (idx === -1) continue;
                 const updatedArray = [...cachedArray];
-                updatedArray[idx] = mergeObjects(updatedArray[idx], data);
+                updatedArray[idx] = mergeObjects(updatedArray[idx] ?? {}, data);
                 filteredDataCacheRef.current.set(key, updatedArray);
             }
         },
@@ -271,13 +290,13 @@ export function useCacheManager(
         (category: string, id: string, data: DashboardItem, isError: boolean) => {
             if (isError) return;
             updateFilteredCachesForItem(category, id, data);
-            setCategoryData(category, (curr: CurrentRows = []) => {
-                const list = curr || [];
+            setCategoryData(category, (list: CurrentRows) => {
+                if (!list) return null; // not loaded: a stored list would pass for the whole one
                 const idx = list.findIndex((it: DashboardItem) => it._id == id);
                 if (idx === -1) return [...list];
                 const next = list.slice();
                 const oldItem = next[idx];
-                const merged = mergeObjects(oldItem, data);
+                const merged = mergeObjects(oldItem ?? {}, data);
                 next[idx] = merged;
                 // Keep the item index in sync with the merged reference.
                 // If seqId changed (rare; defensive), drop the stale
@@ -320,10 +339,9 @@ export function useCacheManager(
                 filteredDataCacheRef.current.delete(key);
             }
             const newItem = { ...data, _id: id };
-            setCategoryData(category, (curr: CurrentRows = []) => [
-                newItem,
-                ...(curr || []),
-            ]);
+            setCategoryData(category, (list: CurrentRows) =>
+                list ? [newItem, ...list] : null,
+            );
             putItems(category, [newItem]);
             incrementCacheVersion();
         },
@@ -347,10 +365,9 @@ export function useCacheManager(
                     filteredDataCacheRef.current.set(key, filtered);
                 }
             }
-            setCategoryData(category, (curr: CurrentRows = []) => {
-                const list = curr || [];
-                return list.filter((item: DashboardItem) => item._id !== id);
-            });
+            setCategoryData(category, (list: CurrentRows) =>
+                list ? list.filter((item: DashboardItem) => item._id !== id) : null,
+            );
             // Drop the item from the identity index so the synchronous
             // detail-page fast-path in `useDashboardData` does not serve
             // the deleted record on its next effect re-fire (which the
@@ -376,10 +393,8 @@ export function useCacheManager(
         [setCategoryData, incrementCacheVersion, buildIdKey, buildSeqIdKey],
     );
 
-    // Returns the filtered-cache keys that were removed. The caller (provider)
-    // uses this list to clear matching in-flight entries via the inflight
-    // manager — preserving the pre-extraction behavior of clearing both
-    // caches together.
+    // Returns the filtered-cache keys that were removed. Requests under way are
+    // the provider's concern (it also abandons them, see its wrapper).
     const clearCategoryCache = useCallback(
         (category: string): string[] => {
             const keysToDelete = collectFilteredKeys(
@@ -491,6 +506,30 @@ export function useCacheManager(
             resetOnScopeChange,
         ],
     );
+}
+
+const NO_LISTS: readonly SeededList[] = [];
+
+function isSystemCategory(category: string): boolean {
+    return category.startsWith("system.");
+}
+
+function hasKeys(filters: DashboardFilters | null | undefined): boolean {
+    return !!filters && Object.keys(filters).length > 0;
+}
+
+/** The unfiltered seeded lists of one scope, by the name their slot has. */
+function collectSeededSlots(
+    lists: readonly SeededList[],
+    scope: "tenant" | "system",
+): CategoryCache {
+    const slots: CategoryCache = {};
+    for (const { category, filters, rows } of lists) {
+        const isSystem = isSystemCategory(category);
+        if (hasKeys(filters) || isSystem !== (scope === "system")) continue;
+        slots[isSystem ? category.slice("system.".length) : category] = rows;
+    }
+    return slots;
 }
 
 function resolveSlotUpdate(

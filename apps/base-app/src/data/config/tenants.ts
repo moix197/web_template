@@ -1,13 +1,13 @@
-import { SUPPORTED_LOCALES } from "@moix197/i18n";
 import { TENANT_TIMEZONES, TENANT_USER_TRANSITIONS, defineCategoryConfig } from "@moix197/helpers";
 // Relative imports: the MCP server `require`s configs.ts without the `@/` alias.
+import { languageName, SUPPORTED_LOCALES } from "../../config/languages";
 import type { IndustryRegistry } from "../../industries/_core/defineIndustry";
 import { industryRegistry } from "../../industries/registry";
 import { industriesWithFeature, industriesWithoutFeature } from "../../industries/featureKeys";
 import { publicIndustryOptions } from "../../industries/industryOptions";
 
 // Single-sourced select options (M2): language list comes from
-// SUPPORTED_LOCALES (@moix197/i18n), timezone list from TENANT_TIMEZONES
+// config/languages.ts, timezone list from TENANT_TIMEZONES
 // (@moix197/helpers). Built once at module level and reused by both the
 // create and update forms.
 const LOCALE_DISPLAY_NAMES: Record<string, { en: string; es: string }> = {
@@ -17,7 +17,7 @@ const LOCALE_DISPLAY_NAMES: Record<string, { en: string; es: string }> = {
 
 const languageOptions = SUPPORTED_LOCALES.map((locale) => ({
     value: locale,
-    name: LOCALE_DISPLAY_NAMES[locale] ?? { en: locale, es: locale },
+    name: LOCALE_DISPLAY_NAMES[locale] ?? { en: languageName(locale), es: languageName(locale) },
 }));
 
 const timezoneOptions = TENANT_TIMEZONES.map((tz) => ({

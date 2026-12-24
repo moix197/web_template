@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { postCall } from "../../utils/helpers";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { PayPalButton } from "../payments/PayPalButton";
 import { GenericModal } from "../modals/GenericModal";
@@ -10,8 +13,8 @@ import { ExpiryAlert } from "../alerts/ExpiryAlert";
 import { ScheduledItemAlert } from "../alerts/ScheduledItemAlert";
 import { PendingPaymentAlert } from "../alerts/PendingPaymentAlert";
 import { toRenderableNode } from "../../utils/pathValue";
-import { getByPath, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
-import { computeItemState } from "./utils/computeItemState";
+import { getByPath, isRecord, MP_PENDING_APPROVAL_KEY, type MpPendingApprovalEntry } from "@moix197/helpers";
+import { computeItemState, getPayablePendingSubscriptions } from "./utils/computeItemState";
 import type {
     CurrentGridItem,
     GridItem,
@@ -22,7 +25,7 @@ import type {
 } from "./types/selectionGridTypes";
 import type { DataRecord, IdLike } from "@moix197/helpers";
 import { thrownMessage } from "../../utils/thrownMessage";
-import { useLocale } from "@moix197/i18n";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { interpolate } from "@moix197/i18n";
 
 /** Bilingual strings for the payment empty-state. Defined locally because this
@@ -33,6 +36,19 @@ const PAYMENT_STRINGS = {
         es: "No hay método de pago disponible para la moneda de este plan. Conecta un proveedor que soporte {{currency}}.",
     },
 } as const;
+
+/** Narrows a raw API response body to the fields `onSuccess` and the redirects read. */
+function toActionResult(body: unknown): SelectionActionResult {
+    if (!isRecord(body)) {
+        throw new TypeError("Unexpected response from the server");
+    }
+    const { err, message, data } = body;
+    return {
+        err: typeof err === "boolean" ? err : undefined,
+        message: typeof message === "string" ? message : undefined,
+        data: isRecord(data) ? data : undefined,
+    };
+}
 
 export interface SelectionGridProps {
     // Data (generic)
@@ -135,12 +151,14 @@ export function SelectionGrid({
         });
     }
 
+    const payablePendingSubscriptions = getPayablePendingSubscriptions(activeSubscription, pendingSubscriptions);
+
     async function handleSelect(
         item: GridItem,
         itemState: SelectionGridItemUIState
     ) {
-        // If current, do nothing
-        if (itemState.state.type === "current") {
+        // If current or not available, do nothing (the button is disabled)
+        if (itemState.state.type === "current" || itemState.state.type === "period_switch_blocked") {
             return;
         }
 
@@ -176,9 +194,11 @@ export function SelectionGrid({
                         activeTenant: { _id: activeTenant?._id },
                     }
                 );
-                showNotification(result);
-                if (!result.err && actionConfig.onSuccess) {
-                    actionConfig.onSuccess(result);
+                const actionResult = toActionResult(result);
+                const notice = notificationFromResponse(result);
+                showNotification(notice);
+                if (!notice.err && actionConfig.onSuccess) {
+                    actionConfig.onSuccess(actionResult);
                 }
                 setProcessing(false);
             } catch (error) {
@@ -198,7 +218,7 @@ export function SelectionGrid({
         if (itemState.state.type === "downgrade") {
             if (actionConfig.requiresExtraSelection && extraData) {
                 if (extraData.length > 0) {
-                    await processSelection(item, extraData[0]);
+                    await processSelection(item, extraData[0] ?? null);
                 } else {
                     showNotification({
                         err: true,
@@ -226,7 +246,7 @@ export function SelectionGrid({
                 setSelectedItem(item);
                 setShowExtraModal(true);
             } else if (extraData.length === 1) {
-                await processSelection(item, extraData[0]);
+                await processSelection(item, extraData[0] ?? null);
             } else {
                 setSelectedItem(item);
                 setShowExtraModal(true);
@@ -243,11 +263,13 @@ export function SelectionGrid({
 
             const payload = actionConfig.payload(item, extraValue);
             // `String` keeps fetch's own coercion of an unset endpoint.
-            const result = await postCall(String(actionConfig.endpoint), payload);
+            const body = await postCall(String(actionConfig.endpoint), payload);
+            const result = toActionResult(body);
 
-            showNotification(result);
+            const notice = notificationFromResponse(body);
+            showNotification(notice);
 
-            if (result.err) {
+            if (notice.err) {
                 setProcessing(false);
                 return;
             }
@@ -259,10 +281,12 @@ export function SelectionGrid({
             // return page can resume to it after the proration Preference checkout
             // completes. The timestamp lets the consumer detect stale entries.
             // NOTE: The full round-trip needs MP sandbox validation in Phase 8.
-            if (result.data?.prorationChargeUrl) {
-                if (result.data?.approvalUrl) {
+            const prorationChargeUrl = result.data?.prorationChargeUrl;
+            const approvalUrl = result.data?.approvalUrl;
+            if (prorationChargeUrl) {
+                if (approvalUrl) {
                     const entry: MpPendingApprovalEntry = {
-                        url: result.data.approvalUrl,
+                        url: String(approvalUrl),
                         ts: Date.now(),
                     };
                     sessionStorage.setItem(
@@ -270,15 +294,15 @@ export function SelectionGrid({
                         JSON.stringify(entry)
                     );
                 }
-                window.location.href = result.data.prorationChargeUrl;
+                window.location.href = String(prorationChargeUrl);
                 // Do not call setProcessing(false) — page is navigating away.
                 return;
             }
 
             // Non-prorated flow: if an approvalUrl is returned (MP new subscription
             // or PayPal fallback), redirect to it directly.
-            if (result.data?.approvalUrl) {
-                window.location.href = result.data.approvalUrl;
+            if (approvalUrl) {
+                window.location.href = String(approvalUrl);
                 return;
             }
 
@@ -314,7 +338,7 @@ export function SelectionGrid({
                 />
 
                 <PendingPaymentAlert
-                    pendingSubscriptions={pendingSubscriptions}
+                    pendingSubscriptions={payablePendingSubscriptions}
                     className="mb-6 md:mb-0"
                 />
 
@@ -419,6 +443,9 @@ function SelectionGridItemCard({
 }: SelectionGridItemCardProps) {
     const { cardStyles, badgeType, button, title, subtitle, price, currency, features, interval, badge } =
         itemState;
+
+    const { locale } = useLocale();
+    const isPeriodSwitchBlocked = itemState.state.type === "period_switch_blocked";
 
     // Build card className from computed styles
     const cardClassName = `flex-1 self-start relative p-8 rounded-xl border transition-all shadow-sm hover:shadow-md ${cardStyles.border} ${cardStyles.background} ${cardStyles.hover} ${cardStyles.ring}`;
@@ -528,8 +555,13 @@ function SelectionGridItemCard({
                     checkConfirmation={button.requiresConfirmation}
                     confirmationData={button.confirmationData}
                 >
-                    {button.text}
+                    {isPeriodSwitchBlocked ? uiStrings.planPicker.periodSwitchButton[locale] : button.text}
                 </SolidButton>
+                {isPeriodSwitchBlocked && (
+                    <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+                        {uiStrings.planPicker.periodSwitchNote[locale]}
+                    </p>
+                )}
             </div>
         </div>
     );
@@ -573,6 +605,8 @@ function ExtraSelectionModal({
         ? new Set(eligibleAccounts.map((a) => a._id?.toString()))
         : null;
 
+    const requiresExtraSelection = actionConfig.requiresExtraSelection;
+
     const gatewayData = eligibleIds
         ? (extraData ?? []).filter((extra) => eligibleIds.has(extra._id?.toString()))
         : extraData;
@@ -590,9 +624,14 @@ function ExtraSelectionModal({
                         </div>
                     ) : (
                         gatewayData?.map((extra) => {
+                            if (!requiresExtraSelection) {
+                                throw new TypeError(
+                                    "actionConfig.requiresExtraSelection is required with usePayPalButton"
+                                );
+                            }
                             const providerName = toRenderableNode(getByPath(
                                 extra,
-                                actionConfig.requiresExtraSelection!.displayField
+                                requiresExtraSelection.displayField
                             ));
 
                             // MercadoPago subscriptions redirect via processSelection

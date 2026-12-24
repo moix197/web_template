@@ -30,6 +30,10 @@ export interface TenantConfigCategory {
 /** `common`, `system` and one key per industry; opaque until `readCategories` narrows an entry. */
 export type TenantConfigBundle = Readonly<Record<string, unknown>>;
 
+function isWorkspaceTenant(value: unknown): value is WorkspaceTenant {
+    return isRecord(value) && typeof value._id === "string" && typeof value.slug === "string";
+}
+
 function isCategoryEntry(value: unknown): value is TenantConfigCategory {
     return isRecord(value) && typeof value.name === "string";
 }
@@ -76,12 +80,15 @@ function TenantDataContainer({
     userTenants?: readonly WorkspaceTenant[];
     DataHandlerContainer: ComponentType<TenantDataHandlerProps>;
 }) {
-    // Start empty; will be populated once tenants arrive from Dashboard
+    // Empty until the tenants arrive from Dashboard, unless they are there at mount
+    const [activeTenant, setActiveTenant] = useState<WorkspaceTenant | null>(
+        () =>
+            (activeTenantSlug && userTenants.find((t) => t?.slug === activeTenantSlug)) || null,
+    );
     const [activeTenantIndustry, setActiveTenantIndustry] =
-        useState<string>("");
-    const [activeTenant, setActiveTenant] = useState<WorkspaceTenant | null>(null);
+        useState<string>(activeTenant?.industry || "");
     // Store tenants list for immediate lookups on tenant switch
-    const [tenantsList, setTenantsList] = useState<readonly WorkspaceTenant[]>([]);
+    const [tenantsList, setTenantsList] = useState<readonly WorkspaceTenant[]>(activeTenant ? userTenants : []);
 
     // Effect: Use userTenants from DashboardContext (single source of truth)
     // This runs when DashboardContext passes fresh tenant data
@@ -115,11 +122,14 @@ function TenantDataContainer({
         (tenants: unknown) => {
             if (!Array.isArray(tenants)) return;
 
-            // Store tenants list for later lookups (tenant switching)
-            setTenantsList(tenants);
+            // Keep only entries shaped like a workspace (JSON from the dashboard always is).
+            const workspaces: WorkspaceTenant[] = tenants.filter(isWorkspaceTenant);
 
-            const matchBySlug = tenants.find(
-                (t) => String(t?.slug) === String(activeTenantSlug),
+            // Store tenants list for later lookups (tenant switching)
+            setTenantsList(workspaces);
+
+            const matchBySlug = workspaces.find(
+                (t) => String(t.slug) === String(activeTenantSlug),
             );
             setActiveTenant(matchBySlug || null);
             const nextIndustry: string = matchBySlug?.industry || "";

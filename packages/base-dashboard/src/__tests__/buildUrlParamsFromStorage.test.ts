@@ -317,6 +317,11 @@ describe("buildUrlParamsFromStorage — JSON encoding contract (Phase 2)", () =>
         expect(result.get("view")).not.toBe('""');
     });
 
+    it.each(['""', "null"])("emits nothing for a value saved as %s", (stored) => {
+        const result = buildUrlParamsFromStorage(makeStringSpec(), makeAccessor({ test_view: stored }));
+        expect(result.toString()).toBe("");
+    });
+
     it("treats a null (absent) key as absent from URLSearchParams", () => {
         const accessor = makeAccessor({}); // getStorageValue returns null
         const result = buildUrlParamsFromStorage(makeStringSpec(), accessor);

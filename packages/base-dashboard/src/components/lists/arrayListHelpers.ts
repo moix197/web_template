@@ -18,6 +18,11 @@ export function readCreatePermission(
     return config[category]?.perm?.[category]?.create;
 }
 
+/** The category's rows are records to keep: `/api/delete` refuses them for everyone. */
+export function isDeletePrevented(config: DashboardConfigMap, category: string): boolean {
+    return config[category]?.preventDelete === true;
+}
+
 /** `value` holds rows: a related list, or the parent record's embedded array. */
 export function isRowList(value: unknown): value is readonly DashboardItem[] {
     return Array.isArray(value);

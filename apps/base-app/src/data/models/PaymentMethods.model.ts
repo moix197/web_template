@@ -1,5 +1,5 @@
 // models/PaymentMethod.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 
 const PaymentMethodSchema = new Schema(
     {
@@ -50,5 +50,8 @@ PaymentMethodSchema.index(
     { unique: true }
 );
 
-export default models.PaymentMethod ||
+const PaymentMethodModel: Model<InferSchemaType<typeof PaymentMethodSchema>> =
+    models.PaymentMethod ||
     model("PaymentMethod", PaymentMethodSchema);
+
+export default PaymentMethodModel;

@@ -7,6 +7,7 @@ import { checkIfItemExistsOnDb, getDataFromDb } from "@moix197/db/server";
 import { getConfigByCategory } from "@/data/config/configs";
 import { hasCustomFetcher } from "@/app/api/getData/fetchers";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { getUserMemberships } from "@moix197/helpers/src/membershipOperations";
 import {
     mergeVisibilityConfig,
@@ -18,10 +19,10 @@ import {
     getDeclaredCategoryFields,
     parseFiltersAndSort,
     resolveUpcomingConfig,
-    roleHasAnyGlobalVisibility,
+    roleHasGlobalVisibilityForCategory,
     scopeFilterToTenant,
 } from "@moix197/helpers";
-import type { IdLike } from "@moix197/helpers";
+import type { DataRecord, IdLike } from "@moix197/helpers";
 import type { DbDocument } from "@moix197/db/server";
 import type {
     AuthenticatedUserTenant,
@@ -30,7 +31,7 @@ import type {
 } from "@moix197/auth/src/types";
 
 interface AssignedItemsResponse {
-    result: { message: string; value: DbDocument[]; allowed?: boolean };
+    result: { message: string; value: DataRecord[]; allowed?: boolean };
 }
 
 function resolveContext(
@@ -66,9 +67,10 @@ function resolveContext(
         visibilityConfig = mergeVisibilityConfig(cfgForCat.visibility);
 
         const industry = userTenant?.tenantId?.industry || "system";
-        const isTenantOwner = roleHasAnyGlobalVisibility(
+        const isTenantOwner = roleHasGlobalVisibilityForCategory(
             userTenant?.role,
             industry,
+            category,
             userToken?.role
         );
 
@@ -196,6 +198,7 @@ async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
     // Apply data-scope enforcement after combining membership filter with user filters.
     // Membership scope goes last so a client `_id` filter can't widen it.
     const queryFilter = buildDataScopeFilter(
+        category,
         cfgForCat,
         userTenant,
         userToken,
@@ -222,7 +225,7 @@ async function getAssignedItemsRoute(): Promise<AssignedItemsResponse> {
     return {
         result: {
             message: serverT("success.assignedItemsRetrieved", { category }),
-            value: dataFromDb,
+            value: dataFromDb.map((row) => redactWriteOnlyFields(row, cfgForCat)),
             allowed: true,
         },
     };
@@ -234,10 +237,7 @@ export const GET = apiHandler(
         auth: {
             action: "read",
             systemRoles: ["owner", "user", "viewer"],
-            permissionsFrom: (ctx) => {
-                const cat = ctx.searchParams.get("category");
-                return cat ? [`${cat}:read`] : [];
-            },
+            permissionsFrom: "query.category",
             tenantIdFrom: (ctx) =>
                 ctx.searchParams.get("activeTenantId") ?? undefined,
         },

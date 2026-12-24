@@ -8,11 +8,10 @@
  * Purpose: lock in the Phase 1 + Phase 2 + Phase 3 index shapes from
  * `plans/PRE_LAUNCH_INDEX_MIGRATION.md` so a future edit cannot silently
  * revert them (e.g. swapping the leading key back to `status`, dropping the
- * TTL, or removing the sparse-unique flag on the notification dedup index).
+ * TTL, or narrowing or widening the notification dedup index).
  */
 import { describe, it, expect } from "vitest";
 
-import Interest from "../../../../apps/base-app/src/data/models/Interest.model";
 import Invite from "../../../../apps/base-app/src/data/models/Invites.model";
 import Notification from "../../../../apps/base-app/src/data/models/Notification.model";
 import RateLimitBucket from "../../../../apps/base-app/src/data/models/RateLimitBucket.model";
@@ -31,18 +30,6 @@ function findIndex(
     const target = JSON.stringify(keySpec);
     return declared.find(([keys]) => JSON.stringify(keys) === target);
 }
-
-describe("Interest model — compound index is tenantId-first", () => {
-    const declared = indexesOf(Interest);
-
-    it("declares { tenantId: 1, status: 1 }", () => {
-        expect(findIndex(declared, { tenantId: 1, status: 1 })).toBeDefined();
-    });
-
-    it("does NOT declare the legacy { status: 1, tenantId: 1 }", () => {
-        expect(findIndex(declared, { status: 1, tenantId: 1 })).toBeUndefined();
-    });
-});
 
 describe("Invite model — expiresAt has a TTL index and no redundant field-level index", () => {
     const declared = indexesOf(Invite);
@@ -71,17 +58,21 @@ describe("Invite model — expiresAt has a TTL index and no redundant field-leve
     });
 });
 
-describe("Notification model — dedup index is sparse-unique", () => {
+describe("Notification model — dedup index is unique over rows that have a key", () => {
     const declared = indexesOf(Notification);
 
-    it("declares { recipientId: 1, deduplicationKey: 1 } with { unique, sparse }", () => {
+    it("declares { recipientId: 1, deduplicationKey: 1 } unique, partial on a string key, and not sparse", () => {
         const found = findIndex(declared, {
             recipientId: 1,
             deduplicationKey: 1,
         });
         expect(found).toBeDefined();
         const [, options] = found!;
-        expect(options).toMatchObject({ unique: true, sparse: true });
+        expect(options).toMatchObject({
+            unique: true,
+            partialFilterExpression: { deduplicationKey: { $type: "string" } },
+        });
+        expect(options).not.toHaveProperty("sparse");
     });
 });
 

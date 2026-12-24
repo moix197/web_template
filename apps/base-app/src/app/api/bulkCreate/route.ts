@@ -2,7 +2,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
-import { requireRouteUserTenant } from "@/lib/routeContext";
+import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
@@ -10,6 +10,8 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
+import { ACTIVITY_OUTCOME_STATE_KEY } from "@moix197/observability/server";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
   broadcastItemEvent,
@@ -22,7 +24,7 @@ import {
 
 interface BulkCreateRequestBody {
   category: string;
-  items: unknown[];
+  items?: unknown;
   activeTenant?: { _id?: string };
 }
 
@@ -51,11 +53,14 @@ const deps = {
 
 async function bulkCreate(): Promise<BulkCreateResponse> {
   const ctx = getRequestContext();
+  // `category` (non-blank string) and `activeTenant._id` were checked by the
+  // auth config below; `items` is checked next.
   const body = ctx.body as BulkCreateRequestBody;
+  const { items } = body;
   const { userTenant, userToken } = ctx;
 
   // Validate structural integrity of the items array before any DB work
-  assertValidItemsArray(body.items);
+  assertValidItemsArray(items);
 
   // Guard against deactivated tenants — same check as single-item create
   assertWorkspaceWritable(userTenant, body.category, SKIPPED_CATEGORIES);
@@ -98,9 +103,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   let succeeded = 0;
   let failed = 0;
 
-  for (let i = 0; i < body.items.length; i++) {
-    const rawItem = body.items[i] as Record<string, unknown>;
-
+  for (const [i, rawItem] of items.entries()) {
     try {
       // Strip to validated fields — same validation contract as single-item create
       const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
@@ -155,7 +158,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
         undefined,
         undefined,
         itemTenantConfigs,
-      ).catch((err) =>
+      ).catch((err: unknown) =>
         console.error(
           `Failed to run access mirroring hook for ${body.category} at index ${i}:`,
           err,
@@ -168,7 +171,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
         itemId: insertedItem._id?.toString() || "",
         tenantId: webhookTenantId,
         cfgForCat: itemCfg,
-        item: insertedItem,
+        item: redactWriteOnlyFields(insertedItem, itemCfg),
       });
 
       results.push({
@@ -186,6 +189,10 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
     }
   }
 
+  // Item failures answer 200: tell the activity record.
+  if (failed > 0) {
+    ctx.state.set(ACTIVITY_OUTCOME_STATE_KEY, succeeded > 0 ? "partial" : "failed");
+  }
   return { results, succeeded, failed };
 }
 
@@ -195,14 +202,8 @@ export const POST = apiHandler(
     auth: {
       action: "create",
       systemRoles: ["owner", "user", "viewer"],
-      tenantIdFrom: (ctx) => {
-        const b = ctx.body as BulkCreateRequestBody | null;
-        return b?.activeTenant?._id;
-      },
-      permissionsFrom: (ctx) => {
-        const b = ctx.body as BulkCreateRequestBody | null;
-        return b?.category ? [`${b.category}:create`] : [];
-      },
+      tenantIdFrom: activeTenantIdFromBody,
+      permissionsFrom: "body.category",
     },
     bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
     observability: {

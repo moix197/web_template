@@ -4,11 +4,38 @@ Shared UI component library for the platform. Built on shadcn primitives with pr
 
 ---
 
+## Adding components from shadcn registry
+
+To add a new shadcn component to this package, run:
+
+```bash
+cd packages/base-ui
+npx shadcn add <component-name> --dry-run
+```
+
+The `--base radix` flag is no longer available in shadcn CLI 4. All components added from the registry use the project's configured style (components.json) and our configured component paths (`@/components`, `@/lib/utils`, etc.).
+
+**Always review the dry-run output first** using `--diff` to inspect changes:
+
+```bash
+npx shadcn add <component-name> --dry-run --diff <file-path>
+```
+
+**Important:** Never overwrite existing components without review. The registry may update import paths (e.g., relative `../../lib/utils` becomes absolute `@/lib/utils`) and component formatting. After confirming changes are acceptable, apply with:
+
+```bash
+npx shadcn add <component-name>
+```
+
+---
+
 ## Exports overview
 
 Everything is exported from the `@moix197/base-ui` barrel. Components with their own section below are not repeated here.
 
-**Shadcn primitives** (`src/components/ui`): `Textarea`, `Calendar`, `Separator`, `ScrollArea` / `ScrollBar`, `Spinner`, `Skeleton`, `Switch`, `RadioGroup` / `RadioGroupItem`, `Toaster` (sonner), `Blockquote`, `Rating` / `RatingStar` (`value`, `max`, `size`), `Alert` / `AlertTitle` / `AlertDescription`, `Collapsible*`, `Popover*`, `Card*`, `Tooltip*` (`TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `TooltipArrow`), `Command*` (`CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`), `Sheet*` (`SheetPortal`, `SheetOverlay`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`), `DropdownMenu*` (trigger, content, item, checkbox/radio item, label, separator, shortcut, group, portal, sub, sub trigger/content, radio group), `ShadcnSelect` + `Select*` parts (the shadcn select; `Select` is the simple `options` wrapper), `ShadcnSidebar` + `Sidebar*` parts, `SidebarProvider`, `useSidebar`.
+**Shadcn primitives** (`src/components/ui`): `Textarea`, `Calendar`, `Separator`, `ScrollArea` / `ScrollBar`, `Spinner`, `Skeleton`, `Switch`, `RadioGroup` / `RadioGroupItem`, `Toaster` and `toast` (sonner; import both from here, never `toast` from `sonner`: a second installed copy has its own state and its messages are never shown), `Blockquote`, `Rating` / `RatingStar` (`value`, `max`, `size`), `Alert` / `AlertTitle` / `AlertDescription`, `Collapsible*`, `Popover*`, `Card*`, `Tooltip*` (`TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `TooltipArrow`), `Command*` (`CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`), `Sheet*` (`SheetPortal`, `SheetOverlay`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`), `DropdownMenu*` (trigger, content, item, checkbox/radio item, label, separator, shortcut, group, portal, sub, sub trigger/content, radio group), `ShadcnSelect` + `Select*` parts (the shadcn select; `Select` is the simple `options` wrapper), `ShadcnSidebar` + `Sidebar*` parts, `SidebarProvider`, `useSidebar`.
+
+`Calendar` runs on react-day-picker 10 (`classNames.month_grid` replaced v9 `table`); it keeps local additions to the registry file (`locale` prop, `--cell-radius` styling). Re-pull with `npx shadcn add calendar` (no `--base`) and re-apply them.
 
 **Forms / inputs**: `Button` (shadcn button with Flowbite-compatible props), `Label`, `Input`, `Checkbox`, `Select` (`options`, `value`, `onValueChange`), `Combobox` (searchable select, `ComboboxOption`), `DatePicker` (`value`, `onChange`, `minDate`, `maxDate`), `CalculatedNumberInput` (computes its value from sibling fields via `calculation: "priceWithTaxAndDiscount" | "priceWithTaxDiscountAndQuantity"`), `PriceCalculationBreakdown` (base + tax - discount x quantity = total), `DataFilter`, `PresetManager` (saved filter presets).
 
@@ -26,7 +53,7 @@ Everything is exported from the `@moix197/base-ui` barrel. Components with their
 
 ## Shared fetch helpers — `getCall` / `postCall` and session invalidation
 
-`getCall(url, params?, method?)` and `postCall(url, content, type?)` (`src/utils/helpers.ts`) return the parsed JSON body (or `{ err: true, error }` on a network/parse failure). Every response is passed to `reportApiResponse(status, body)` (`src/utils/sessionInvalidation.ts`): a 401 with `code: "session_invalid"` (banned / deleted / expired session) runs the handler registered with `setSessionInvalidHandler(fn | null)` **once per page load** (`notifySessionInvalid()`), so parallel failing calls cannot loop or repeat. With no handler registered (public pages) nothing happens. A plain 403 never matches. `useDashboardData` fetches through these helpers. The base-app dashboard registers the handler via `SessionInvalidationListener` (`@moix197/auth`), which signs out to `/login`.
+`getCall(url, params?, method?)` and `postCall(url, content, type?)` (`src/utils/helpers.ts`) return the parsed JSON body as `unknown` (read it with `readProperty` from `@moix197/helpers`, `notificationFromResponse` or `toAutoSaveResult`; nothing validates it) (or `{ err: true, error }` on a network/parse failure). Every response is passed to `reportApiResponse(status, body)` (`src/utils/sessionInvalidation.ts`): a 401 with `code: "session_invalid"` (banned / deleted / expired session) runs the handler registered with `setSessionInvalidHandler(fn | null)` **once per page load** (`notifySessionInvalid()`), so parallel failing calls cannot loop or repeat. With no handler registered (public pages) nothing happens. A plain 403 never matches. `useDashboardData` fetches through these helpers. The base-app dashboard registers the handler via `SessionInvalidationListener` (`@moix197/auth`), which signs out to `/login`.
 
 ---
 
@@ -520,7 +547,7 @@ export function MyComponent() {
 
 - `useLocale()` must only be called inside Client Components (`'use client'` directive required).
 - All translatable strings are sourced from `uiStrings` — no inline `{ en, es }` literals in component files.
-- The locale context is provided by `LocaleProvider` (from `@moix197/i18n`), which is mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+- The locale context is provided by `LocaleProvider` (from `@moix197/i18n`), which is mounted in `apps/base-app/src/components/dashboard/DashboardShell.tsx`.
 
 ---
 

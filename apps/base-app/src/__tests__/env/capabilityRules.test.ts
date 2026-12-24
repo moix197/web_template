@@ -18,21 +18,21 @@ describe("capabilities", () => {
     it("GOOGLE_CLIENT_ID alone warns for the secret", () => {
         const issues = found(makeEnv({ GOOGLE_CLIENT_ID: "id" }), "google-sign-in");
         expect(issues).toHaveLength(1);
-        expect(issues[0].names).toEqual(["GOOGLE_CLIENT_SECRET"]);
-        expect(issues[0].severity).toBe("warn");
+        expect(issues[0]!.names).toEqual(["GOOGLE_CLIENT_SECRET"]);
+        expect(issues[0]!.severity).toBe("warn");
     });
 
     it("AI_LLM_API_KEY without base URL warns, both set is fine", () => {
-        expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: undefined }), "ai-email")[0].names).toEqual(["AI_LLM_BASE_URL"]);
+        expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: undefined }), "ai-email")[0]!.names).toEqual(["AI_LLM_BASE_URL"]);
         expect(found(makeEnv({ AI_LLM_API_KEY: "k", AI_LLM_BASE_URL: "https://x" }), "ai-email")).toEqual([]);
     });
 
     it("GMAIL_CLIENT_ID alone lists the missing GMAIL_* variables, as a warning in production", () => {
         const issues = found(makeEnv({ ...noGmail, GMAIL_CLIENT_ID: "id" }), "gmail");
         expect(issues).toHaveLength(1);
-        expect(issues[0].severity).toBe("warn");
-        expect(issues[0].names).toEqual(expect.arrayContaining(["GMAIL_CLIENT_SECRET", "GMAIL_REDIRECT_URI", "GMAIL_PUBSUB_TOPIC"]));
-        expect(issues[0].names).not.toContain("GMAIL_CLIENT_ID");
+        expect(issues[0]!.severity).toBe("warn");
+        expect(issues[0]!.names).toEqual(expect.arrayContaining(["GMAIL_CLIENT_SECRET", "GMAIL_REDIRECT_URI", "GMAIL_PUBSUB_TOPIC"]));
+        expect(issues[0]!.names).not.toContain("GMAIL_CLIENT_ID");
     });
 
     it("Gmail unused: no issue; fully configured: no issue", () => {
@@ -56,7 +56,7 @@ describe("url origins", () => {
     it("different origins warn naming both", () => {
         const issues = found(makeEnv({ NEXT_PUBLIC_APP_URL: "https://a.com", NEXTAUTH_URL: "https://b.com" }), "url-origins");
         expect(issues).toHaveLength(1);
-        expect(issues[0].names).toEqual(expect.arrayContaining(["NEXT_PUBLIC_APP_URL", "NEXTAUTH_URL"]));
+        expect(issues[0]!.names).toEqual(expect.arrayContaining(["NEXT_PUBLIC_APP_URL", "NEXTAUTH_URL"]));
     });
 
     it("same origin, different path: none", () => {
@@ -67,15 +67,15 @@ describe("url origins", () => {
     it("unparseable value warns by name without leaking the string", () => {
         const env = makeEnv({ NEXTAUTH_URL: "not a url" });
         const issues = found(env, "url-origins");
-        expect(issues[0].names).toEqual(["NEXTAUTH_URL"]);
+        expect(issues[0]!.names).toEqual(["NEXTAUTH_URL"]);
         expect(formatEnvReport(validateEnv(env))).not.toContain("not a url");
     });
 });
 
 describe.each(flagSets)("system ids (systemIdsRequired=$systemIdsRequired)", (flags) => {
     it("malformed tenant id is an error in production, a warning otherwise", () => {
-        expect(found(makeEnv({ SYSTEM_TENANT_ID: "abc" }), "system-ids", flags)[0].severity).toBe("error");
-        expect(found(makeEnv({ SYSTEM_TENANT_ID: "abc", NODE_ENV: "development" }), "system-ids", flags)[0].severity).toBe("warn");
+        expect(found(makeEnv({ SYSTEM_TENANT_ID: "abc" }), "system-ids", flags)[0]!.severity).toBe("error");
+        expect(found(makeEnv({ SYSTEM_TENANT_ID: "abc", NODE_ENV: "development" }), "system-ids", flags)[0]!.severity).toBe("warn");
     });
 
     it("malformed plan id is an error in production", () => {

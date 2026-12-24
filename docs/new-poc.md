@@ -177,7 +177,7 @@ The client maintains their own fork of this repository or a separate deployment 
 
 1. **Clone or fork** this repository.
 2. Add as an upstream remote: `git remote add upstream <this-repo-url>`.
-3. Keep the client's industry code in `apps/base-app/src/industries/<key>/`.
+3. Put the client's brand, colours, landing page and icons, and its own industry, roles, jobs, migrations and API routes, in the product folder (root README "Product folder"). `npm run new:industry` still writes to `apps/base-app/src/industries/<key>/`, which is core.
 4. Merge `upstream/develop` regularly to get platform updates and security fixes.
 5. Deploy as a Docker container or to Vercel using their own environment variables (same 6 values as tier 2).
 

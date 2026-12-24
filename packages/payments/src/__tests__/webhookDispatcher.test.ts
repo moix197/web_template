@@ -18,7 +18,7 @@ import type { CanonicalPaymentEvent } from "../interface";
 import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
 import type { WebhookEventDoc, CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
-import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
+import { businessCalls, categoryOf, withoutStoredProviderIds, type FixtureOverrides } from "./fakeDb";
 import type { PaymentStatus } from "@moix197/helpers";
 
 // ==================== CONSTANTS ====================
@@ -115,7 +115,7 @@ async function runDispatch(
     const secureBroadcast = vi.fn();
 
     const deps: WebhookDispatchDeps = {
-        getDataFromDb: mocks.getDataFromDb,
+        getDataFromDb: withoutStoredProviderIds(mocks.getDataFromDb),
         addItemToDb: mocks.addItemToDb,
         updateItemFromDb: mocks.updateItemFromDb,
         secureBroadcast,
@@ -464,7 +464,7 @@ describe("dispatchWebhookEvent — duplicate claim handling (M11)", () => {
 });
 
 describe("subscription.activated — never resurrects an ended subscription (M11)", () => {
-    it.each<SubscriptionDoc["status"]>(["cancelled", "expired"])("ignores activation of a %s subscription", async (status) => {
+    it.each<SubscriptionDoc["status"]>(["cancelled", "expired"])("a %s subscription stays ended; the provider cancellation is queued", async (status) => {
         const sub = makeMockSubscription({ status });
         const cs = makeMockSubCheckoutSession();
 
@@ -474,7 +474,19 @@ describe("subscription.activated — never resurrects an ended subscription (M11
         );
 
         expect(result.status).toBe("ignored");
-        expect(businessUpdateCalls(mocks.updateItemFromDb)).toHaveLength(0);
+        const writes = businessUpdateCalls(mocks.updateItemFromDb);
+        expect(writes).toHaveLength(2);
+        // Authorized: a later "not found" at the provider is then a failure.
+        expect(writes[0]![0]).toMatchObject({
+            customUpdateField: { $set: { providerSubscription: { id: cs.providerSessionId, authorizedAt: expect.any(Date) } } },
+        });
+        expect(writes[1]![0]).toMatchObject({
+            data: {},
+            customUpdateField: {
+                $set: { "meta.pendingProviderCancel": { reason: "activated_after_end" } },
+                $unset: { paypalCancelledAt: "" },
+            },
+        });
         expect(secureBroadcast).not.toHaveBeenCalled();
     });
 });

@@ -548,7 +548,7 @@ describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics"
         );
 
         // Resulting preferences: statsPanel removed, recentItems sibling preserved.
-        const callArgs = optimisticUpdate.mock.calls[0];
+        const callArgs = optimisticUpdate.mock.calls[0]!;
         const writtenPrefs = callArgs[2].preferences;
         expect(writtenPrefs.boxes).toEqual({ recentItems: false });
         expect(writtenPrefs.boxes.statsPanel).toBeUndefined();
@@ -586,8 +586,8 @@ describe("useUserPreferences — Phase 3: skip-while-loading + sparse semantics"
         expect(vi.mocked(postCall)).not.toHaveBeenCalled();
 
         // Both calls target /api/update.
-        expect(optimisticUpdate.mock.calls[0][4]).toBe("/api/update");
-        expect(optimisticUpdate.mock.calls[1][4]).toBe("/api/update");
+        expect(optimisticUpdate.mock.calls[0]![4]).toBe("/api/update");
+        expect(optimisticUpdate.mock.calls[1]![4]).toBe("/api/update");
     });
 });
 

@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { requireRouteUserTenant } from "@/lib/routeContext";
+import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
+import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -59,14 +60,14 @@ async function captureCheckout(): Promise<CaptureResponse> {
         models: basicModels,
     });
 
-    if (!checkoutSessions || checkoutSessions.length === 0) {
+    const checkoutSession = checkoutSessions?.[0];
+    if (!checkoutSession) {
         return {
             err: true,
             message: "Checkout session not found or not accessible",
         };
     }
 
-    const checkoutSession = checkoutSessions[0];
     const providerName = checkoutSession.provider;
 
     // Fetch Invoice to get contact info and validate tenant ownership
@@ -79,11 +80,10 @@ async function captureCheckout(): Promise<CaptureResponse> {
         models: basicModels,
     });
 
-    if (!invoices || invoices.length === 0) {
+    const invoice = invoices?.[0];
+    if (!invoice) {
         return { err: true, message: "Invoice not found or not accessible" };
     }
-
-    const invoice = invoices[0];
 
     // Get merchant account and validate ownership
     const merchantAccounts = await getDataFromDb<MerchantAccountDoc>({
@@ -96,17 +96,18 @@ async function captureCheckout(): Promise<CaptureResponse> {
         models: basicModels,
     });
 
-    if (!merchantAccounts || merchantAccounts.length === 0) {
+    const merchantAccount = merchantAccounts?.[0];
+    if (!merchantAccount) {
         return {
             err: true,
             message: "Merchant account not found or not connected",
         };
     }
 
-    const merchantAccount = merchantAccounts[0];
-
     // A settled invoice is never captured again (no double charge).
     assertInvoiceChargeable(invoice);
+    // Never charge while the transaction could not be recorded idempotently.
+    await requirePaymentIndexes();
 
     // Resolve provider from the registry (provider-agnostic)
     const provider = providerRegistry.resolve(providerName)({
@@ -153,8 +154,7 @@ export const POST = apiHandler(
             action: "read",
             systemRoles: ["owner", "user"],
             requiredPermissions: ["checkoutSessions:read"],
-            tenantIdFrom: (ctx) =>
-                (ctx.body as { activeTenant?: { _id?: string } } | null)?.activeTenant?._id,
+            tenantIdFrom: activeTenantIdFromBody,
         },
         rateLimit: {
             strategy: "token-bucket",

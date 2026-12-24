@@ -35,6 +35,8 @@ const payments = vi.hoisted(() => ({
     calculateProratedCharge: vi.fn(),
     calculatePeriodEnd: vi.fn(() => new Date("2030-01-01")),
     expireAwaitingCheckoutSubscriptions: vi.fn(async () => 0),
+    ensurePaymentIndexes: vi.fn(async (): Promise<void> => undefined),
+    saveProviderSubscription: vi.fn(async () => true),
 }));
 
 vi.mock("@/lib/customApiHandler", async () => {
@@ -43,7 +45,10 @@ vi.mock("@/lib/customApiHandler", async () => {
         customApiHandler: (handlers: Parameters<typeof apiHandler>[0]) => apiHandler(handlers),
     };
 });
-vi.mock("@moix197/next-server", () => ({ getRequestContext: () => ctx.current }));
+vi.mock("@moix197/next-server", async () => ({
+    getRequestContext: () => ctx.current,
+    UserFacingError: (await import("@moix197/next-server/src/api/handlers/UserFacingError")).UserFacingError,
+}));
 vi.mock("@moix197/helpers", async () => ({
     ...(await import("@moix197/helpers/src/utils")),
     ...(await import("@moix197/helpers/src/types/statusTypes")),
@@ -64,8 +69,10 @@ vi.mock("@moix197/payments/server", async () => {
     const status = await import("@moix197/payments/src/helpers/invoiceStatus");
     const checkoutParent = await import("@moix197/payments/src/helpers/checkoutParent");
     const writeMatched = await import("@moix197/payments/src/helpers/assertWriteMatched");
+    const indexGate = await import("@moix197/payments/src/helpers/paymentIndexGate");
     return {
         ...payments,
+        PaymentIndexesUnavailableError: indexGate.PaymentIndexesUnavailableError,
         assertWriteMatched: writeMatched.assertWriteMatched,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
         resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
@@ -446,7 +453,7 @@ describe("POST /api/payments/subscription upgrade", () => {
         );
         expect(metaCall).toBeGreaterThanOrEqual(0);
         expect(db.updateItemFromDb.mock.invocationCallOrder[metaCall]).toBeLessThan(
-            provider.createSubscription.mock.invocationCallOrder[0],
+            provider.createSubscription.mock.invocationCallOrder[0]!,
         );
         // The insert result has no meta: the response uses the computed proration.
         expect(json.message).toBe("Upgrade initiated. Prorated amount: USD 12.00 for 15 days remaining.");
@@ -457,7 +464,7 @@ describe("POST /api/payments/subscription upgrade", () => {
             expect.any(Object),
         );
         expect(payments.expireAwaitingCheckoutSubscriptions.mock.invocationCallOrder[0]).toBeLessThan(
-            db.addItemToDb.mock.invocationCallOrder[0],
+            db.addItemToDb.mock.invocationCallOrder[0]!,
         );
     });
 });
@@ -502,6 +509,40 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
         expect(json.err).toBeFalsy();
         expect(provider.createSubscription).toHaveBeenCalledTimes(1);
         expect(json.data).toEqual(expect.objectContaining({ approvalUrl: "https://p.test" }));
+        // The provider's id is stored on the row before the checkout session, and never answered.
+        expect(payments.saveProviderSubscription).toHaveBeenCalledWith(
+            NEW_SUB,
+            { provider: "paypal", id: "I-1", merchantAccountId: MA_ID },
+            expect.objectContaining({ systemTenantId: SYSTEM_TENANT }),
+        );
+        expect(json.data.subscriptionId).toBe(NEW_SUB);
+        expect(JSON.stringify(json)).not.toContain("I-1");
+    });
+
+    it.each([
+        ["the id could not be stored", "I-1", false],
+        ["the provider returned no id", "", true],
+    ])("POST /api/payments/subscription opens no checkout when %s", async (_label, providerId, stored) => {
+        const NEW_SUB = "64b0000000000000000000f4";
+        routeDb({
+            tenants: [{ _id: TENANT }],
+            plans: [{ _id: PLAN_ID, name: "Pro", price: 30, currency: "USD", interval: "month" }],
+            merchantAccounts: [merchantAccount],
+        });
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        payments.saveProviderSubscription.mockResolvedValueOnce(stored);
+        db.addItemToDb.mockResolvedValue({ _id: NEW_SUB, price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: providerId, approvalUrl: "https://p.test" });
+
+        const json = await (await post(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } })).json();
+
+        expect(json.err).toBe(true);
+        expect(json.data?.approvalUrl).toBeUndefined();
+        expect(db.addItemToDb).not.toHaveBeenCalledWith(expect.objectContaining({ category: "checkoutSessions" }));
+        expect(db.deleteItemFromDb).toHaveBeenCalledWith(expect.objectContaining({ category: "subscriptions", id: NEW_SUB }));
+        payments.saveProviderSubscription.mockReset().mockResolvedValue(true);
     });
 
     it("POST /api/payments/checkout creates the provider order", async () => {
@@ -530,6 +571,87 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
 
         expect(json.err).toBeFalsy();
         expect(payments.processPaymentWebhook).toHaveBeenCalledTimes(1);
+    });
+});
+
+// There is no billing yet for changing a paid plan between monthly and yearly.
+describe("POST /api/payments/subscription billing period switch", () => {
+    const makeActive = (overrides: Record<string, unknown> = {}) => ({
+        _id: "64b0000000000000000000f1",
+        tenantId: SYSTEM_TENANT,
+        status: "active",
+        price: 20,
+        interval: "month",
+        intervalCount: 1,
+        currentPeriodStart: new Date("2030-05-01T00:00:00Z"),
+        currentPeriodEnd: new Date("2030-06-01T00:00:00Z"),
+        ...overrides,
+    });
+    const route = (active: unknown[], plan: Record<string, unknown>, providerName = "paypal") => {
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown; planId?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [{ _id: PLAN_ID, name: "Target", currency: "USD", ...plan }];
+                if (category === "merchantAccounts") {
+                    return [{ ...merchantAccount, provider: providerName, supportedCurrencies: ["USD"] }];
+                }
+                return category === "subscriptions" && data.status === "active" && !data.planId ? active : [];
+            },
+        );
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        payments.findOrReturnExistingPaymentSession.mockResolvedValue(null);
+        payments.calculateProratedCharge.mockReturnValue({ proratedAmount: 12, daysRemaining: 15, totalDays: 30 });
+        db.addItemToDb.mockResolvedValue({ _id: "64b0000000000000000000f3", price: 30, currency: "USD" });
+        provider.createSubscriptionPlan.mockResolvedValue({ billingPlanId: "P-1" });
+        provider.createSubscription.mockResolvedValue({ subscriptionId: "I-1", approvalUrl: "https://p.test" });
+        return post(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } });
+    };
+
+    beforeEach(() => {
+        db.addItemToDb.mockReset();
+        db.updateItemFromDb.mockReset();
+    });
+
+    describe.each(["paypal", "mercadopago"])("%s", (providerName) => {
+        it.each([
+            ["monthly to a dearer yearly plan", makeActive(), { price: 200, interval: "year" }],
+            ["monthly to a cheaper yearly plan", makeActive(), { price: 10, interval: "year" }],
+            ["monthly to a yearly plan of the same price", makeActive(), { price: 20, interval: "year" }],
+            ["yearly to monthly", makeActive({ price: 200, interval: "year" }), { price: 20, interval: "month" }],
+            ["every month to every 12 months", makeActive(), { price: 200, interval: "month", intervalCount: 12 }],
+        ])("refuses %s before any write or provider call", async (_label, active, plan) => {
+            const res = await route([active], plan, providerName);
+
+            expect(res.status).toBe(409);
+            expect(await res.json()).toEqual(
+                expect.objectContaining({ err: true, message: expect.stringContaining("isn't available yet") }),
+            );
+            expect(db.addItemToDb).not.toHaveBeenCalled();
+            expect(db.updateItemFromDb).not.toHaveBeenCalled();
+            expect(provider.createSubscriptionPlan).not.toHaveBeenCalled();
+            expect(provider.createSubscription).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ["an upgrade with the same period", [makeActive({ price: 200, interval: "year" })], { price: 300, interval: "year" }],
+            ["a free plan to a yearly one", [makeActive({ price: 0, interval: "unlimited" })], { price: 200, interval: "year" }],
+            ["no active plan to a yearly one", [], { price: 200, interval: "year" }],
+        ])("still opens the checkout for %s", async (_label, active, plan) => {
+            const json = await (await route(active, plan, providerName)).json();
+
+            expect(json.err).toBeFalsy();
+            expect(provider.createSubscription).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it.each([
+        ["going back to the free plan", { price: 0, interval: "unlimited" }],
+        ["a cheaper plan with the same period", { price: 5, interval: "month" }],
+    ])("still schedules %s", async (_label, plan) => {
+        const json = await (await route([makeActive()], plan)).json();
+
+        expect(json.err).toBeFalsy();
+        expect(json.data.scheduledDate).toBeTruthy();
     });
 });
 
@@ -578,6 +700,26 @@ describe("POST /api/payments/subscription downgrade", () => {
         );
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
         expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["month", true],
+        ["year", false],
+    ])("an open checkout billed every %s blocks it: %s", async (interval, blocks) => {
+        db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });
+        db.getDataFromDb.mockImplementation(
+            async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+                if (category === "tenants") return [{ _id: TENANT }];
+                if (category === "plans") return [cheapPlan];
+                if (category !== "subscriptions" || data.status === "scheduled") return [];
+                if (data.status === "active") return [makeActiveSubscription()];
+                return [{ _id: "64b0000000000000000000f9", price: 200, interval, status: "payment_session_pending" }];
+            },
+        );
+
+        const json = await (await post(subscriptionPOST, body)).json();
+
+        expect(Boolean(json.err)).toBe(blocks);
     });
 
     it("inserts one scheduled subscription activating at the period end", async () => {
@@ -795,5 +937,61 @@ describe("POST /api/payments/subscription body", () => {
         expect(res.status).toBe(500);
         expect(json.message).toBe("An error occurred, please try again later");
         expect(db.getDataFromDb).not.toHaveBeenCalled();
+    });
+});
+
+// Payment unique indexes unavailable: no provider call may charge the buyer,
+// since the charge could not be recorded idempotently.
+describe("payment routes refuse before any charge while the payment indexes are unavailable", () => {
+    const refuseIndexes = async () => {
+        const { PaymentIndexesUnavailableError } = await import("@moix197/payments/src/helpers/paymentIndexGate");
+        payments.ensurePaymentIndexes.mockRejectedValueOnce(new PaymentIndexesUnavailableError(new Error("E11000")));
+    };
+
+    it("capture: 503 and capturePayment is NOT called", async () => {
+        await refuseIndexes();
+        routeDb({
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            invoices: [makeInvoice()],
+            merchantAccounts: [merchantAccount],
+        });
+
+        const res = await post(capturePOST, { orderId: "ORDER-1" });
+
+        expect(res.status).toBe(503);
+        expect(provider.capturePayment).not.toHaveBeenCalled();
+        expect(payments.processPaymentWebhook).not.toHaveBeenCalled();
+    });
+
+    it("checkout: 503 before any write and createOneTimePayment is NOT called", async () => {
+        await refuseIndexes();
+        routeDb({
+            plans: [{ _id: PLAN_ID, name: "Pack", price: 10, totalPrice: 10, currency: "USD", interval: "once" }],
+            merchantAccounts: [merchantAccount],
+        });
+
+        const res = await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID, invoiceId: INVOICE_ID });
+
+        expect(res.status).toBe(503);
+        expect(provider.createOneTimePayment).not.toHaveBeenCalled();
+        expect(payments.findOrCreatePaymentContact).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+    });
+
+    it("subscription: 503 before any write and no provider plan/subscription is created", async () => {
+        await refuseIndexes();
+        routeDb({
+            tenants: [{ _id: TENANT }],
+            plans: [{ _id: PLAN_ID, name: "Pro", price: 10, currency: "USD", interval: "month" }],
+            merchantAccounts: [merchantAccount],
+        });
+
+        const res = await post(subscriptionPOST, { newPlanId: PLAN_ID, merchantAccountId: MA_ID, activeTenant: { _id: TENANT } });
+
+        expect(res.status).toBe(503);
+        expect(provider.createSubscriptionPlan).not.toHaveBeenCalled();
+        expect(provider.createSubscription).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
     });
 });

@@ -58,6 +58,8 @@ const common = {
     dialog:         { en: "Dialog",         es: "Diálogo" },
     item:           { en: "Item",           es: "Elemento" },
     language:       { en: "Language",       es: "Idioma" },
+    loadFailed:        { en: "We couldn't load this information",       es: "No pudimos cargar esta información" },
+    loadFailedHint:    { en: "Check your connection and try again.",    es: "Revisa tu conexión e inténtalo de nuevo." },
     mine:           { en: "Mine",           es: "Mío" },
     /**
      * Used with interpolate(): "New {{singularName}}"
@@ -68,6 +70,9 @@ const common = {
     panel:          { en: "Panel",          es: "Panel" },
     past:           { en: "Past",           es: "Pasado" },
     previous:       { en: "Previous",       es: "Anterior" },
+    refreshFailed:     { en: "We couldn't refresh this information",    es: "No pudimos actualizar esta información" },
+    refreshFailedHint: { en: "You are seeing what was loaded earlier.", es: "Estás viendo lo que se cargó antes." },
+    retry:             { en: "Retry",                                   es: "Reintentar" },
     saving:         { en: "Saving...",      es: "Guardando..." },
     search:         { en: "Search",         es: "Buscar" },
     switchToDarkMode:  { en: "Switch to dark mode",  es: "Cambiar a modo oscuro" },
@@ -101,6 +106,11 @@ const forms = {
     noFiltersApplied:   { en: "No filters applied",    es: "Sin filtros aplicados" },
     required:           { en: "Required",              es: "Requerido" },
     optional:           { en: "Optional",              es: "Opcional" },
+    /** A needed field was left empty. Uses interpolate(): the field's label */
+    fieldRequired:      { en: "{{field}} is required", es: "El campo {{field}} es obligatorio" },
+    /** Heading above the fields that failed validation */
+    validationError:    { en: "Validation Error",      es: "Error de validación" },
+    savedTypeToReplace: { en: "Saved. Type a new value to replace it", es: "Guardado. Escribe un valor nuevo para reemplazarlo" },
     orContinueWith:     { en: "or continue with",      es: "o continuar con" },
 };
 
@@ -302,7 +312,7 @@ const auth = {
     gmailConnected:              { en: "Gmail connected",                               es: "Gmail conectado" },
     gmailConnectSessionExpired:  { en: "Gmail connect session expired",                 es: "La sesión de conexión con Gmail expiró" },
     invalidExpiredLink:          { en: "Invalid or expired link",                       es: "Enlace inválido o expirado" },
-    linkExpiresIn24h:            { en: "The link expires in 24 hours",                  es: "El enlace expira en 24 horas" },
+    linkExpiresSoon:             { en: "The link expires soon; the email says when",    es: "El enlace expira pronto; el correo indica cuándo" },
     logOut:                      { en: "Log out",                                       es: "Cerrar sesión" },
     pleaseWaitSigningIn:         { en: "Please wait, signing you in...",                es: "Por favor espera, iniciando sesión..." },
     redirectingNow:              { en: "Redirecting now...",                            es: "Redirigiendo ahora..." },
@@ -475,7 +485,9 @@ const billingAdmin = {
     colInterval:          { en: "Interval", es: "Intervalo" },
     colCancelAt:          { en: "Cancels at", es: "Se cancela el" },
     colPeriodEnd:         { en: "Period ends", es: "Fin del período" },
-    colProviderRef:       { en: "Provider / id", es: "Proveedor / id" },
+    colProviderRef:       { en: "Provider", es: "Proveedor" },
+    providerIdMissing:    { en: "Provider id missing: check at the provider by hand", es: "Falta el id del proveedor: revísalo a mano en el proveedor" },
+    providerCancelFailing: { en: "Cancellation at the provider is failing", es: "La cancelación en el proveedor está fallando" },
     compUntil:            { en: "Comp until {{date}}", es: "Cortesía hasta {{date}}" },
     trialUntil:           { en: "Trial until {{date}}", es: "Prueba hasta {{date}}" },
     colKind:              { en: "Kind", es: "Tipo" },
@@ -512,12 +524,14 @@ const billingAdmin = {
     // Action names + descriptions
     "action.comp-subscription":   { en: "Comp / extend subscription", es: "Cortesía / extender suscripción" },
     "action.cancel-subscription": { en: "Cancel subscription", es: "Cancelar suscripción" },
+    "action.confirm-provider-cancelled": { en: "Confirm cancelled at provider", es: "Confirmar cancelación en el proveedor" },
     "action.mark-invoice-paid":   { en: "Mark invoice paid (offline payment)", es: "Marcar factura pagada (pago offline)" },
     "action.void-invoice":        { en: "Void invoice", es: "Anular factura" },
     "action.refund-invoice":      { en: "Mark invoice refunded", es: "Marcar factura reembolsada" },
     "action.reactivate-tenant":   { en: "Reactivate tenant", es: "Reactivar espacio" },
     "help.comp-subscription":     { en: "Activates or extends the subscription without payment until the chosen date.", es: "Activa o extiende la suscripción sin pago hasta la fecha elegida." },
     "help.cancel-subscription":   { en: "Cancels at the payment provider first; if the provider fails nothing changes.", es: "Cancela primero en el proveedor de pagos; si el proveedor falla no cambia nada." },
+    "help.confirm-provider-cancelled": { en: "Only after you cancelled it (or checked that it does not exist) in the provider's own dashboard. If we still hold its id, a cancellation is tried as well.", es: "Solo después de cancelarla (o comprobar que no existe) en el panel del propio proveedor. Si aún tenemos su id, también se intenta cancelarla." },
     "help.mark-invoice-paid":     { en: "Records an offline payment. An active subscription advances its period by one interval.", es: "Registra un pago offline. Una suscripción activa avanza su período un intervalo." },
     "help.void-invoice":          { en: "Voids an unpaid, pending or failed invoice.", es: "Anula una factura sin pagar, pendiente o fallida." },
     "help.refund-invoice":        { en: "Bookkeeping only: no money moves at the provider. Optionally ends the subscription too.", es: "Solo registro contable: no mueve dinero en el proveedor. Opcionalmente termina también la suscripción." },
@@ -564,11 +578,11 @@ const billingAdmin = {
 // Namespace: pwa — PWA install banner strings
 // ---------------------------------------------------------------------------
 const pwa = {
-    installTitle:       { en: "Install Timioo",                                                                         es: "Instalar Timioo" },
+    installTitle:       { en: "Install {{appName}}",                                                                         es: "Instalar {{appName}}" },
     installAction:      { en: "Install",                                                                                es: "Instalar" },
-    installDescBrowser: { en: "Add Timioo to your home screen for quick access — no browser bar, launches like a native app.", es: "Agrega Timioo a tu pantalla de inicio para acceso rápido — sin barra del navegador, se abre como app nativa." },
-    installDescIos:     { en: "To install Timioo, tap the Share icon and choose 'Add to Home Screen'.",                 es: "Para instalar Timioo, toca el ícono de Compartir y elige 'Agregar a pantalla de inicio'." },
-    installedSuccess:   { en: "Timioo installed!",                                                                      es: "¡Timioo instalado!" },
+    installDescBrowser: { en: "Add {{appName}} to your home screen for quick access — no browser bar, launches like a native app.", es: "Agrega {{appName}} a tu pantalla de inicio para acceso rápido — sin barra del navegador, se abre como app nativa." },
+    installDescIos:     { en: "To install {{appName}}, tap the Share icon and choose 'Add to Home Screen'.",                 es: "Para instalar {{appName}}, toca el ícono de Compartir y elige 'Agregar a pantalla de inicio'." },
+    installedSuccess:   { en: "{{appName}} installed!",                                                                      es: "¡{{appName}} instalado!" },
     installCancelled:   { en: "Installation cancelled.",                                                                es: "Instalación cancelada." },
 };
 
@@ -600,6 +614,16 @@ const quickMenu = {
      */
     openFull:    { en: "Open full {{category}}", es: "Abrir {{category}} completo" },
     view:        { en: "View",         es: "Ver" },
+};
+
+// ---------------------------------------------------------------------------
+// Namespace: planPicker — subscription plan cards
+// ---------------------------------------------------------------------------
+const planPicker = {
+    /** Button of a plan billed with another period than the current paid plan */
+    periodSwitchButton: { en: "Not available yet", es: "Aún no disponible" },
+    /** Text under that button */
+    periodSwitchNote:   { en: "Switching between monthly and yearly billing isn't available yet.", es: "El cambio entre facturación mensual y anual aún no está disponible." },
 };
 
 // ---------------------------------------------------------------------------
@@ -722,8 +746,16 @@ const errors = {
 
     /** Thrown when the user is not assigned to the item they are trying to update */
     notAssignedToItem:      { en: "You need to be assigned to this item to make updates",        es: "Debe estar asignado a este elemento para realizar actualizaciones" },
+    /** Thrown when single merchant credentials are saved but the stored ones can't be decrypted (encryption key changed) */
+    merchantCredentialsUnreadable: { en: "The saved credentials can't be read any more. Enter all of this provider's credentials again.", es: "Ya no se pueden leer las credenciales guardadas. Ingresa de nuevo todas las credenciales de este proveedor." },
+    /** Thrown when the stored email credentials can't be decrypted (encryption key changed) */
+    emailCredentialsUnreadable: { en: "The saved credentials can't be read any more. Connect the email account again.", es: "Ya no se pueden leer las credenciales guardadas. Conecta de nuevo la cuenta de correo." },
     /** Thrown when the item to be deleted is not found in the database */
     itemNotFound:           { en: "Item not found",                                              es: "Elemento no encontrado" },
+    /** Thrown when the category config sets `preventDelete` (e.g. invoices), and by the models of records to keep */
+    deleteNotAllowed:       { en: "These records can't be deleted",                              es: "Estos registros no se pueden eliminar" },
+    /** Thrown when an update would rewrite a record that must be kept (activity, job history, transactions) */
+    recordChangeNotAllowed: { en: "These records can't be changed",                              es: "Estos registros no se pueden modificar" },
     /** Thrown when bulkUpdate receives an empty or non-array ids field */
     bulkUpdateIdsRequired:  { en: "Invalid request: 'ids' must be a non-empty array",            es: "Solicitud inválida: 'ids' debe ser un arreglo no vacío" },
     /** Thrown when bulkUpdate receives more ids than allowed per request. Uses {{max}}. */
@@ -856,6 +888,9 @@ const errors = {
      */
     subscriptionCancelWindowExpired: { en: "Cannot cancel scheduled change - less than 48 hours until activation ({{hours}} hours)", es: "No se puede cancelar el cambio programado: faltan menos de 48 horas para la activación ({{hours}} horas)" },
 
+    /** Thrown when a paid plan would change between monthly and yearly billing: there is no billing for it yet */
+    planPeriodSwitchUnavailable: { en: "Switching between monthly and yearly billing isn't available yet. You can choose a plan with your current billing period.", es: "El cambio entre facturación mensual y anual aún no está disponible. Puedes elegir un plan con tu período de facturación actual." },
+
     // --- Phase 5: Category B — pwa-bridge/poll ---
 
     /** Returned when the PWA bridge session is not found or has expired */
@@ -974,6 +1009,8 @@ type UiStrings = {
     billingAdmin: typeof billingAdmin;
     workspace: typeof workspace;
     quickMenu: typeof quickMenu;
+    /** Subscription plan cards */
+    planPicker: typeof planPicker;
     files: typeof files;
     /** Filter panel chrome strings */
     filters: typeof filters;
@@ -1033,6 +1070,7 @@ export const uiStrings: UiStrings = {
     billingAdmin,
     workspace,
     quickMenu,
+    planPicker,
     files,
     filters,
     comments,

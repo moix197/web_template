@@ -78,7 +78,7 @@ function makeUserTenant(overrides?: Partial<UserTenantContext>): UserTenantConte
   return {
     _id: "ut-001",
     role: "owner",
-    tenantId: { _id: "tenant-001", industry: "weddings" },
+    tenantId: { _id: "tenant-001", industry: "workshop" },
     ...overrides,
   };
 }
@@ -303,6 +303,22 @@ describe("resolveContext", () => {
     // Reset to tenant-scoped default for subsequent tests (vi.clearAllMocks resets call
     // history but NOT mockReturnValue, so we restore explicitly here).
     vi.mocked(canCreateWithoutActiveTenant).mockReturnValue(false);
+  });
+
+  // The route skips the membership check when creating a workspace, so a client-named one is unverified.
+  it.each([
+    ["activeTenant", { data: { name: "Acme" }, activeTenant: { _id: "someone-elses-tenant" } }],
+    ["data.tenantId", { data: { name: "Acme", tenantId: "someone-elses-tenant" } }],
+  ])("creating a workspace never hands an unverified %s to the hooks", async (_label, input) => {
+    vi.mocked(canCreateWithoutActiveTenant).mockReturnValue(true);
+    const deps = makeDeps({
+      getConfigByCategory: vi.fn().mockReturnValue({ tenants: makeCfgForCat({ requiresActiveTenant: false }) }),
+    });
+
+    await resolveContext({ category: "tenants", ...input }, makeUserToken(), null, deps);
+    vi.mocked(canCreateWithoutActiveTenant).mockReturnValue(false);
+
+    expect(runFieldListHooks).toHaveBeenCalledWith(expect.objectContaining({ tenantId: undefined }));
   });
 
   it("regression: tenant-scoped category with active tenant still calls resolveTenantId path", async () => {

@@ -25,7 +25,7 @@ describe("buildTenantPinnedRead", () => {
     it("uses modelKey to find the model and parses JSON string filters", async () => {
         const read = vi.fn(async () => null);
         await buildTenantPinnedRead(read, TENANT)({
-            category: "videography_projects",
+            category: "repairs",
             modelKey: "projects",
             data: JSON.stringify({ _id: PROJECT }),
             models,

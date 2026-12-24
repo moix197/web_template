@@ -22,6 +22,7 @@ vi.mock("@moix197/observability/server", () => ({
 }));
 
 import { getMailConfig, setMailConfig } from "../config";
+import { buildInviteEmailContent } from "../helpers/inviteEmailContent";
 import {
     createTransport,
     parseSmtpUrl,
@@ -34,6 +35,7 @@ import {
     sendWorkspaceInviteEmail,
 } from "../mailer";
 import { queueEmail } from "../queueAdapter";
+import { buildBrandedEmail } from "../emailTemplates";
 
 type MailConfigShape = ReturnType<typeof getMailConfig>;
 
@@ -47,6 +49,8 @@ function makeMailConfig(overrides: Partial<MailConfigShape> = {}): MailConfigSha
         awsRegion: "",
         emailFrom: "from@example.com",
         smtpUrl: "",
+        appName: "App",
+        accentColor: "#3b82f6",
         ...overrides,
     };
 }
@@ -326,5 +330,52 @@ describe("queueEmail sync (inline) path over SMTP", () => {
             expect.objectContaining({ to: "to@example.com", subject: "Queued" })
         );
         expect(close).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("app name", () => {
+    it("emails without a name of their own use the configured one", async () => {
+        vi.stubEnv("SYSTEM_TENANT_NAME", "");
+        useMailConfig({ smtpUrl: "smtp://mailpit:1025" });
+        setMailConfig({ appName: "Acme" });
+        await sendVerificationEmail({ to: "to@example.com", magicLink: "https://app.example.com/l" });
+        expect(sendMail).toHaveBeenLastCalledWith(expect.objectContaining({ subject: "Sign in to Acme" }));
+        expect(buildBrandedEmail("<p>x</p>")).toContain("you're part of Acme.");
+        vi.unstubAllEnvs();
+    });
+});
+
+describe("accent colour", () => {
+    const TENANT = { name: "Studio", language: "en" };
+
+    it("colours the sign-in, invite and branded emails", async () => {
+        useMailConfig({ smtpUrl: "smtp://mailpit:1025" });
+        setMailConfig({ accentColor: "#aa0011" });
+        await sendVerificationEmail({ to: "to@example.com", magicLink: "https://app.example.com/l" });
+        const [mail] = sendMail.mock.lastCall as unknown as [{ html: string }];
+        for (const html of [mail.html, buildInviteEmailContent(TENANT, "https://app.example.com/i").body, buildBrandedEmail("<p>x</p>")]) {
+            expect(html).toContain("#aa0011");
+            expect(html).not.toContain("#3b82f6");
+        }
+    });
+
+    it.each(["red", "#fff", `#aa0011;background:url(//evil)`, `"><script>`])("ignores %j, which is not a 6-digit hex colour", (accentColor) => {
+        useMailConfig();
+        setMailConfig({ accentColor });
+        expect(getMailConfig().accentColor).toBe("#3b82f6");
+    });
+});
+
+describe("sendVerificationEmail lifetime", () => {
+    // Regression: the mail always said 24 hours; links last 30 minutes by default.
+    it.each([
+        [30, "This link will expire in 30 minutes."],
+        [undefined, "sign in to your account.</p>"],
+    ])("with expiresInMinutes=%s", async (expiresInMinutes, expected) => {
+        useMailConfig({ smtpUrl: "smtp://mailpit:1025" });
+        await sendVerificationEmail({ to: "to@example.com", magicLink: "https://app.example.com/l", expiresInMinutes });
+        const html = String(sendMail.mock.calls.at(-1)?.[0]?.html);
+        expect(html).toContain(expected);
+        expect(html).not.toContain("24 hours");
     });
 });

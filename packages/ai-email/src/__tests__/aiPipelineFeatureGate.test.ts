@@ -52,7 +52,7 @@ function makeConfig(isTenantFeatureEnabled?: (tenantId: string) => Promise<boole
 
 function registeredProcessor(config: AiPipelineWorkerConfig): JobProcessor {
     initializeAiPipelineWorker(config);
-    return q.registerWorker.mock.calls[q.registerWorker.mock.calls.length - 1][1];
+    return q.registerWorker.mock.calls[q.registerWorker.mock.calls.length - 1]![1];
 }
 
 function makeJob(name: string, data: unknown): QueueJob<unknown> {

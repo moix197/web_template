@@ -9,8 +9,8 @@
  *  - invoices: `{ tenantId: SYSTEM, payerCustomerId }`, the platform invoices
  *    billed to that tenant (never the tenant's own customer invoices, which
  *    live under the tenant's own tenantId).
- * Every row is mapped through a field whitelist: no payment methods, raw
- * provider payloads, credentials or free-form `meta`.
+ * Every row is mapped through a field whitelist: no payment methods, provider
+ * subscription ids (only whether one is stored), raw provider payloads, credentials or free-form `meta`.
  *
  * @package @moix197/payments
  */
@@ -18,7 +18,8 @@
 import { escapeRegex, idToString, isObjectIdString } from "@moix197/helpers";
 import { assertBillingOperator, type BillingOperator } from "./billingAdminCore";
 import { BILLING_AUDIT_ACTIONS } from "./billingAuditActions";
-import type { ModelRegistry } from "../documents";
+import { providerSubscriptionState, type ProviderSubscriptionState } from "./providerSubscriptionRef";
+import { isRecord, type ModelRegistry, type SubscriptionDoc } from "../documents";
 
 export const TENANT_SEARCH_MIN_LENGTH = 2;
 export const TENANT_SEARCH_MAX_LENGTH = 100;
@@ -70,7 +71,10 @@ export interface PlatformSubscriptionSummary {
     comp: { at: string | null; until: string | null } | null;
     trialEndsAt: string | null;
     provider: string | null;
-    providerSubscriptionId: string | null;
+    /** Whether the provider subscription id is stored; the id itself stays on the server. */
+    providerIdState: ProviderSubscriptionState;
+    /** The provider cancellation failed and is being retried (`meta.pendingProviderCancel`). */
+    providerCancelFailing: boolean;
     createdAt: string | null;
 }
 
@@ -98,7 +102,7 @@ export interface TenantBillingOverview {
 
 const TENANT_SELECT = "_id name slug status industry createdAt";
 const SUBSCRIPTION_SELECT =
-    "_id planName status price currency interval intervalCount currentPeriodStart currentPeriodEnd cancelAt meta.compedBy meta.trial createdAt";
+    "_id planName status price currency interval intervalCount currentPeriodStart currentPeriodEnd cancelAt paypalCancelledAt providerSubscription meta.compedBy meta.trial meta.awaitingCheckout meta.pendingProviderCancel createdAt";
 const INVOICE_SELECT =
     "_id seqId status kind amountDue currency periodStart periodEnd subscriptionId parentModel parent_id provider createdAt updatedAt";
 /** Transactions read per invoice (oldest first): the first paid one is always among them. */
@@ -121,12 +125,12 @@ function iso(value: unknown): string | null {
 }
 
 function obj(value: unknown): Row | null {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Row) : null;
+    return isRecord(value) && !Array.isArray(value) ? value : null;
 }
 
 async function readRows(deps: BillingReadDeps, args: Omit<Parameters<BillingReadDeps["getDataFromDb"]>[0], "models">) {
     const rows = await deps.getDataFromDb({ ...args, models: deps.models });
-    return Array.isArray(rows) ? rows.map((r) => obj(r)).filter((r): r is Row => r !== null) : [];
+    return Array.isArray(rows) ? rows.map((r: unknown) => obj(r)).filter((r): r is Row => r !== null) : [];
 }
 
 function parseIntParam(raw: string | null, fallback: number, min: number, max: number, field: string): number {
@@ -214,7 +218,12 @@ function toTrialEnd(meta: Row | null): string | null {
     return trial?.isTrial === true ? iso(trial.endDate) : null;
 }
 
-function toSubscriptionSummary(row: Row, session: Row | undefined): PlatformSubscriptionSummary {
+/** The row's id state; the selected fields are the ones `providerSubscriptionState` reads. */
+function toProviderIdState(row: Row): ProviderSubscriptionState {
+    return providerSubscriptionState(row as Pick<SubscriptionDoc, "providerSubscription" | "price" | "status" | "meta" | "paypalCancelledAt">);
+}
+
+function toSubscriptionSummary(row: Row): PlatformSubscriptionSummary {
     const meta = obj(row.meta);
     return {
         _id: idToString(row._id) ?? "",
@@ -229,36 +238,11 @@ function toSubscriptionSummary(row: Row, session: Row | undefined): PlatformSubs
         cancelAt: iso(row.cancelAt),
         comp: toCompMarker(meta),
         trialEndsAt: toTrialEnd(meta),
-        provider: str(session?.provider),
-        providerSubscriptionId: str(session?.providerSessionId),
+        provider: str(obj(row.providerSubscription)?.provider),
+        providerIdState: toProviderIdState(row),
+        providerCancelFailing: (num(obj(meta?.pendingProviderCancel)?.attempts) ?? 0) > 0,
         createdAt: iso(row.createdAt),
     };
-}
-
-/**
- * Newest approved checkout session per subscription: where
- * `cancelProviderSubscription` finds the provider + provider subscription id.
- * One `limit: 1` query per subscription (the page holds at most
- * OVERVIEW_SUBSCRIPTIONS_MAX), so one subscription with many sessions can't
- * crowd the others out of a shared limit.
- */
-async function providerSessionsBySubscription(ids: string[], deps: BillingReadDeps): Promise<Map<string, Row>> {
-    const latest = await Promise.all(
-        ids.map((id) =>
-            readRows(deps, {
-                category: "checkoutSessions",
-                data: { tenantId: deps.systemTenantId, targetModel: "Subscription", targetId: id, status: "approved" },
-                select: "targetId provider providerSessionId createdAt",
-                sort: { createdAt: -1 },
-                limit: 1,
-            }),
-        ),
-    );
-    const byId = new Map<string, Row>();
-    ids.forEach((id, index) => {
-        if (latest[index][0]) byId.set(id, latest[index][0]);
-    });
-    return byId;
 }
 
 async function listPlatformSubscriptions(tenantId: string, deps: BillingReadDeps) {
@@ -269,9 +253,7 @@ async function listPlatformSubscriptions(tenantId: string, deps: BillingReadDeps
         sort: { createdAt: -1 },
         limit: OVERVIEW_SUBSCRIPTIONS_MAX,
     });
-    const capped = rows.slice(0, OVERVIEW_SUBSCRIPTIONS_MAX);
-    const sessions = await providerSessionsBySubscription(capped.map((r) => idToString(r._id) ?? ""), deps);
-    return capped.map((row) => toSubscriptionSummary(row, sessions.get(idToString(row._id) ?? "")));
+    return rows.slice(0, OVERVIEW_SUBSCRIPTIONS_MAX).map(toSubscriptionSummary);
 }
 
 // ==================== OVERVIEW: INVOICES ====================
@@ -342,12 +324,13 @@ async function transactionTimes(id: string, deps: BillingReadDeps): Promise<Invo
  * transaction's updatedAt; else the refunded invoice's own updatedAt.
  */
 async function invoiceTimestamps(invoices: Row[], deps: BillingReadDeps) {
-    const ids = invoices.map((row) => idToString(row._id) ?? "");
+    const rows = invoices.map((invoice) => ({ invoice, id: idToString(invoice._id) ?? "" }));
+    const ids = rows.map(({ id }) => id);
     const paidAt = new Map<string, string>();
     const refundedAt = new Map<string, string>();
     if (ids.length === 0) return { paidAt, refundedAt };
     const [perInvoice, refunds] = await Promise.all([
-        Promise.all(ids.map((id) => transactionTimes(id, deps))),
+        Promise.all(rows.map(async (row) => ({ ...row, times: await transactionTimes(row.id, deps) }))),
         readRows(deps, {
             category: "auditLogs",
             data: { tenantId: deps.systemTenantId, action: BILLING_AUDIT_ACTIONS.refundInvoice, targetId: { $in: ids } },
@@ -358,9 +341,7 @@ async function invoiceTimestamps(invoices: Row[], deps: BillingReadDeps) {
         }),
     ]);
     const audited = firstTimestampBy(refunds, "targetId");
-    invoices.forEach((invoice, index) => {
-        const id = ids[index];
-        const times = perInvoice[index];
+    perInvoice.forEach(({ invoice, id, times }) => {
         if (times.paidAt) paidAt.set(id, times.paidAt);
         const invoiceRefundedAt = invoice.status === "refunded" ? iso(invoice.updatedAt) : null;
         const refunded = audited.get(id) ?? times.refundedAt ?? invoiceRefundedAt;

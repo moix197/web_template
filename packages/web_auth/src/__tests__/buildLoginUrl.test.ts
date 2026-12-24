@@ -6,8 +6,8 @@ import { buildLoginUrl } from "../client/auth";
 
 describe("buildLoginUrl", () => {
     it("keeps the current same-origin path and query as callbackUrl", () => {
-        expect(buildLoginUrl("/dashboard/weddings?id=64b000000000000000000001")).toBe(
-            "/login?callbackUrl=%2Fdashboard%2Fweddings%3Fid%3D64b000000000000000000001",
+        expect(buildLoginUrl("/dashboard/workshop?id=64b000000000000000000001")).toBe(
+            "/login?callbackUrl=%2Fdashboard%2Fworkshop%3Fid%3D64b000000000000000000001",
         );
     });
 

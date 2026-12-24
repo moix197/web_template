@@ -23,8 +23,11 @@ export const VALID_QUEUE_NAMES = [
     "email_ingest",
 ] as const;
 
-export type ValidQueueName = (typeof VALID_QUEUE_NAMES)[number];
+/** The product folder's jobs. Valid everywhere; only listed by an app that has some. */
+export const PRODUCT_QUEUE = "product_jobs" as const;
+
+export type ValidQueueName = (typeof VALID_QUEUE_NAMES)[number] | typeof PRODUCT_QUEUE;
 
 export function isValidQueueName(name: string): name is ValidQueueName {
-    return (VALID_QUEUE_NAMES as readonly string[]).includes(name);
+    return name === PRODUCT_QUEUE || (VALID_QUEUE_NAMES as readonly string[]).includes(name);
 }

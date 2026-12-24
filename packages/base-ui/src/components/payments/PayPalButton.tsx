@@ -7,8 +7,14 @@ import {
     usePayPalScriptReducer,
 } from "@paypal/react-paypal-js";
 import { SolidButton } from "../buttons/GeneralButtons";
+import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 import { thrownMessage } from "../../utils/thrownMessage";
+
+/** The API's `message` for an error response, else `fallback`. */
+function failureMessage(body: unknown, fallback: string): string {
+    return String(readProperty(body, "message") || fallback);
+}
 
 export interface PayPalButtonProps {
     planId: string | undefined;
@@ -133,15 +139,16 @@ export function PayPalButton({
                     },
                 );
 
-                const data = await response.json();
+                const data: unknown = await response.json();
+                // Strict read: a null body throws here, as before.
+                const failed = readPropertyStrict(data, "err");
+                const orderId = readProperty(readProperty(data, "data"), "orderId");
 
-                if (data.err || !data.data?.orderId) {
-                    const errorMessage =
-                        data.message || "Failed to create order";
-                    throw new Error(errorMessage);
+                if (failed || typeof orderId !== "string" || !orderId) {
+                    throw new Error(failureMessage(data, "Failed to create order"));
                 }
 
-                return data.data.orderId;
+                return orderId;
             } catch (err) {
                 const errorMsg = thrownMessage(err) || "Unexpected error occurred";
                 setError(errorMsg);
@@ -172,13 +179,22 @@ export function PayPalButton({
                     },
                 );
 
-                const data = await response.json();
+                const data: unknown = await response.json();
 
                 console.log("✅ API Response:", data);
 
-                if (data.err || !data.data?.subscriptionId) {
-                    const errorMessage =
-                        data.message || "Failed to create subscription";
+                // Strict read: a null body throws here, as before.
+                const failed = readPropertyStrict(data, "err");
+                const subscriptionId = readProperty(
+                    readProperty(data, "data"),
+                    "subscriptionId",
+                );
+
+                if (failed || typeof subscriptionId !== "string" || !subscriptionId) {
+                    const errorMessage = failureMessage(
+                        data,
+                        "Failed to create subscription",
+                    );
                     console.error(
                         "❌ Subscription creation failed:",
                         errorMessage,
@@ -188,19 +204,19 @@ export function PayPalButton({
 
                 console.log(
                     "✅ Subscription ID to return to PayPal:",
-                    data.data.subscriptionId,
+                    subscriptionId,
                 );
                 console.log(
                     "Subscription ID type:",
-                    typeof data.data.subscriptionId,
+                    typeof subscriptionId,
                 );
                 console.log(
                     "Subscription ID length:",
-                    data.data.subscriptionId?.length,
+                    subscriptionId.length,
                 );
 
                 // Return the subscription ID - PayPal SDK will handle approval URL
-                return data.data.subscriptionId;
+                return subscriptionId;
             } catch (err) {
                 const errorMsg = thrownMessage(err) || "Unexpected error occurred";
                 setError(errorMsg);
@@ -230,12 +246,16 @@ export function PayPalButton({
                     }),
                 });
 
-                const result = await response.json();
+                const result: unknown = await response.json();
 
-                if (result.err || !result.data) {
-                    const errorMessage =
-                        result.message || "Failed to capture payment";
-                    throw new Error(errorMessage);
+                // Strict read: a null body throws here, as before.
+                if (
+                    readPropertyStrict(result, "err") ||
+                    !readProperty(result, "data")
+                ) {
+                    throw new Error(
+                        failureMessage(result, "Failed to capture payment"),
+                    );
                 }
 
                 // Success - call the onSuccess callback

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import { buildCacheKey } from "../utils/cacheKeys";
 import type { CategoryStatus, StatusAction } from "../types/status.types";
@@ -7,6 +7,8 @@ export type CategoryStatusManager = {
     getStatus: (key: string) => CategoryStatus;
     dispatch: (key: string, action: StatusAction) => void;
     isAnyLoading: () => boolean;
+    /** Changes whenever a key enters or leaves the `error` phase, and when a failed one has loaded. */
+    failureVersion: () => number;
     // Additive — used by the scope-change effect to preserve the
     // pre-refactor "isLoading flips to false immediately on scope change"
     // semantics. Phase 5's useScopeManager will take ownership of this
@@ -64,12 +66,23 @@ export function getNextState(
 // Internal provider-side hook — NOT exported from the package barrel.
 // Consumers who need per-category status should use the public
 // `useCategoryStatus` hook below.
-export function useCategoryStatusManager(): CategoryStatusManager {
-    const statusRef = useRef<Map<string, CategoryStatus>>(new Map());
+export function useCategoryStatusManager(
+    /** Cache keys whose data is already there at mount. */
+    loadedKeys: readonly string[] = [],
+): CategoryStatusManager {
+    const [initialStatuses] = useState(
+        () =>
+            new Map<string, CategoryStatus>(
+                loadedKeys.map((key) => [key, { phase: "success", updatedAt: Date.now() }]),
+            ),
+    );
+    const statusRef = useRef(initialStatuses);
     // Counter bumped on every state change. Kept in React state so
     // `isAnyLoading` in the context value recomputes and consumers
     // re-render when loading flips.
     const [, setVersion] = useState(0);
+    const failureVersionRef = useRef(0);
+    const failedKeysRef = useRef(new Set<string>());
 
     const getStatus = useCallback(
         (key: string): CategoryStatus =>
@@ -83,6 +96,9 @@ export function useCategoryStatusManager(): CategoryStatusManager {
             const next = getNextState(current, action);
             if (next === null) return;
             statusRef.current.set(key, next);
+            if (next.phase === "error") failedKeysRef.current.add(key);
+            const recovered = next.phase === "success" && failedKeysRef.current.delete(key);
+            if (recovered || (current.phase === "error") !== (next.phase === "error")) failureVersionRef.current++;
             setVersion((v) => v + 1);
         },
         [],
@@ -96,17 +112,21 @@ export function useCategoryStatusManager(): CategoryStatusManager {
         return false;
     }, []);
 
+    const failureVersion = useCallback(() => failureVersionRef.current, []);
+
     const resetAll = useCallback((): void => {
         if (statusRef.current.size === 0) return;
         statusRef.current.clear();
+        failedKeysRef.current.clear();
+        failureVersionRef.current++;
         setVersion((v) => v + 1);
     }, []);
 
     // Stable identity across renders so the provider's ctxValue memo and
     // scope-change effect don't churn on state-version bumps alone.
     return useMemo<CategoryStatusManager>(
-        () => ({ getStatus, dispatch, isAnyLoading, resetAll }),
-        [getStatus, dispatch, isAnyLoading, resetAll],
+        () => ({ getStatus, dispatch, isAnyLoading, failureVersion, resetAll }),
+        [getStatus, dispatch, isAnyLoading, failureVersion, resetAll],
     );
 }
 
@@ -146,4 +166,23 @@ export function useCategoryStatus(
         variant,
     );
     return ctx.getCategoryStatus(key);
+}
+
+/**
+ * Counts how often the failed read `key` recovered, by whoever read it again:
+ * a reader that depends on it then takes the rows from the cache. Counting the
+ * new attempt instead would make a reader ask again whenever it fails quickly.
+ */
+export function useReadRecoveries(key: string): number {
+    const { getCategoryStatus } = useContext(DashboardDataContext);
+    const { phase } = getCategoryStatus(key);
+    const [recoveries, setRecoveries] = useState(0);
+    const failedKeyRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (phase === "error") failedKeyRef.current = key;
+        if (phase !== "success") return;
+        if (failedKeyRef.current === key) setRecoveries((n) => n + 1);
+        failedKeyRef.current = null;
+    }, [key, phase]);
+    return recoveries;
 }

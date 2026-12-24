@@ -197,6 +197,12 @@ describe("Edge cases and safety nets (integration)", () => {
             // both handler calls can read "no existing transaction" and try
             // to insert — the index must reject one of them, leaving the DB
             // with exactly one row.
+            // Precondition: the index must already exist (setup waits for the
+            // background index builds; without that the race inserts two rows).
+            const indexes = await TransactionModel.collection.indexes();
+            expect(indexes).toContainEqual(
+                expect.objectContaining({ key: { tenantId: 1, transactionId: 1 }, unique: true }),
+            );
             const seed = await seedPendingInvoice();
             const captureId = "CONCURRENT-CAPTURE-001";
             const event = makeCaptureEvent(
@@ -524,6 +530,6 @@ describe("Phase 7: MP payment.refunded routing (integration)", () => {
             transactionId: MP_IDEM_CAPTURE_ID,
         }).lean();
         expect(txns).toHaveLength(1);
-        expect(txns[0].status).toBe("refunded");
+        expect(txns[0]!.status).toBe("refunded");
     });
 });

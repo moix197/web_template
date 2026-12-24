@@ -16,7 +16,7 @@ import { Image } from "@moix197/next-ui";
 
 ### `Link`
 
-Re-exported Next.js `Link` component.
+Next.js `Link` limited to `href`, `className` and `tabIndex`.
 
 ```typescript
 import { Link } from "@moix197/next-ui";

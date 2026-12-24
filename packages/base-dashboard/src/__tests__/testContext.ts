@@ -39,6 +39,7 @@ export function makeContextValue(
             (_key: string): CategoryStatus => ({ phase: "idle" }),
         ),
         bulkFetch: vi.fn<DashboardContextValue["bulkFetch"]>(),
+        retryFailedLists: vi.fn<DashboardContextValue["retryFailedLists"]>(),
         optimisticUpdate: vi.fn<DashboardContextValue["optimisticUpdate"]>(),
         ...overrides,
     };

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IndustryFeature } from "@/industries/_core/features";
 
 // Derived-key warning per enabled feature (poc-workspaces C01). Registry:
-// weddings (all features), poc_a (billing, payments and gmail off), system.
+// workshop (all features), poc_a (billing, payments and gmail off), system.
 // The env-check rules (files/gmail/aiEmail/realtime) wait for env-check.
 
 vi.mock("@/industries/registry", async () => {
@@ -12,7 +12,7 @@ vi.mock("@/industries/registry", async () => {
     return {
         LEGACY_INDUSTRY_KEYS: ["lovebooks", "custom"],
         industryRegistry: buildIndustryRegistry([
-            make("weddings"),
+            make("workshop"),
             make("poc_a", { billing: false, payments: false, gmail: false }),
             make("system"),
         ]),
@@ -30,12 +30,12 @@ afterEach(() => {
 });
 
 describe("derived payment encryption key warning", () => {
-    it("billing on (weddings enabled): one warning naming the features, no secret value", () => {
+    it("billing on (workshop enabled): one warning naming the features, no secret value", () => {
         vi.stubEnv("ENABLED_INDUSTRIES", undefined);
         const log = vi.fn();
         expect(warnIfDerivedKeyUsedByEnabledFeatures(DERIVED, log)).toBe(true);
         expect(log).toHaveBeenCalledTimes(1);
-        const message = String(log.mock.calls[0][0]);
+        const message = String(log.mock.calls[0]![0]);
         expect(message).toContain("billing, payments, gmail");
         expect(message).toContain("secrets:print");
         expect(message).not.toContain(APP_SECRET);
@@ -54,7 +54,7 @@ describe("derived payment encryption key warning", () => {
         const log = vi.fn();
         expect(featuresUsingEncryptionKey({ ...DERIVED })).toEqual(["billing", "payments", "gmail"]);
         expect(warnIfDerivedKeyUsedByEnabledFeatures({ ...DERIVED }, log)).toBe(true);
-        expect(String(log.mock.calls[0][0])).toContain("billing, payments, gmail");
+        expect(String(log.mock.calls[0]![0])).toContain("billing, payments, gmail");
     });
 
     it("invalid ENABLED_INDUSTRIES: null features, one generic warning (no feature names)", () => {
@@ -63,7 +63,7 @@ describe("derived payment encryption key warning", () => {
         expect(featuresUsingEncryptionKey(env)).toBeNull();
         expect(warnIfDerivedKeyUsedByEnabledFeatures(env, log)).toBe(true);
         expect(log).toHaveBeenCalledTimes(1);
-        expect(String(log.mock.calls[0][0])).not.toContain("used by");
+        expect(String(log.mock.calls[0]![0])).not.toContain("used by");
     });
 
     it("an explicit pair never warns", () => {

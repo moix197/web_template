@@ -57,7 +57,7 @@ describe("fetchSystemCategory", () => {
 
         const [account] = await fetchSystemCategory("merchantAccounts");
 
-        expect(account.credentials).toEqual({ pp_client_id: "public-client-id" });
+        expect(account!.credentials).toEqual({ pp_client_id: "public-client-id" });
         expect(account).not.toHaveProperty("webhookSecret");
         expect(account).not.toHaveProperty("meta");
         expect(account).toEqual(
@@ -65,10 +65,23 @@ describe("fetchSystemCategory", () => {
         );
     });
 
+    // Regression: plans were returned whole, `meta` included, to anyone.
+    it("returns only the public fields of a plan", async () => {
+        const shown = {
+            _id: "64b7f0c2a1b2c3d4e5f60720", tenantId: SYSTEM_TENANT_ID, seqId: 1, code: "PRO", name: "Pro",
+            desc: "", price: 20, currency: "USD", interval: "month", intervalCount: 1, status: "active",
+            features: [{ description: "x" }], entitlements: ["a"], limits: { users: 5 },
+        };
+        const hidden = { meta: { pp_plan_id: "P-1" }, paymentMethods: ["x"], allowedAddons: ["y"], addedLater: "z" };
+        vi.mocked(getDataFromDb).mockResolvedValueOnce([{ ...shown, ...hidden }]);
+
+        await expect(fetchSystemCategory("plans")).resolves.toEqual([shown]);
+    });
+
     it("pins reads to the system tenant", async () => {
         vi.mocked(getDataFromDb).mockResolvedValueOnce([]);
         await fetchSystemCategory("plans");
-        expect(vi.mocked(getDataFromDb).mock.calls[0][0].data).toEqual({
+        expect(vi.mocked(getDataFromDb).mock.calls[0]![0].data).toEqual({
             tenantId: SYSTEM_TENANT_ID,
         });
     });

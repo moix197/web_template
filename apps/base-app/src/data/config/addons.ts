@@ -92,7 +92,7 @@ const addons = defineCategoryConfig({
             es: "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional",
           },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "currency",
@@ -178,7 +178,7 @@ const addons = defineCategoryConfig({
             es: "ej., Material en Bruto, Hora Extra",
           },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "currency",

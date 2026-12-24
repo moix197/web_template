@@ -14,6 +14,7 @@
 import { headers } from "next/headers";
 import { parseAcceptLanguage } from "@moix197/i18n/server";
 import { uiStrings } from "@moix197/i18n";
+import "@/config/languages";
 
 type PwaBridgeDonePageProps = {
     searchParams: Promise<{ error?: string; result?: string }>;

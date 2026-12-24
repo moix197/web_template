@@ -6,10 +6,11 @@ Notification system for the platform. Provides a toast/bell notification stack, 
 
 ## Overview
 
-- **`useNotificationActions()`** — hook to fire toast notifications (`showNotification`). Always use this; never call `useNotifications()` or `alert()` directly (CLAUDE.md invariant).
+- **`useNotificationActions()`** — hook to fire toast notifications (`showNotification`, which returns the id `dismissNotification` takes; dismissing cancels a countdown). Always use this; never call `useNotifications()` or `alert()` directly (CLAUDE.md invariant).
+- **`notificationFromResponse(body: unknown): NotificationInput`** — turns an untyped API response body (e.g. from `postCall`/`getCall`) into a `NotificationInput`: `err` (any truthy value becomes `true`), `title`, `message`, `type` (strings), `autoHideDuration`, `countdown` (numbers). Other fields are ignored; `null`/`undefined` throws a `TypeError` (a missing response is never shown as a success), any other non-object body gives `{}`. Usage: `showNotification(notificationFromResponse(result))`.
 - **`NotificationDropdown`** — bell icon + dropdown panel with unread count, mark-all-read, and relative timestamps.
-- **`NotificationContainer`** — wraps a page with the notification toast stack. Used on the login page which lives outside `DashboardLayout`.
-- **`Notification`** — standalone notification panel rendered inside the dashboard layout.
+- **`NotificationContainer`** — holds the notifications and mounts the toaster. Toasts appear only if `<Notification />` is rendered once inside it. A notification with `countdown` stays open until the countdown ends (then `onCountdownComplete` runs) or the user closes it, which cancels it. The first two `actions` are shown as buttons. Used on the login page which lives outside `DashboardLayout`.
+- **`Notification`** — renders nothing itself: sends the container's notifications to the toaster. Mounted in the dashboard layout and on the login page.
 
 ---
 
@@ -55,4 +56,4 @@ new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-5, "minute")
 ```
 
 - `useLocale()` must only be called inside Client Components.
-- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/app/dashboard/layout.tsx`.
+- The locale context is provided by `LocaleProvider` from `@moix197/i18n`, mounted in `apps/base-app/src/components/dashboard/DashboardShell.tsx`.

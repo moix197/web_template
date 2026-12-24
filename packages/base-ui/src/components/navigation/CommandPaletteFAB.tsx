@@ -27,15 +27,15 @@ export function CommandPaletteFAB({
                 fixed bottom-16 right-4 z-50
                 ${isOpen ? 'hidden' : 'md:hidden'}
                 w-14 h-14
-                bg-blue-600 dark:bg-blue-500
+                bg-action
                 text-white
                 rounded-full
                 shadow-lg
                 flex items-center justify-center
                 transition-transform duration-150
                 active:scale-110
-                hover:bg-blue-700 dark:hover:bg-blue-600
-                focus:outline-none focus:ring-2 focus:ring-blue-600 focus:ring-offset-2
+                hover:bg-action-hover
+                focus:outline-none focus:ring-2 focus:ring-action dark:focus:ring-action-hover focus:ring-offset-2
                 ${className}
             `}
             aria-label={isOpen ? "Close quick navigation" : "Open quick navigation"}

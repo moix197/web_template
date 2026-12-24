@@ -15,6 +15,7 @@
         "users:normalize-accounts": "tsx scripts/normalize-user-accounts.ts",
         "subscriptions:find-duplicate-scheduled": "tsx scripts/find-duplicate-scheduled-subscriptions.ts",
         "subscriptions:find-unpaid-active": "tsx scripts/find-unpaid-active-subscriptions.ts",
+        "subscriptions:find-missing-provider-id": "tsx scripts/find-missing-provider-id.ts",
         "test": "vitest run",
         "test:integration": "vitest run --config vitest.integration.config.ts"
     },
@@ -38,6 +39,7 @@
         "@moix197/observability": "*",
         "@moix197/payments": "*",
         "@moix197/pdf_handler": "*",
+        "@moix197/product": "*",
         "@moix197/queue": "*",
         "@moix197/rate-limit": "*",
         "@moix197/server-helpers": "*",
@@ -46,10 +48,10 @@
         "@moix197/workspaces": "*",
         "@react-icons/all-files": "^4.1.0",
         "@tailwindcss/postcss": "*",
-        "autoprefixer": "^10.4.19",
-        "next": "16.5.1",
+        "autoprefixer": "^10.7.1",
+        "next": "16.5.3",
         "next-auth": "5.0.0-beta.32",
-        "papaparse": "^5.5.3",
+        "papaparse": "^5.7.2",
         "postcss": "*",
         "react": "*",
         "react-dom": "*",
@@ -57,12 +59,14 @@
         "zod": "^4.6.7"
     },
     "devDependencies": {
-        "@types/node": "^20",
-        "@types/papaparse": "^5.5.2",
+        "@types/node": "^22.20.8",
+        "@types/papaparse": "^5.5.3",
         "@types/react": "*",
         "@types/react-dom": "*",
-        "eslint": "^9",
-        "tailwindcss": "^4.0.0",
-        "typescript": "*"
+        "dotenv": "^18.0.10",
+        "eslint": "^9.39.5",
+        "tailwindcss": "^4.3.5",
+        "tsx": "^4.23.16",
+        "typescript": "~6.0.3"
     }
 }

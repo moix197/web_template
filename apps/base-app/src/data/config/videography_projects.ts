@@ -223,13 +223,13 @@ const videography_projects = defineCategoryConfig({
           label: { en: "Title", es: "Título" },
           placeholder: { en: "Enter your title here", es: "Ingresa el título aquí" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "client",
           label: { en: "Customer", es: "Cliente" },
           type: "searchableSelect",
-          validation: "textAllowEmptyString",
+          validation: "text",
           keyToUseAsValue: "_id",
           keyToDisplay: "email",
           optionsFilter: {
@@ -741,7 +741,7 @@ const videography_projects = defineCategoryConfig({
           label: { en: "Title", es: "Título" },
           placeholder: { en: "Enter your title here", es: "Ingresa el título aquí" },
           type: "text",
-          validation: "textAllowEmptyString",
+          validation: "text",
         },
         {
           name: "stage",
@@ -788,7 +788,7 @@ const videography_projects = defineCategoryConfig({
           name: "client",
           label: { en: "Customer", es: "Cliente" },
           type: "searchableSelect",
-          validation: "textAllowEmptyString",
+          validation: "text",
           keyToUseAsValue: "_id",
           useDrawerToUpdate: true,
           keyToDisplay: "email",

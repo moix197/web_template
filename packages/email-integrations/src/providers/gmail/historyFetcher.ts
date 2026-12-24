@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { gmail as gmailApi } from "./gmailApi";
 import { buildGmailOAuth2Client } from "./client";
 import { registerWatch } from "./watchManager";
 import type { OAuthTokens } from "../../config";
@@ -32,7 +32,7 @@ export async function fetchHistorySince(
         access_token: tokens.accessToken,
         refresh_token: tokens.refreshToken,
     });
-    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+    const gmail = gmailApi({ version: "v1", auth: oauth2Client });
 
     const messageIds: string[] = [];
     let pageToken: string | undefined;
@@ -50,7 +50,9 @@ export async function fetchHistorySince(
                 for (const added of record.messagesAdded ?? []) {
                     const labelIds = added.message?.labelIds ?? [];
                     if (shouldIngestMessage(labelIds, excludedLabels)) {
-                        messageIds.push(added.message!.id!);
+                        const messageId = added.message?.id;
+                        if (!messageId) throw new Error("Gmail history entry has no message id");
+                        messageIds.push(messageId);
                     }
                 }
             }

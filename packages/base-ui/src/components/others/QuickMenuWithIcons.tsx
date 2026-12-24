@@ -28,7 +28,10 @@ const iconMap: Record<string, ComponentType<{ className?: string }>> = {
     FaEye,
     FaUnlink,
 };
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import {
     shouldDisableAction,
     isTouchDevice,
@@ -110,7 +113,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
 
     // Check if user has any editable fields (not disabled/readOnly)
     const canEdit =
-        config?.[category!]?.forms?.update?.values?.some(
+        (category === undefined ? undefined : config?.[category])?.forms?.update?.values?.some(
             (field) => !field.disabled && !field.readOnly
         ) ?? true; // Default to true if config not available
 
@@ -277,8 +280,8 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                                 }),
                             });
 
-                            const result = await response.json();
-                            showNotification(result);
+                            const result: unknown = await response.json();
+                            showNotification(notificationFromResponse(result));
 
                             setCustomLoading((prev) => ({
                                 ...prev,

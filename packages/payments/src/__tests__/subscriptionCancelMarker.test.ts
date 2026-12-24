@@ -118,6 +118,14 @@ describe("cancelPayPalSubscriptionsBeforeExpiry marker", () => {
         const result = await cancelPayPalSubscriptionsBeforeExpiry(d);
 
         expect(result.failed).toBe(1);
-        expect(writtenFields(d.updateItemFromDb)).toEqual([]);
+        expect(JSON.stringify(writtenFields(d.updateItemFromDb))).not.toContain("paypalCancelledAt");
+        // Flagged, so the retry job picks it up once the row has ended.
+        expect(d.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({
+                customUpdateField: {
+                    $set: { "meta.pendingProviderCancel": expect.objectContaining({ attempts: 1, lastError: "PayPal 500" }) },
+                },
+            }),
+        );
     });
 });

@@ -33,7 +33,7 @@ function makeParams(contextData: ContextData, overrides: Partial<DraftGeneratorP
         email: { subject: "Booking", from: "client@example.com", body: "", attachments: [] },
         contextData,
         tone: "Warm.",
-        businessName: "Smith Weddings",
+        businessName: "Smith Repairs",
         language: "en",
         userContext: null,
         ...overrides,
@@ -64,7 +64,7 @@ describe("fitDraftParamsToInputBudget", () => {
     it("drops thread history oldest first before touching context records or the body", () => {
         const context = makeContext({
             threadHistory: thread(5, 1500),
-            categories: [{ category: "weddings", items: [{ notes: "w".repeat(300) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "w".repeat(300) }] }],
         });
         const fitted = fitDraftParamsToInputBudget(makeParams(context), "Body text", 8000, BUDGET);
 
@@ -72,7 +72,7 @@ describe("fitDraftParamsToInputBudget", () => {
         const kept = fitted.contextData.threadHistory;
         expect(kept.length).toBeGreaterThan(0);
         expect(kept.length).toBeLessThan(5);
-        expect(kept[kept.length - 1].subject).toBe("Earlier 4");
+        expect(kept[kept.length - 1]!.subject).toBe("Earlier 4");
         expect(fitted.contextData.categories).toEqual(context.categories);
         expect(fitted.email.body).toBe("Body text");
     });
@@ -82,7 +82,7 @@ describe("fitDraftParamsToInputBudget", () => {
             threadHistory: thread(2, 100),
             contactInfo: { email: "client@example.com" },
             categories: [
-                { category: "weddings", items: [{ notes: "a".repeat(1500) }, { notes: "b".repeat(1500) }] },
+                { category: "repairs", items: [{ notes: "a".repeat(1500) }, { notes: "b".repeat(1500) }] },
                 { category: "tasks", items: [{ notes: "c".repeat(1500) }, { notes: "d".repeat(1500) }] },
             ],
         });
@@ -90,7 +90,7 @@ describe("fitDraftParamsToInputBudget", () => {
 
         expect(draftChars(fitted)).toBeLessThanOrEqual(BUDGET);
         expect(fitted.contextData.threadHistory).toEqual([]);
-        expect(fitted.contextData.categories[0].items[0]).toEqual({ notes: "a".repeat(1500) });
+        expect(fitted.contextData.categories[0]!.items[0]).toEqual({ notes: "a".repeat(1500) });
         expect(JSON.stringify(fitted.contextData.categories)).not.toContain("dddd");
         expect(fitted.contextData.contactInfo).toEqual({ email: "client@example.com" });
         expect(fitted.email.body).toBe("Body text");
@@ -100,7 +100,7 @@ describe("fitDraftParamsToInputBudget", () => {
         const context = makeContext({
             threadHistory: thread(1, 100),
             contactInfo: { email: "client@example.com" },
-            categories: [{ category: "weddings", items: [{ notes: "a".repeat(300) }, { notes: "b".repeat(300) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "a".repeat(300) }, { notes: "b".repeat(300) }] }],
         });
         const body = "word ".repeat(4000);
         const fitted = fitDraftParamsToInputBudget(makeParams(context), body, 50_000, BUDGET);
@@ -120,13 +120,13 @@ describe("fitDraftParamsToInputBudget", () => {
         const floor = Math.floor((BUDGET - bare) * BODY_SHARE_BEFORE_CONTEXT_DROP);
         const context = makeContext({
             contactInfo: { email: "client@example.com" },
-            categories: [{ category: "weddings", items: [{ notes: "a".repeat(1000) }, { notes: "b".repeat(1000) }, { notes: "c".repeat(1000) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "a".repeat(1000) }, { notes: "b".repeat(1000) }, { notes: "c".repeat(1000) }] }],
         });
         const fitted = fitDraftParamsToInputBudget(makeParams(context), "word ".repeat(4000), 50_000, BUDGET);
 
         expect(draftChars(fitted)).toBeLessThanOrEqual(BUDGET);
         expect(fitted.contextData.contactInfo).toEqual({ email: "client@example.com" });
-        const items = fitted.contextData.categories[0].items;
+        const items = fitted.contextData.categories[0]!.items;
         expect(items.length).toBeGreaterThan(0);
         expect(items.length).toBeLessThan(3);
         expect(fitted.email.body.length).toBeGreaterThanOrEqual(floor - 200);
@@ -160,9 +160,9 @@ function referenceDropLowestPriorityContext(context: ContextData): ContextData |
     if (context.threadHistory.length > 0) return { ...context, threadHistory: context.threadHistory.slice(1) };
     const last = context.categories.length - 1;
     if (last >= 0) {
-        const items = context.categories[last].items.slice(0, -1);
+        const items = context.categories[last]!.items.slice(0, -1);
         const categories = items.length > 0
-            ? [...context.categories.slice(0, last), { ...context.categories[last], items }]
+            ? [...context.categories.slice(0, last), { ...context.categories[last]!, items }]
             : context.categories.slice(0, last);
         return { ...context, categories };
     }
@@ -252,7 +252,7 @@ describe("fitDraftParamsToInputBudget matches the previous algorithm when the bo
         const fitted = fitDraftParamsToInputBudget(makeParams(context), "Hello", 8000, 50_000);
         expect(performance.now() - started).toBeLessThan(500);
         expect(draftChars(fitted)).toBeLessThanOrEqual(50_000);
-        expect(fitted.contextData.categories[0].items.length).toBeGreaterThan(100);
+        expect(fitted.contextData.categories[0]!.items.length).toBeGreaterThan(100);
     });
 });
 

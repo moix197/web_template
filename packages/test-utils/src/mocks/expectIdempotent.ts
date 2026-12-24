@@ -65,15 +65,15 @@ export async function expectIdempotent<I>(
 
     // First invocation is allowed to write — it's the baseline.
     await fn(input);
-    const baseline = writeMocks.map((mock) => mock.mock.calls.length);
+    const baseline = writeMocks.map((mock) => ({ mock, calls: mock.mock.calls.length }));
 
     // Subsequent invocations must NOT add any new calls to the watched mocks.
     for (let i = 1; i < times; i++) {
         await fn(input);
     }
 
-    writeMocks.forEach((mock, i) => {
-        const added = mock.mock.calls.length - baseline[i];
+    baseline.forEach(({ mock, calls }) => {
+        const added = mock.mock.calls.length - calls;
         if (added > 0) {
             throw new Error(
                 `expectIdempotent: across ${times} invocations, a watched mock ` +

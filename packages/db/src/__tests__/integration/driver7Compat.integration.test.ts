@@ -17,7 +17,6 @@ const TENANT_A = new Types.ObjectId("64b0000000000000000000a1");
 const TENANT_B = new Types.ObjectId("64b0000000000000000000b2");
 
 const Item =
-    mongoose.models.Driver7Item ??
     mongoose.model(
         "Driver7Item",
         new Schema({

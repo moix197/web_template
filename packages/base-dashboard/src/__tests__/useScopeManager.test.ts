@@ -59,7 +59,8 @@ function makeInflightManager(
         nextRequestId: vi.fn().mockReturnValue(1),
         isCurrentRequest: vi.fn().mockReturnValue(true),
         clearInflight: vi.fn(),
-        clearInflightKey: vi.fn(),
+        supersedeCategory: vi.fn(() => []),
+        markAnswered: vi.fn(() => true),
         ...overrides,
     } as MockInflightManager;
 }
@@ -151,7 +152,7 @@ describe("useScopeManager", () => {
             expect(cacheManager.resetOnScopeChange).toHaveBeenCalledWith(
                 preserve,
             );
-            const passed = cacheManager.resetOnScopeChange.mock.calls[0][0];
+            const passed = cacheManager.resetOnScopeChange.mock.calls[0]![0];
             expect(passed).toContain("users");
             expect(passed).toContain("tenants");
         });

@@ -4,13 +4,14 @@ import {
     useEffect,
     useCallback,
     useMemo,
+    useRef,
     ReactNode,
     useContext,
 } from "react";
 import { Toaster } from "@moix197/base-ui";
 
 // Define action button for notifications
-interface NotificationAction {
+export interface NotificationAction {
     label: string;
     onClick: () => void;
     primary?: boolean;
@@ -29,12 +30,13 @@ interface NotificationInput {
 }
 
 interface NotificationActions {
-    showNotification: (result: NotificationInput) => void;
+    /** Returns the id to pass to `dismissNotification`. */
+    showNotification: (result: NotificationInput) => number;
     dismissNotification: (id: number) => void;
 }
 
 // Define the shape of each notification
-interface Notification {
+export interface Notification {
     id: number;
     err?: boolean;
     title: string;
@@ -58,7 +60,7 @@ export default function NotificationContainer({
     children: ReactNode;
 }) {
     const [notifications, setNotifications] = useState<Notification[]>([]);
-    const [notificationId, setNotificationId] = useState(0);
+    const lastId = useRef(0);
 
     // Function to show a new notification
     const showNotification = useCallback(
@@ -73,14 +75,15 @@ export default function NotificationContainer({
                 countdown,
                 onCountdownComplete,
             } = result;
-            const id = notificationId + 1;
-            setNotificationId(id);
+            // A ref, not state: two calls in one handler need different ids
+            const id = ++lastId.current;
+            const resolvedType = type || (err ? "error" : "success");
 
             const newNotification: Notification = {
                 id,
-                title: title ? title : err ? "error" : "success",
+                title: title || resolvedType,
                 message,
-                type: type ? type : err ? "error" : "success",
+                type: resolvedType,
                 visible: true,
                 autoHideDuration,
                 actions,
@@ -106,8 +109,9 @@ export default function NotificationContainer({
                     );
                 }, autoHideDuration);
             }
+            return id;
         },
-        [notificationId]
+        []
     );
 
     // Function to dismiss a notification manually
@@ -123,54 +127,26 @@ export default function NotificationContainer({
 
     // Handle countdown timer
     useEffect(() => {
-        // Check if any notification has an active countdown
-        const hasActiveCountdown = notifications.some(
-            (n) =>
-                n.countdown &&
-                n.visible &&
-                n.currentCountdown !== undefined &&
-                n.currentCountdown > 0
+        const counting = notifications.filter(
+            (n) => n.countdown && n.visible && n.currentCountdown !== undefined && n.currentCountdown > 0
         );
+        if (counting.length === 0) return;
 
-        // Don't create interval if no countdowns are active
-        if (!hasActiveCountdown) {
-            return;
-        }
-
+        // Every change of `notifications` restarts the interval, so `counting` is current
         const interval = setInterval(() => {
-            setNotifications((prevNotifications) => {
-                let changed = false;
-                const updated = prevNotifications.map((notification) => {
-                    // Only process if notification has countdown and is still visible
-                    if (
-                        !notification.countdown ||
-                        !notification.visible ||
-                        notification.currentCountdown === undefined
-                    ) {
-                        return notification;
-                    }
-
-                    const newCountdown = notification.currentCountdown - 1;
-
-                    // If countdown reaches 0, execute callback
-                    if (newCountdown <= 0) {
-                        changed = true;
-                        if (notification.onCountdownComplete) {
-                            notification.onCountdownComplete();
-                        }
-                        // Hide the notification after callback
-                        return { ...notification, visible: false };
-                    }
-
-                    // Otherwise, just decrement
-                    if (newCountdown !== notification.currentCountdown) {
-                        changed = true;
-                    }
-                    return { ...notification, currentCountdown: newCountdown };
-                });
-
-                // Only update state if something actually changed
-                return changed ? updated : prevNotifications;
+            const secondsLeft = new Map(counting.map((n) => [n.id, (n.currentCountdown ?? 0) - 1]));
+            setNotifications((prevNotifications) =>
+                prevNotifications.map((notification) => {
+                    const left = secondsLeft.get(notification.id);
+                    if (left === undefined || !notification.visible) return notification;
+                    return left > 0
+                        ? { ...notification, currentCountdown: left }
+                        : { ...notification, visible: false };
+                })
+            );
+            // Outside the updater, which React may run twice
+            counting.forEach((n) => {
+                if ((secondsLeft.get(n.id) ?? 0) <= 0) n.onCountdownComplete?.();
             });
         }, 1000); // Run every second
 
@@ -227,6 +203,8 @@ export function useNotifications() {
         ...actions,
     };
 }
+
+export type { NotificationInput };
 
 export {
     NotificationContainer,

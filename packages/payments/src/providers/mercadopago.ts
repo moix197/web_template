@@ -44,6 +44,17 @@ import type {
 export const MERCADOPAGO_SIGNATURE_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 
 /**
+ * SDK 2 request budget, pinned because SDK 3 raised the defaults (timeout 60s,
+ * 3 retries, also on 429), which would stretch webhook handling past
+ * serverless limits. Writes keep one SDK-generated idempotency key across retries.
+ */
+const MERCADOPAGO_REQUEST_OPTIONS: NonNullable<MercadoPagoConfig["options"]> = {
+    timeout: 10_000,
+    maxRetries: 2,
+    retryOn: [500, 502, 503, 504],
+};
+
+/**
  * MP payment statuses that are a failed charge. `pending` / `in_process` /
  * `authorized` / `in_mediation` are unsettled (not failures) and map to
  * `ignored`; only `approved` records a payment.
@@ -98,7 +109,7 @@ function parseExternalReference(
     return { systemTenantId, subscriptionId, isProration };
 }
 
-/** `message` of a thrown value, when it carries one (SDK errors are not always `Error`s). */
+/** `message` of a thrown value (SDK 3 throws typed `MercadoPagoError`s; mocks may throw plain objects). */
 function errorMessage(err: unknown): unknown {
     return isRecord(err) ? err.message : undefined;
 }
@@ -144,6 +155,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         try {
             const client = new MercadoPagoConfig({
                 accessToken: credentials.mp_access_token,
+                options: MERCADOPAGO_REQUEST_OPTIONS,
             });
             await new User(client).get();
             return { ok: true };
@@ -177,6 +189,7 @@ export class MercadoPagoProvider implements PaymentProvider {
             // Passed through as-is (possibly undefined: a merchant account mid-setup);
             // MercadoPago rejects the first API call. The SDK types it `string`.
             accessToken: this.credentials.mp_access_token as string,
+            options: MERCADOPAGO_REQUEST_OPTIONS,
         });
     }
 
@@ -790,15 +803,15 @@ export class MercadoPagoProvider implements PaymentProvider {
             day: "days",
         };
 
-        const isProrated = !!(proration && proration.daysRemaining > 0 && plan);
+        const activeProration = proration && proration.daysRemaining > 0 && plan ? proration : undefined;
         let prorationChargeUrl: string | undefined;
 
-        if (isProrated && proration && plan) {
+        if (activeProration && plan) {
             // Create a one-off Checkout Pro Preference for the prorated difference.
             prorationChargeUrl = await this.createProrationPreference({
                 tenantId,
                 subscriptionId,
-                proratedAmount: proration.proratedAmount,
+                proratedAmount: activeProration.proratedAmount,
                 currency: plan.currency ?? "ARS",
                 planName: plan.name,
                 successUrl,
@@ -821,10 +834,10 @@ export class MercadoPagoProvider implements PaymentProvider {
                     // Passed through as-is: an absent currency is left out of the
                     // request JSON and MercadoPago rejects it. The SDK types it `string`.
                     currency_id: plan?.currency as string,
-                    ...(isProrated
+                    ...(activeProration
                         ? {
                               free_trial: {
-                                  frequency: proration!.daysRemaining,
+                                  frequency: activeProration.daysRemaining,
                                   frequency_type: "days",
                               },
                           }
@@ -848,7 +861,7 @@ export class MercadoPagoProvider implements PaymentProvider {
         }
 
         return {
-            subscriptionId: result.id, // MP PreApproval id → stored as checkoutSession.providerSessionId
+            subscriptionId: result.id, // MP PreApproval id → stored as subscription.providerSubscription.id
             approvalUrl: result.init_point,
             prorationChargeUrl,
         };

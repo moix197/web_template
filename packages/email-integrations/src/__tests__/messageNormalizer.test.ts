@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { gmail_v1 } from "googleapis";
+import type { gmail_v1 } from "googleapis/build/src/apis/gmail/v1.js";
 import { normalizeMessage, MAX_STORED_BODY_CHARS } from "../providers/gmail/messageNormalizer";
 import { parseEmailAddress } from "../helpers/emailAddress";
 
@@ -264,7 +264,7 @@ describe("parseEmailAddress", () => {
     const legacy = (raw: string) => {
         const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
         return match
-            ? { name: match[1].trim().replace(/^"|"$/g, ""), email: match[2].trim() }
+            ? { name: match[1]!.trim().replace(/^"|"$/g, ""), email: match[2]!.trim() }
             : { name: "", email: raw.trim() };
     };
 

@@ -1,10 +1,14 @@
 "use client";
 import { BasicForm } from "@moix197/forms";
 import { useParams, useRouter } from "next/navigation";
-import React, { useContext } from "react";
+import React, { useContext, useEffect, useRef } from "react";
 import { postCall, SectionBorder } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
-import { DashboardDataContext } from "@moix197/dashboard";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
+import { DashboardDataContext, toAutoSaveResult } from "@moix197/dashboard";
+import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import { useTenantData } from "@moix197/workspaces";
 import { uiStrings, useLocale, interpolate } from "@moix197/i18n";
 
@@ -15,8 +19,20 @@ function Dashboard() {
     };
     const { locale } = useLocale();
     const router = useRouter();
-    const { showNotification } = useNotificationActions();
-    const { config } = useContext(DashboardDataContext);
+    const { showNotification, dismissNotification } = useNotificationActions();
+    const isOpen = useRef(true);
+    const redirectNotices = useRef<number[]>([]);
+
+    // Leaving the page cancels a pending redirect: the notifications outlive this page
+    useEffect(() => {
+        isOpen.current = true;
+        const notices = redirectNotices.current;
+        return () => {
+            isOpen.current = false;
+            notices.splice(0).forEach(dismissNotification);
+        };
+    }, [dismissNotification]);
+    const { config, clearCategoryCache } = useContext(DashboardDataContext);
     const { activeTenant } = useTenantData();
 
     async function createNew(formItem: object) {
@@ -28,9 +44,18 @@ function Dashboard() {
         const result = await postCall("/api/create", postItem);
 
         // Check if creation was successful
-        if (!result.err && result.value?._id) {
-            const itemId = result?.value?.seqId || result?.value?._id;
-            const redirectUrl = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+        const failed = readPropertyStrict(result, "err");
+        const created = readProperty(result, "value");
+        const createdId = readProperty(created, "_id");
+        // Lists read before do not have the item, and its page would take it for removed
+        if (!failed) clearCategoryCache(category);
+        if (!failed && createdId && !isOpen.current) {
+            // Left while saving: report the item, but don't pull the user away
+            showNotification(notificationFromResponse(result));
+        } else if (!failed && createdId) {
+            // By _id, not seqId: not every category's rows carry the seqId, and the item
+            // page would not find the item. It moves on to the seqId URL when they do.
+            const redirectUrl = `/dashboard/${tenantSlug}/${category}/${createdId}`;
 
             // Get post-creation behavior from config
             const postCreationBehavior = config[category]?.postCreationBehavior;
@@ -38,7 +63,7 @@ function Dashboard() {
             // Default behavior: immediate redirect without toast
             if (!postCreationBehavior) {
                 router.push(redirectUrl);
-                return result;
+                return toAutoSaveResult(result);
             }
 
             // Config-driven behavior
@@ -55,9 +80,11 @@ function Dashboard() {
             if (action === "redirect") {
                 // Show toast with countdown and redirect
                 if (showToast && delay > 0) {
-                    showNotification({
+                    const noticeId = showNotification({
                         err: false,
-                        message: result.message || "Item created successfully",
+                        message:
+                            notificationFromResponse(result).message ||
+                            "Item created successfully",
                         countdown: Math.ceil(delay / 1000),
                         onCountdownComplete: () => {
                             router.push(redirectUrl);
@@ -74,6 +101,7 @@ function Dashboard() {
                             },
                         ],
                     });
+                    redirectNotices.current.push(noticeId);
                 } else {
                     // Immediate redirect without toast
                     router.push(redirectUrl);
@@ -81,16 +109,16 @@ function Dashboard() {
             } else if (action === "stay") {
                 // Stay on page, show notification
                 if (showToast) {
-                    showNotification(result);
+                    showNotification(notificationFromResponse(result));
                 }
                 // Form clearing is handled by BasicForm's resetFormOnSubmit prop
             }
         } else {
             // Show error notification
-            showNotification(result);
+            showNotification(notificationFromResponse(result));
         }
 
-        return result;
+        return toAutoSaveResult(result);
     }
 
     // Determine if form should reset based on config

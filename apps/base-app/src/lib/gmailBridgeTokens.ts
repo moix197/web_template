@@ -5,7 +5,7 @@
  * bridge (`${tenantId}:${loginSessionId}`), so a ciphertext cannot be moved
  * to another bridge of the same tenant.
  */
-import { decryptCredentials, encryptCredentials, isRecord } from "@moix197/helpers";
+import { decryptCredentials, encryptCredentials, isRecord, readProperty } from "@moix197/helpers";
 import { getPaymentEncryptionKeys } from "@moix197/helpers/src/server/appSecrets";
 import type { OAuthTokens } from "@moix197/email-integrations";
 
@@ -115,6 +115,6 @@ export async function revokeParkedGmailTokens(
         if (!(await mayRevokeGrant(bridge.gmailEmail, isMailboxConnected))) return;
         await revoke(tokens.accessToken);
     } catch (error) {
-        console.error("[pwa-bridge] could not revoke parked Gmail tokens:", (error as Error)?.name);
+        console.error("[pwa-bridge] could not revoke parked Gmail tokens:", readProperty(error, "name"));
     }
 }

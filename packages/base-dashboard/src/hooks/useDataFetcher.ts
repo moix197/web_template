@@ -84,6 +84,7 @@ export function useDataFetcher(
         deduplicateOrRun,
         nextRequestId,
         isCurrentRequest,
+        markAnswered,
     } = inflightManager;
 
     const { dispatch } = statusManager;
@@ -164,6 +165,7 @@ export function useDataFetcher(
                         putItems,
                         nextRequestId,
                         isCurrentRequest,
+                        markAnswered,
                         dispatch,
                     },
                 ),
@@ -183,6 +185,7 @@ export function useDataFetcher(
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,
+            markAnswered,
             dispatch,
         ],
     );
@@ -209,6 +212,7 @@ export function useDataFetcher(
                         putItems,
                         nextRequestId,
                         isCurrentRequest,
+                        markAnswered,
                         dispatch,
                     },
                 ),
@@ -224,13 +228,14 @@ export function useDataFetcher(
             deduplicateOrRun,
             nextRequestId,
             isCurrentRequest,
+            markAnswered,
             dispatch,
         ],
     );
 
     useEffect(() => {
         if (!Array.isArray(preloadSystemCategories)) return;
-        preloadSystemCategories.forEach((categoryName) => {
+        preloadSystemCategories.forEach((categoryName: string) => {
             getSystemItems(categoryName);
         });
     }, [preloadSystemCategories, getSystemItems]);
@@ -318,9 +323,9 @@ export async function fetchSystemCategory(
     category: string,
     filters: DashboardFilters | null | undefined,
     ctx: SystemFetchCtx,
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     const key = `system.${category}`;
-    const currentReqId = ctx.nextRequestId(category, "system");
+    const currentReqId = ctx.nextRequestId(key, "system");
     const reqId = String(currentReqId);
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
@@ -338,7 +343,7 @@ export async function fetchSystemCategory(
     } catch (error) {
         const message =
             error instanceof Error ? error.message : String(error);
-        if (ctx.isCurrentRequest(category, currentReqId, "system")) {
+        if (ctx.isCurrentRequest(key, currentReqId, "system")) {
             ctx.dispatch(key, {
                 type: "FETCH_ERROR",
                 reqId,
@@ -355,22 +360,22 @@ function applySystemResponse(
     reqId: string,
     currentReqId: number,
     ctx: SystemFetchCtx,
-): FetchResult {
+): FetchResult | undefined {
     const key = `system.${category}`;
     // Guard 2: drop stale system response before writing to cache.
-    if (!ctx.isCurrentRequest(category, currentReqId, "system")) {
+    if (!ctx.isCurrentRequest(key, currentReqId, "system")) {
         ctx.dispatch(key, {
             type: "FETCH_ERROR",
             reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const message = readResponseError(response);
     if (message !== null) {
         console.error("Error fetching system data:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const result = readListValue(response);
     // System data is not indexed — no tenant scoping, no identity-based navigation.
@@ -395,15 +400,16 @@ type GetAllFetchCtx = {
     putItems: CacheManager["putItems"];
     nextRequestId: InflightManager["nextRequestId"];
     isCurrentRequest: InflightManager["isCurrentRequest"];
+    markAnswered: InflightManager["markAnswered"];
     dispatch: CategoryStatusManager["dispatch"];
 };
 
 async function runGetAllFetch(
     input: GetAllFetchInput,
     ctx: GetAllFetchCtx,
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     const { category, key } = input;
-    const currentReqId = ctx.nextRequestId(category);
+    const currentReqId = ctx.nextRequestId(key);
     const reqId = String(currentReqId);
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
@@ -415,7 +421,7 @@ async function runGetAllFetch(
     } catch (error) {
         const message =
             error instanceof Error ? error.message : String(error);
-        if (ctx.isCurrentRequest(category, currentReqId)) {
+        if (ctx.isCurrentRequest(key, currentReqId)) {
             ctx.dispatch(key, {
                 type: "FETCH_ERROR",
                 reqId,
@@ -452,22 +458,22 @@ function applyGetAllResponse(
     reqId: string,
     currentReqId: number,
     ctx: GetAllFetchCtx,
-): FetchResult {
+): FetchResult | undefined {
     const { category, key, hasAnyParams } = input;
     // Guard 2: explicit supersede check before any cache write or SUCCESS.
-    if (!ctx.isCurrentRequest(category, currentReqId)) {
+    if (!ctx.isCurrentRequest(key, currentReqId)) {
         ctx.dispatch(key, {
             type: "FETCH_ERROR",
             reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const message = readResponseError(response);
     if (message !== null) {
         console.error("Error fetching data:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const result = readListValue(response);
     const allowed = readListAllowed(response);
@@ -476,7 +482,8 @@ function applyGetAllResponse(
     } else {
         ctx.setFilteredData(key, result);
     }
-    if (Array.isArray(result)) {
+    // The item index is shared by all lists of the category: newest rows win.
+    if (ctx.markAnswered(category, currentReqId) && Array.isArray(result)) {
         ctx.putItems(category, result);
     }
     ctx.dispatch(key, { type: "FETCH_SUCCESS", reqId });
@@ -495,15 +502,16 @@ type AssignedFetchCtx = {
     putItems: CacheManager["putItems"];
     nextRequestId: InflightManager["nextRequestId"];
     isCurrentRequest: InflightManager["isCurrentRequest"];
+    markAnswered: InflightManager["markAnswered"];
     dispatch: CategoryStatusManager["dispatch"];
 };
 
 async function runAssignedFetch(
     input: AssignedFetchInput,
     ctx: AssignedFetchCtx,
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     const { category, key, filters, activeTenantId } = input;
-    const currentReqId = ctx.nextRequestId(category);
+    const currentReqId = ctx.nextRequestId(key);
     const reqId = String(currentReqId);
     ctx.dispatch(key, { type: "FETCH_START", reqId });
     try {
@@ -525,7 +533,7 @@ async function runAssignedFetch(
     } catch (error) {
         const message =
             error instanceof Error ? error.message : String(error);
-        if (ctx.isCurrentRequest(category, currentReqId)) {
+        if (ctx.isCurrentRequest(key, currentReqId)) {
             ctx.dispatch(key, {
                 type: "FETCH_ERROR",
                 reqId,
@@ -542,26 +550,27 @@ function applyAssignedResponse(
     reqId: string,
     currentReqId: number,
     ctx: AssignedFetchCtx,
-): FetchResult {
+): FetchResult | undefined {
     const { category, key } = input;
-    if (!ctx.isCurrentRequest(category, currentReqId)) {
+    if (!ctx.isCurrentRequest(key, currentReqId)) {
         ctx.dispatch(key, {
             type: "FETCH_ERROR",
             reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const message = readResponseError(response);
     if (message !== null) {
         console.error("Error fetching assigned items:", message);
         ctx.dispatch(key, { type: "FETCH_ERROR", reqId, error: message });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
     const result = readListValue(response);
     const allowed = readListAllowed(response);
     ctx.setFilteredData(key, result);
-    if (Array.isArray(result)) {
+    // The item index is shared by all lists of the category: newest rows win.
+    if (ctx.markAnswered(category, currentReqId) && Array.isArray(result)) {
         ctx.putItems(category, result);
     }
     ctx.dispatch(key, { type: "FETCH_SUCCESS", reqId });

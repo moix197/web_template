@@ -16,7 +16,7 @@
 // Load environment variables FIRST, before any other imports
 import * as dotenv from "dotenv";
 import * as path from "path";
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { connectToDatabase, getDataFromDb, setDatabaseConfig } from "@moix197/db/server";
 import { findUnpaidActiveSubscriptions, resolveUnpaidGraceDays, resolveUnpaidSweepMode } from "@moix197/payments/server";
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
 
 main()
     .then(() => process.exit(0))
-    .catch((error) => {
+    .catch((error: unknown) => {
         console.error(error);
         process.exit(1);
     });

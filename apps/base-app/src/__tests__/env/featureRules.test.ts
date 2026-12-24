@@ -64,7 +64,7 @@ describe("feature-gmail rule", () => {
     it("gmail on and nothing set: one warning naming the missing variables", () => {
         const issues = check(gmailEnv({ AI_LLM_API_KEY: "k" }), features("gmail")).issues;
         expect(issues).toEqual([expect.objectContaining({ rule: "feature-gmail", severity: "warn" })]);
-        expect(issues[0].names).toContain("GMAIL_REDIRECT_URI");
+        expect(issues[0]!.names).toContain("GMAIL_REDIRECT_URI");
     });
 
     it("any Gmail variable set: the existing gmail rule reports, not feature-gmail", () => {

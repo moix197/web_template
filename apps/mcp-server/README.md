@@ -21,7 +21,7 @@ npm run compile # builds to dist/
 
 The HTTP transport has no authentication. Binding to a non-loopback `MCP_HOST` (e.g. `0.0.0.0`) exposes it to the network at the operator's own risk.
 
-Docker (`docker-compose.mcp.yml`): the container sets `MCP_HOST=0.0.0.0` (loopback inside the container is unreachable through a published port) and publishes the port on the host loopback only (`127.0.0.1:5050:5050`). Since the transport is unauthenticated, never publish it on a public interface or put it behind a proxy without auth.
+Docker (`docker compose -f docker-compose.mcp.yml up --build`): the image holds the repo source and runs it with `tsx`, because the server imports the base-app configs and parses the models and packages at runtime; rebuild it after a config change. The container sets `MCP_HOST=0.0.0.0` (loopback inside the container is unreachable through a published port) and publishes the port on the host loopback only (`127.0.0.1:5050:5050`). Since the transport is unauthenticated, never publish it on a public interface or put it behind a proxy without auth.
 
 ## Architecture
 

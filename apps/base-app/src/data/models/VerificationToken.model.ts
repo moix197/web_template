@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 
 const verificationTokenSchema = new mongoose.Schema(
     {
@@ -11,6 +12,7 @@ const verificationTokenSchema = new mongoose.Schema(
             required: true,
             unique: true,
         },
+        // Keyed hash of the emailed code (lib/otpCodeHash.ts), never the code.
         otpCode: {
             type: String,
             default: null,
@@ -33,7 +35,7 @@ const verificationTokenSchema = new mongoose.Schema(
 // Index for faster lookups
 verificationTokenSchema.index({ identifier: 1, token: 1 }, { unique: true });
 
-const VerificationTokenModel =
+const VerificationTokenModel: Model<InferSchemaType<typeof verificationTokenSchema>> =
     mongoose.models.VerificationToken ||
     mongoose.model("VerificationToken", verificationTokenSchema);
 

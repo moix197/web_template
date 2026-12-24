@@ -60,6 +60,7 @@ async function connectToDatabase(uri?: string, dbName?: string) {
     // Concurrent cold-start requests share a single mongoose.connect().
     const connectPromise = (globalForMongo.__mongoConnectPromise ??=
         startConnection(
+            // Unchecked on purpose: when unset, mongoose.connect rejects it with its own error
             uri ?? (process.env.DB_CONN_STRING as string),
             dbName ?? getDatabaseConfig(),
         ));

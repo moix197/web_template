@@ -104,7 +104,7 @@ When `runValidation` transitions a draft to `"ready"`, the orchestrator enqueues
 | **Title** | `"AI Draft Ready"` |
 | **Message** | `"AI draft ready for: {subject}"` (falls back to `"(no subject)"` when the email has no subject) |
 | **linkTo** | `incomingEmails` / `incomingEmailId` — clicking the notification opens the originating email |
-| **Dedup key** | `aiDraft:ready:<draftId>` — paired with the sparse unique compound index `(recipientId, deduplicationKey)` on the `notifications` collection |
+| **Dedup key** | `aiDraft:ready:<draftId>` — paired with the partial unique compound index `(recipientId, deduplicationKey)` on the `notifications` collection |
 | **Failure mode** | Fire-and-forget. Wrapped in `try/catch`; a queue or DB failure logs an error but does **not** block the pipeline or change the draft status. |
 
 **Idempotency**: because the dedup key is per-`draftId`, stall recovery re-entering `runValidation` for the same draft does **not** double-notify — the duplicate insert hits the unique index and is silently skipped inside the notification worker (MongoDB error code `11000`). See [`@moix197/server-helpers` → notification worker](../server-helpers/README.md#srcworkersnotificationworkerts--notification-background-worker) for the full idempotency contract.

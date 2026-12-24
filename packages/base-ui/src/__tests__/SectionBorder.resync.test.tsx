@@ -64,7 +64,7 @@ afterEach(() => {
 function clickFirstCollapseButton(namePattern: RegExp) {
     const buttons = screen.getAllByRole("button", { name: namePattern });
     act(() => {
-        fireEvent.click(buttons[0]);
+        fireEvent.click(buttons[0]!);
     });
 }
 

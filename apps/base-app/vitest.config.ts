@@ -5,8 +5,11 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+    oxc: { jsx: { runtime: "automatic" } },
     test: {
         globals: true,
+        globalSetup: ["../../packages/test-utils/src/db/globalSetup.ts"],
+        setupFiles: ["./vitest.product.setup.ts"],
         environment: "node",
         include: [
             "src/__tests__/**/*.test.ts",
@@ -25,6 +28,10 @@ export default defineConfig({
             // @moix197/ alias, because Vite uses the first matching entry.
             // Packages that place their subpath barrel under src/ (not the
             // package root) need an explicit entry here.
+            {
+                find: "@moix197/next-server/user-facing-error",
+                replacement: path.resolve(__dirname, "../../packages/next-server/src/api/handlers/UserFacingError.ts"),
+            },
             {
                 find: "@moix197/rate-limit/server",
                 replacement: path.resolve(__dirname, "../../packages/rate-limit/src/server.ts"),

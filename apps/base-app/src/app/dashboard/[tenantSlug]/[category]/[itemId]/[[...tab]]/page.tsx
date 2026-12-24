@@ -1,6 +1,9 @@
 "use client";
-import { useNotificationActions } from "@moix197/notifications";
-import { MainWithTabs } from "@moix197/dashboard";
+import {
+    notificationFromResponse,
+    useNotificationActions,
+} from "@moix197/notifications";
+import { MainWithTabs, toAutoSaveResult } from "@moix197/dashboard";
 import type { DashboardRelatedSection } from "@moix197/dashboard";
 import {
     AlertBanner,
@@ -185,8 +188,8 @@ function CategoryTabs() {
                 id: item_id || itemId,
             };
             const result = await postCall("/api/update", postItem);
-            showNotification(result);
-            return result;
+            showNotification(notificationFromResponse(result));
+            return toAutoSaveResult(result);
         },
         [activeTenant, itemId, showNotification],
     );

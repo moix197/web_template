@@ -15,8 +15,8 @@ vi.mock("@/industries/registry", () => {
         categories: {},
     });
     const list = [
-        entry("weddings", "public"),
-        entry("gyms", "public"),
+        entry("workshop", "public"),
+        entry("kiosk", "public"),
         entry("pocA", "internal"),
         entry("lovebooks", "public"),
         entry("system", "internal"),
@@ -43,31 +43,31 @@ afterEach(() => {
 
 describe("publicIndustryOptions", () => {
     it("lists enabled public industries only, in registry order", () => {
-        expect(values(publicIndustryOptions())).toEqual(["weddings", "gyms"]);
+        expect(values(publicIndustryOptions())).toEqual(["workshop", "kiosk"]);
     });
 
     it("carries the registry label as the option name", () => {
-        expect(publicIndustryOptions()[0]).toEqual({ value: "weddings", name: { en: "WEDDINGS", es: "weddings" } });
+        expect(publicIndustryOptions()[0]).toEqual({ value: "workshop", name: { en: "WORKSHOP", es: "workshop" } });
     });
 
     it("follows ENABLED_INDUSTRIES", () => {
-        vi.stubEnv("ENABLED_INDUSTRIES", "weddings,pocA");
-        expect(values(publicIndustryOptions())).toEqual(["weddings"]);
+        vi.stubEnv("ENABLED_INDUSTRIES", "workshop,pocA");
+        expect(values(publicIndustryOptions())).toEqual(["workshop"]);
     });
 });
 
 describe("operatorIndustryOptions", () => {
     it("adds internal industries, never system or legacy, each with its visibility", () => {
         expect(operatorIndustryOptions().map(({ value, visibility }) => ({ value, visibility }))).toEqual([
-            { value: "weddings", visibility: "public" },
-            { value: "gyms", visibility: "public" },
+            { value: "workshop", visibility: "public" },
+            { value: "kiosk", visibility: "public" },
             { value: "pocA", visibility: "internal" },
         ]);
     });
 
     it("follows ENABLED_INDUSTRIES", () => {
-        vi.stubEnv("ENABLED_INDUSTRIES", "weddings,pocA");
-        expect(values(operatorIndustryOptions())).toEqual(["weddings", "pocA"]);
+        vi.stubEnv("ENABLED_INDUSTRIES", "workshop,pocA");
+        expect(values(operatorIndustryOptions())).toEqual(["workshop", "pocA"]);
     });
 
     it("throws on an unknown ENABLED_INDUSTRIES key (startup misconfig never widens the list)", () => {

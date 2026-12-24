@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
+import { activeTenantIdFromBody } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -10,7 +11,7 @@ import { updateItemForCaller } from "../update/updateItem";
 
 interface BulkUpdateRequestBody {
     category: string;
-    ids: string[];
+    ids?: unknown;
     data: Record<string, unknown>;
     activeTenant?: { _id?: string };
 }
@@ -21,7 +22,8 @@ interface BulkUpdateResponse {
     matchedCount: number;
 }
 
-function assertValidIds(ids: unknown): asserts ids is string[] {
+/** The list only; each id is checked by `updateItemForCaller`. */
+function assertValidIds(ids: unknown): asserts ids is unknown[] {
     if (!Array.isArray(ids) || ids.length === 0) {
         throw new UserFacingError({ key: "errors.bulkUpdateIdsRequired", statusCode: 400 });
     }
@@ -40,12 +42,15 @@ function assertValidIds(ids: unknown): asserts ids is string[] {
 // visibility depends only on caller + category: built once, not per id.
 async function bulkUpdateDataRoute(): Promise<BulkUpdateResponse> {
     const ctx = getRequestContext();
+    // Checked by the auth config below: `category` (non-blank string) and
+    // `activeTenant._id`. `data` is unchecked here, as in /api/update.
     const body = ctx.body as BulkUpdateRequestBody;
-    assertValidIds(body?.ids);
+    const requestedIds = body?.ids;
+    assertValidIds(requestedIds);
     const cfgForCat = getConfigByCategory(ctx.userTenant?.tenantId?.industry)[body.category];
     assertBulkUpdateAllowed(cfgForCat, body.category);
 
-    const ids = [...new Set(body.ids)];
+    const ids = [...new Set(requestedIds)];
     const visibility = await buildCallerVisibility({
         category: body.category,
         cfgForCat,
@@ -76,8 +81,7 @@ export const POST = apiHandler(
             action: "update",
             systemRoles: ["owner", "user"],
             permissionsFrom: "body.category",
-            tenantIdFrom: (ctx) =>
-                (ctx.body as BulkUpdateRequestBody | null)?.activeTenant?._id,
+            tenantIdFrom: activeTenantIdFromBody,
         },
         bodyParse: { maxBytes: ITEM_WRITE_JSON_MAX_BYTES },
         observability: {

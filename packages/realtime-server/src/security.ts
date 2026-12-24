@@ -81,11 +81,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isOptionalString(value: unknown): boolean {
+function isOptionalString(value: unknown): value is string | null | undefined {
     return value == null || typeof value === "string";
 }
 
-function isOptionalObjectIdList(value: unknown): boolean {
+function isOptionalObjectIdList(value: unknown): value is string[] | null | undefined {
     return value == null || (Array.isArray(value) && value.every(isObjectIdString));
 }
 
@@ -101,9 +101,9 @@ export function parseBroadcastRequest(body: unknown): BroadcastRequest | null {
         tenantId,
         event,
         payload,
-        excludeSocketId: (excludeSocketId as string | null | undefined) || undefined,
-        targetUserTenantId: (targetUserTenantId as string | null | undefined) || undefined,
-        targetUserTenantIds: (targetUserTenantIds as string[] | null | undefined) || undefined,
+        excludeSocketId: excludeSocketId || undefined,
+        targetUserTenantId: targetUserTenantId || undefined,
+        targetUserTenantIds: targetUserTenantIds || undefined,
     };
 }
 
@@ -123,6 +123,7 @@ export function parseDisconnectRequest(body: unknown): DisconnectRequest | null 
     const present = DISCONNECT_TARGET_KEYS.filter((key) => body[key] != null);
     if (present.length !== 1) return null;
     const [key] = present;
+    if (key === undefined) return null; // unreachable: exactly one key is present
     const id = body[key];
     if (!isObjectIdString(id)) return null;
     if (key === "userId") return { userId: id };

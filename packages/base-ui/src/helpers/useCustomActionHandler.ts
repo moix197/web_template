@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
+import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import type { CustomActionDef, DataRecord, IdLike } from "@moix197/helpers";
 import type { ResolvedCustomAction } from "../types/customActions";
 import { postCall } from "../utils/helpers";
@@ -21,7 +25,7 @@ export function useCustomActionHandler({
         const loadingKey = String(itemId);
         setLoadingItems(prev => ({ ...prev, [loadingKey]: true }));
         try {
-            let result;
+            let result: unknown;
             if (action.actionType === "updateField") {
                 result = await postCall("/api/update", {
                     data: { ...item, [action.field]: action.value },
@@ -45,13 +49,16 @@ export function useCustomActionHandler({
                     });
                 }
                 const response = await fetch(`${action.endpoint}?${params.toString()}`);
-                result = await response.json();
+                const body: unknown = await response.json();
+                result = body;
                 const responseField = action.responseField;
-                if (!result.err && action.responseAction === "openInNewTab" && responseField !== undefined && result.data?.[responseField]) {
-                    window.open(result.data[responseField], "_blank");
+                // Strict read: a null body throws here, as before.
+                if (!readPropertyStrict(body, "err") && action.responseAction === "openInNewTab" && responseField !== undefined) {
+                    const target = readProperty(readProperty(body, "data"), responseField);
+                    if (target) window.open(String(target), "_blank");
                 }
             }
-            if (result) showNotification(result);
+            if (result) showNotification(notificationFromResponse(result));
         } catch {
             showNotification({ err: true, message: "Error performing action" });
         } finally {

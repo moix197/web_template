@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { getUsersWithScopeAccess } from "./membershipOperations";
-import { roleHasAnyGlobalVisibility } from "./roleHelpers";
+import { roleHasGlobalVisibilityForCategory } from "./roleHelpers";
 import type { IdLike, MongoFilter } from "./types/dataTypes";
 import type {
     CategoryModel,
@@ -156,8 +156,9 @@ export function buildVisibilityRulesQuery(
         return { visibility: { $in: [] } }; // No accessible visibilities
     }
 
-    return visibilityConditions.length === 1
-        ? visibilityConditions[0]
+    const [onlyCondition] = visibilityConditions;
+    return visibilityConditions.length === 1 && onlyCondition
+        ? onlyCondition
         : { $or: visibilityConditions };
 }
 
@@ -467,6 +468,7 @@ export interface VisibilityCategoryConfig {
 }
 
 export function prepareVisibilityContext(
+    category: string, // category key, as `globalVisibility` lists it
     categoryConfig: VisibilityCategoryConfig | null | undefined,
     userTenant: UserTenantContext | null | undefined,
     userToken: unknown // verified session token (SessionRoleContext)
@@ -489,12 +491,13 @@ export function prepareVisibilityContext(
             visibilityConfig = mergeVisibilityConfig(categoryConfig.visibility);
         }
 
-        // Check if user is tenant owner (using registry-based global visibility)
+        // "Owner" here = the role has `globalVisibility` for this category
         const industry = userTenant?.tenantId?.industry || "system";
         const sessionRole = readSessionRole(userToken);
-        const isTenantOwner = roleHasAnyGlobalVisibility(
+        const isTenantOwner = roleHasGlobalVisibilityForCategory(
             userTenant?.role,
             industry,
+            category,
             sessionRole
         );
 

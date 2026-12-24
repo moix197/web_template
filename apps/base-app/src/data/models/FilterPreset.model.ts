@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 
@@ -78,7 +78,7 @@ FilterPresetSchema.pre("validate", async function () {
     }
 });
 
-const FilterPreset =
+const FilterPreset: Model<FilterPresetDoc> =
     models.FilterPreset ||
     model<FilterPresetDoc>("FilterPreset", FilterPresetSchema);
 export default FilterPreset;

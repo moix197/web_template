@@ -4,6 +4,7 @@
     "version": "0.0.1",
     "description": "Internationalization helpers: translatable strings, locale storage, and validation message dictionaries",
     "main": "index.ts",
+    "sideEffects": false,
     "exports": {
         ".": "./index.ts",
         "./server": "./server.ts",
@@ -11,6 +12,7 @@
     },
     "scripts": {
         "lint": "eslint .",
+        "typecheck": "tsc --noEmit --incremental false -p .",
         "test": "vitest run"
     },
     "author": "",

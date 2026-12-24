@@ -54,7 +54,7 @@ const fakeModels = {
 const fakeUser: HookUserContext = {
     userTenant: {
         _id: "ut_001",
-        tenantId: { _id: "tenant_abc", industry: "weddings" },
+        tenantId: { _id: "tenant_abc", industry: "workshop" },
         display: { name: "Test User", email: "test@example.com" },
     },
 };
@@ -289,7 +289,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
         // getCb should be called WITHOUT session (committed data reads)
         expect(getCb).toHaveBeenCalled();
-        const callArgs = getCb.mock.calls[0][0];
+        const callArgs = getCb.mock.calls[0]![0];
         expect(callArgs.session).toBeUndefined();
     });
 
@@ -318,7 +318,7 @@ describe("Phase 5.1: Atomic Transaction Threading", () => {
 
         // getCb should be called WITH session for constraint guards
         expect(getCb).toHaveBeenCalled();
-        const callArgs = getCb.mock.calls[0][0];
+        const callArgs = getCb.mock.calls[0]![0];
         expect(callArgs.session).toBe(fakeSession);
     });
 

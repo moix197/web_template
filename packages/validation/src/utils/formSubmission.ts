@@ -39,6 +39,8 @@ export interface FieldValidationRule {
     required?: boolean;
     type?: string;
     options?: readonly SelectOption[] | string;
+    /** The whole message a form shows when the field fails because it was left empty. */
+    emptyMessage?: string;
     /** `object` rules only: max nesting depth below the root (default 3). */
     maxDepth?: number;
     /** `object` rules only: allow arrays of safe values (default false). */

@@ -102,7 +102,7 @@ describe("/api/upload size cap", () => {
         vi.stubEnv("UPLOAD_MAX_BYTES", String(MAX_BYTES));
         m.getVerifiedSessionUser.mockResolvedValue({ id: "u1", role: "user" });
         m.requireUserWithRole.mockResolvedValue({
-            userTenant: { _id: "64b7f0c2a1b2c3d4e5f607aa", role: "owner", tenantId: { _id: TENANT, industry: "weddings", status: "active" } },
+            userTenant: { _id: "64b7f0c2a1b2c3d4e5f607aa", role: "owner", tenantId: { _id: TENANT, industry: "workshop", status: "active" } },
             userToken: { id: "u1" },
         });
     });
@@ -186,7 +186,7 @@ describe("/api/upload size cap", () => {
             expect.objectContaining({ data: { tenantId: TENANT }, category: "userTenants" }),
         );
         expect(m.getVerifiedSessionUser.mock.invocationCallOrder[0]).toBeLessThan(
-            m.requireUserWithRole.mock.invocationCallOrder[0],
+            m.requireUserWithRole.mock.invocationCallOrder[0]!,
         );
     });
 });

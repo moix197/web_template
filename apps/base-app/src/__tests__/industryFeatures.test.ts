@@ -2,21 +2,24 @@ import { describe, it, expect, vi } from "vitest";
 import type { IndustryFeature } from "@/industries/_core/features";
 
 // Feature resolution per industry and the config filter behind
-// getConfigByCategory. The real registry (weddings, gyms, system) plus three
-// feature-limited industries; legacy keys stay out of the registry.
+// getConfigByCategory. Core's own and the example app's industries, plus
+// three feature-limited ones and one that replaces a common category; legacy keys stay out of the registry.
 
 vi.mock("@/industries/registry", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/industries/registry")>();
     const { buildIndustryRegistry, defineIndustry } = await import("@/industries/_core/defineIndustry");
+    const { exampleIndustries } = await import("./exampleApp/registry");
+    const { default: contacts } = await import("@/data/config/contacts");
     const make = (key: string, features: Partial<Record<IndustryFeature, boolean>>) =>
         defineIndustry({ key, label: { en: key, es: key }, visibility: "public", roles: "standard", categories: {}, features });
     return {
         ...actual,
         industryRegistry: buildIndustryRegistry([
-            ...actual.industryRegistry.list,
+            ...exampleIndustries(actual.industryRegistry.list),
             make("poc_a", { billing: false, payments: false, gmail: false }),
             make("poc_pay", { billing: false }),
             make("poc_b", { files: false }),
+            { ...make("overlay", {}), categories: { tasks: contacts } },
         ]),
     };
 });
@@ -59,7 +62,7 @@ describe("resolveFeatures", () => {
 
 describe("getIndustryFeatures", () => {
     it("gives every current industry every feature (today's behaviour)", () => {
-        for (const key of ["weddings", "gyms"]) expect([...getIndustryFeatures(key)]).toEqual([...INDUSTRY_FEATURES]);
+        for (const key of ["workshop", "kiosk"]) expect([...getIndustryFeatures(key)]).toEqual([...INDUSTRY_FEATURES]);
     });
 
     it.each(["lovebooks", "custom", "not_registered", "", null, undefined])("gives %j no features (fail closed)", (key) => {
@@ -102,7 +105,7 @@ describe("deploymentFeaturesFromEnv", () => {
 
 describe("billingMode", () => {
     it.each([
-        ["weddings", "on"],
+        ["workshop", "on"],
         ["poc_pay", "off"],
         ["poc_a", "off"],
         ["lovebooks", "unknown"],
@@ -136,11 +139,11 @@ describe("featureForRoute", () => {
 describe("getConfigByCategory feature filter", () => {
     const unfiltered = getConfigByCategory(null);
 
-    it("leaves weddings exactly as before (common overlaid with its categories)", () => {
-        const weddingsEntry = industryRegistry.byKey.weddings;
-        if (!weddingsEntry) throw new Error("weddings entry missing");
-        const before = { ...unfiltered, ...weddingsEntry.categories };
-        const configs = getConfigByCategory("weddings");
+    it.each(["workshop", "overlay"])("leaves %s exactly as declared (common overlaid with its categories)", (industry) => {
+        const entry = industryRegistry.byKey[industry];
+        if (!entry) throw new Error(`${industry} entry missing`);
+        const before = { ...unfiltered, ...entry.categories };
+        const configs = getConfigByCategory(industry);
         expect(Object.keys(configs).sort()).toEqual(Object.keys(before).sort());
         for (const [key, config] of Object.entries(before)) expect(configs[key], key).toBe(config);
     });
@@ -189,6 +192,6 @@ describe("getConfigByCategory feature filter", () => {
         const filtered = getConfigByCategory("poc_a");
         expect(filtered.tenants).not.toBe(unfiltered.tenants);
         expect(relatedNames(getConfigByCategory(null))).toEqual(sharedRelated);
-        expect(relatedNames(getConfigByCategory("weddings"))).toEqual(sharedRelated);
+        expect(relatedNames(getConfigByCategory("workshop"))).toEqual(sharedRelated);
     });
 });

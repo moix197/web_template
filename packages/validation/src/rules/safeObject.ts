@@ -34,7 +34,8 @@ function validateSafeObject(
     }
 
     // Validate each key-value pair
-    for (const [key, val] of Object.entries(value)) {
+    const entries: [string, unknown][] = Object.entries(value);
+    for (const [key, val] of entries) {
         // SECURITY: Block MongoDB operators (NoSQL injection prevention)
         // Examples: $ne, $gt, $where, $regex, etc.
         if (key.startsWith("$")) {

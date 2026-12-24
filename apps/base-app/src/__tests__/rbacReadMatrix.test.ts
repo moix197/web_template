@@ -1,15 +1,16 @@
 /**
- * Registry-wide RBAC matrix for allowedFieldsForAction, run against the real
- * roles registry and configs. allowedFieldsForAction is the only per-category
+ * Registry-wide RBAC matrix for allowedFieldsForAction, run against every role
+ * registered here (the example app's included) and the real configs. allowedFieldsForAction is the only per-category
  * gate of /api/getBulkData, so a role must never get fields for a category it
  * holds no grant for (category permission or registry fieldPermissions).
- * The snapshot pins which categories each role can read; review any change.
+ * The snapshot pins which categories core's and the example app's roles can
+ * read; review any change. Other roles: `product/rbacReadMatrix.test.ts`.
  */
 import { describe, it, expect } from "vitest";
 import { setAuthConfig } from "@moix197/auth/config";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { expandPermissions, getFieldWhitelist, hasAll } from "@moix197/web_auth/src/server/helpers";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 import { getConfigByCategory } from "@/data/config/configs";
 
 setAuthConfig({
@@ -70,9 +71,18 @@ describe("RBAC field matrix (real registry + configs)", () => {
         expect(leaks).toEqual([]);
     });
 
+    // The provider's subscription id stays on the server, for every role.
+    it.each(roleCases)("%s/%s can neither read nor write a subscription's provider id", (industry, role) => {
+        for (const action of ACTIONS) {
+            const fields = allowedFields(industry, role, "subscriptions", action);
+            expect(fields.filter((field) => field.startsWith("providerSubscription"))).toEqual([]);
+        }
+        expect(allowedFields(industry, role, "checkoutSessions", "read")).not.toContain("providerSessionId");
+    });
+
     it("readable categories per role", () => {
         const matrix: Record<string, string[]> = {};
-        for (const [industry, role] of roleCases) {
+        for (const [industry, role] of roleCases.filter(([key]) => ["system", "workshop", "kiosk"].includes(key))) {
             matrix[`${industry}/${role}`] = Object.entries(categoriesFor(industry))
                 .filter(([, cfg]) => hasFormValues(cfg, "read"))
                 .filter(([category]) => allowedFields(industry, role, category, "read").length > 0)

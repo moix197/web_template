@@ -93,6 +93,12 @@ describe("requireUserWithRole membership lookup", () => {
         expect(params.checkIfItemExistsOnDb).not.toHaveBeenCalled();
     });
 
+    it("refuses a tenantId that no tenant role or permission check would use", async () => {
+        const params = makeParams({ requiredPermissions: [], data: { tenantId: TENANT } });
+        await expect(requireUserWithRole(params)).rejects.toThrow(/misconfiguration.*tenantId/);
+        expect(lookedUpCategories(params.checkIfItemExistsOnDb)).not.toContain("userTenants");
+    });
+
     it("skips the membership lookup for system-only checks", async () => {
         const params = makeParams({ requiredPermissions: [] });
         await requireUserWithRole(params);
@@ -179,6 +185,13 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
                 permissions: ["comments:delete"],
                 fieldPermissions: { comments: { delete: { tasks: ["*"], projects: [] } } },
             },
+            scopedReader: {
+                key: "scopedReader",
+                permissions: [],
+                fieldPermissions: { comments: { read: { tasks: ["*"], projects: [] } } },
+            },
+            narrowHeir: { key: "narrowHeir", inherits: ["scopedReader"], permissions: [], fieldPermissions: { comments: { read: ["body"] } } },
+            heirReader: { key: "heirReader", inherits: ["scopedReader"], permissions: [] },
         },
     };
     setAuthConfig({
@@ -233,6 +246,45 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
             data: { tenantId: TENANT },
         });
         expectForbidden(await refusal(params), /^You don't have the required permissions to perform that action$/);
+    });
+
+    const asScopedReader = (requiredPermissions: string[]) => makeParams({
+        checkIfItemExistsOnDb: makeLookup({ membership: guardMembership("scopedReader") }),
+        allowedSystemRoles: [],
+        action: "read",
+        requiredPermissions,
+        data: { tenantId: TENANT },
+    });
+
+    it("a grant limited to some parents passes for exactly that permission", async () => {
+        await expect(requireUserWithRole(asScopedReader(["comments:read"]))).resolves.toMatchObject({ userTenant: { role: "scopedReader" } });
+    });
+
+    // Regression: only the role's own field limits were read, so a role that inherits them was refused.
+    it("admits a role that inherits the parent-limited right, and only for that action", async () => {
+        const asHeir = (requiredPermissions: string[], role = "heirReader") => ({
+            ...asScopedReader(requiredPermissions),
+            checkIfItemExistsOnDb: makeLookup({ membership: guardMembership(role) }),
+        });
+        await expect(requireUserWithRole(asHeir(["comments:read"]))).resolves.toMatchObject({ userTenant: { role: "heirReader" } });
+        expectForbidden(await refusal(asHeir(["comments:delete"])), /required permissions/);
+        expectForbidden(await refusal(asHeir(["visits:read"])), /required permissions/);
+        // Its own list replaces the inherited one
+        expectForbidden(await refusal(asHeir(["comments:read"], "narrowHeir")), /required permissions/);
+    });
+
+    it.each([[["comments:read", "visits:delete"]], [["visits:delete", "comments:read"]], [["comments:delete"]]])(
+        "a grant limited to some parents does not stand in for another permission: %j",
+        async (requiredPermissions) => {
+            expectForbidden(await refusal(asScopedReader(requiredPermissions)), /required permissions to perform that action$/);
+        },
+    );
+
+    it("a route that checks the parent itself can name what such a grant covers, and only that", async () => {
+        const covers = { scopedGrantCovers: ["comments:create"] };
+        await expect(requireUserWithRole({ ...asScopedReader(["comments:create"]), ...covers })).resolves.toMatchObject({ userTenant: { role: "scopedReader" } });
+        expectForbidden(await refusal({ ...asScopedReader(["comments:create", "comments:delete"]), ...covers }), /required permissions/);
+        expectForbidden(await refusal({ ...asScopedReader(["visits:create"]), scopedGrantCovers: ["visits:create"] }), /required permissions/);
     });
 
     it("category delete refusal", () => {

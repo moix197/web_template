@@ -1,20 +1,31 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { RequestContext } from "@moix197/next-server";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
     ENFORCED_ELSEWHERE,
-    ROUTE_FEATURES,
+    PRODUCT_ROUTE_FEATURES,
+    ROUTE_FEATURES as CORE_ROUTE_FEATURES,
     featureForRoute,
     featureGateMiddleware,
     type RouteFeature,
 } from "@/lib/industryFeatures";
 
+// The app's real routes: its own route folders are in the inventory too. The industries are the example app's.
+vi.mock("@moix197/product", async (importActual) => {
+    const actual = await importActual<typeof import("@moix197/product")>();
+    const example = await import("./exampleApp/settings");
+    return { ...actual, settings: { ...actual.settings, industries: example.settings.industries } };
+});
+
 // Every API route is mapped to a feature (or "none"), and every feature route
 // is actually gated: through customApiHandler (featureGateMiddleware), and
 // for in-handler auth either the documented upload exception or an
 // exemption below. Read from source: importing the routes pulls the models.
+
+/** Core's routes and the product's (`productRoutes.test.ts` checks the latter further). */
+const ROUTE_FEATURES: Readonly<Record<string, RouteFeature>> = { ...CORE_ROUTE_FEATURES, ...PRODUCT_ROUTE_FEATURES };
 
 const API_DIR = path.resolve(__dirname, "../app/api");
 const METHOD_EXPORT = /^export\s+(?:async\s+function|const|function)\s+(GET|POST|PUT|PATCH|DELETE)\b(.*)$/gm;
@@ -56,7 +67,7 @@ function source(route: string): string {
 function usesCustomApiHandler(code: string): boolean {
     if (!CUSTOM_HANDLER_IMPORT.test(code)) return false;
     const exports = [...code.matchAll(METHOD_EXPORT)];
-    return exports.length > 0 && exports.every(([, , rest]) => WRAPPED_EXPORT.test(rest));
+    return exports.length > 0 && exports.every(([, , rest]) => WRAPPED_EXPORT.test(rest!));
 }
 
 /** Why a feature route escapes the gate, or null when it is gated. */
@@ -159,7 +170,7 @@ function gateCtx(path: string, industry: string | null): RequestContext {
     };
 }
 
-// Today's industries (real registry) reach every existing route exactly as before the gate.
+// Industries with every feature reach every existing route exactly as before the gate.
 describe("existing industries pass the gate on every route", () => {
     const routes = listRouteFolders(API_DIR).sort();
 
@@ -167,7 +178,7 @@ describe("existing industries pass the gate on every route", () => {
         expect(featureForRoute(samplePath(route))).toEqual(ROUTE_FEATURES[route]);
     });
 
-    it.each(routes.flatMap((route) => ["weddings", "gyms", "system", null].map((industry) => [route, industry] as const)))(
+    it.each(routes.filter((route) => route in CORE_ROUTE_FEATURES).flatMap((route) => ["workshop", "kiosk", "system", null].map((industry) => [route, industry] as const)))(
         "%s for %s",
         async (route, industry) => {
             await expect(Promise.resolve(featureGateMiddleware.before?.(gateCtx(samplePath(route), industry), undefined))).resolves.toBeUndefined();

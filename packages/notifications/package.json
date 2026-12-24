@@ -4,6 +4,7 @@
     "version": "0.0.4",
     "description": "Notification package for different projects",
     "main": "index.ts",
+    "sideEffects": false,
     "scripts": {
         "lint": "eslint .",
         "typecheck": "tsc --noEmit --incremental false -p .",
@@ -22,8 +23,7 @@
         "@moix197/helpers": "*",
         "@moix197/i18n": "*",
         "react": "*",
-        "react-dom": "*",
-        "sonner": "^2.0.7"
+        "react-dom": "*"
     },
     "devDependencies": {
         "postcss": "*",

@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { resolveInitialLocale } from "@moix197/i18n/server";
 import { PreAuthLocaleProvider } from "@moix197/i18n";
+import "@/config/languages";
 
 /**
  * Pre-auth layout for `/auth/pwa-bridge-start`. Mirrors the login and verify

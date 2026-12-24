@@ -185,7 +185,7 @@ describe("Checkout → Capture flow (integration)", () => {
             const updatedInvoice = await InvoiceModel.findById(invoice._id).lean();
             expect(updatedInvoice!.status).toBe("paid");
             expect(updatedInvoice!.transactions).toHaveLength(1);
-            expect(updatedInvoice!.transactions[0].toString()).toBe(txns[0]._id.toString());
+            expect(updatedInvoice!.transactions[0]!.toString()).toBe(txns[0]!._id.toString());
 
             // CheckoutSession was approved
             const updatedSession = await CheckoutSessionModel.findById(checkoutSession._id).lean();
@@ -213,7 +213,7 @@ describe("Checkout → Capture flow (integration)", () => {
             // Transaction exists with failed status
             const txns = await TransactionModel.find({ tenantId }).lean();
             expect(txns).toHaveLength(1);
-            expect(txns[0].status).toBe("failed");
+            expect(txns[0]!.status).toBe("failed");
 
             // Invoice is voided (no other paid/pending transactions exist)
             const updatedInvoice = await InvoiceModel.findById(invoice._id).lean();

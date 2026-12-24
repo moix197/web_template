@@ -10,7 +10,7 @@ import { resolveMagicLinkTtlMs } from "@moix197/auth/src/server/magicLinkToken";
 import { isBannedSystemRole } from "@moix197/auth/src/server/sessionUser";
 import { normalizeEmail } from "@moix197/helpers/src/normalizeEmail";
 import { timingSafeEqual } from "@moix197/helpers/src/utils";
-import { callToString } from "@moix197/helpers/src/propertyAccess";
+import { callToString, readProperty } from "@moix197/helpers/src/propertyAccess";
 import { AmbiguousAccountError, type UserAccountRecord } from "@/lib/userAccountResolver";
 
 /**
@@ -29,6 +29,7 @@ export const MAX_FAILED_ATTEMPTS = 5;
  */
 export type VerificationTokenRecord = {
     _id: string;
+    /** Keyed hash (`hashOtpCode`), never the code itself. */
     otpCode?: string | null;
     createdAt: Date | string;
 };
@@ -44,6 +45,8 @@ export type OtpSessionPayload = {
 };
 
 export type VerifyOtpDeps = {
+    /** `hashOtpCode` with the session secret; must match what send-magic-link stored. */
+    hashOtpCode: (email: string, otpCode: string) => string;
     /** Newest (`createdAt` desc) verificationToken for the email, or null. */
     findVerificationToken: (email: string) => Promise<VerificationTokenRecord | null>;
     deleteToken: (id: string) => Promise<void>;
@@ -88,7 +91,7 @@ async function revokeOtherTokens(email: string, deps: VerifyOtpDeps): Promise<vo
     try {
         await deps.deleteTokensForIdentifier(email);
     } catch (error) {
-        console.error("[verify-otp] could not revoke the other pending tokens:", (error as Error)?.name);
+        console.error("[verify-otp] could not revoke the other pending tokens:", readProperty(error, "name"));
     }
 }
 
@@ -101,13 +104,13 @@ async function revokeOtherTokens(email: string, deps: VerifyOtpDeps): Promise<vo
  */
 async function checkOtpAttempt(
     tokenDoc: { _id: string; otpCode?: string | null },
-    otpCode: string,
+    otpHash: string,
     deps: VerifyOtpDeps,
 ): Promise<VerifyOtpResult | null> {
     const attempts = await deps.consumeOtpAttempt(tokenDoc._id, MAX_FAILED_ATTEMPTS);
     if (attempts === null) return TOO_MANY_ATTEMPTS;
-    const storedCode = typeof tokenDoc.otpCode === "string" ? tokenDoc.otpCode : "";
-    if (storedCode && timingSafeEqual(storedCode, otpCode)) return null;
+    const storedHash = typeof tokenDoc.otpCode === "string" ? tokenDoc.otpCode : "";
+    if (storedHash && timingSafeEqual(storedHash, otpHash)) return null;
     if (attempts >= MAX_FAILED_ATTEMPTS) return TOO_MANY_ATTEMPTS;
     return {
         ok: false,
@@ -162,7 +165,7 @@ export async function verifyOtpCode(
         };
     }
 
-    const attemptFailure = await checkOtpAttempt(tokenDoc, otpCode, deps);
+    const attemptFailure = await checkOtpAttempt(tokenDoc, deps.hashOtpCode(email, otpCode), deps);
     if (attemptFailure) return attemptFailure;
 
     // OTP is valid — create server-side session
@@ -193,7 +196,7 @@ export async function verifyOtpCode(
         role: userDbData.role,
         account: userDbData.account,
         email: email,
-        name: userDbData.name || email.split("@")[0],
+        name: userDbData.name || (email.split("@")[0] ?? email),
         image: userDbData.image || "",
     };
 

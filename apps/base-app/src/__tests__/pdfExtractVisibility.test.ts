@@ -54,7 +54,7 @@ vi.mock("@moix197/web_auth/src/server/membershipCheck", () => ({
     checkUpdatePermission: m.checkUpdatePermission,
 }));
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner",
 }));
 vi.mock("@moix197/pdf_handler", () => ({
     extractTextFromPdf: vi.fn(async () => "text"),
@@ -75,7 +75,7 @@ function makeUserTenant(role: string): AuthenticatedUserTenant {
         _id: ME,
         userId: "64b0000000000000000000ff",
         role,
-        tenantId: { _id: TENANT, industry: "weddings", status: "active" },
+        tenantId: { _id: TENANT, industry: "workshop", status: "active" },
     };
 }
 
@@ -100,7 +100,7 @@ beforeEach(() => {
 describe("/api/pdf/extract-and-update read visibility", () => {
     it("404s for an item the caller can't read, without extracting or writing", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(HIDDEN);
-        setRequest("projectDirector");
+        setRequest("technician");
 
         await expect(run()).rejects.toThrow("errors.itemNotFound");
         expect(m.checkUpdatePermission).not.toHaveBeenCalled();
@@ -111,7 +111,7 @@ describe("/api/pdf/extract-and-update read visibility", () => {
     it("writes a readable item with the visibility clause and its model key", async () => {
         const readable = { _id: { $in: [ITEM] } };
         m.buildReadVisibilityFilter.mockResolvedValue(readable);
-        setRequest("projectDirector");
+        setRequest("technician");
 
         await run();
 
@@ -138,7 +138,7 @@ describe("/api/pdf/extract-and-update read visibility", () => {
 describe("/api/pdf/extract-and-update on a paused (read-only) tenant", () => {
     it("rejects with the frozen error before reading or writing", async () => {
         setRequest("owner");
-        m.ctx!.userTenant = { ...makeUserTenant("owner"), tenantId: { _id: TENANT, industry: "weddings", status: "paused" } };
+        m.ctx!.userTenant = { ...makeUserTenant("owner"), tenantId: { _id: TENANT, industry: "workshop", status: "paused" } };
 
         await expect(run()).rejects.toThrow(/currently frozen/);
         expect(m.loadReferencedPdf).not.toHaveBeenCalled();

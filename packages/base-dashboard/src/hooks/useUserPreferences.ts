@@ -2,11 +2,14 @@
 
 import { useState, useContext, useCallback, useRef } from "react";
 import { useDashboardData } from "./useDashboardData";
+import { useCategoryStatus } from "./useCategoryStatus";
 import { DashboardDataContext } from "../providers/dashboardDataContext";
 import {
     DEFAULT_PREFERENCES,
     type UserPreferences,
     type PreferencePatch,
+    isRecord,
+    readProperty,
 } from "@moix197/helpers";
 import { postCall } from "@moix197/base-ui";
 
@@ -23,8 +26,10 @@ interface UserPreferencesDoc {
 export interface UseUserPreferencesReturn {
     /** Resolved preferences — falls back to DEFAULT_PREFERENCES when no doc exists. */
     preferences: UserPreferences;
-    /** True while the initial fetch is in flight (doc array is null). */
+    /** True until the initial fetch answers or fails. */
     isLoading: boolean;
+    /** The stored preferences could not be read: `preferences` are the defaults and can't be saved. */
+    failed: boolean;
     /**
      * Update a single preference field using a sparse {@link PreferencePatch}.
      *
@@ -32,8 +37,8 @@ export interface UseUserPreferencesReturn {
      * `buildBoxPatch`) and scalar patches (`{ path: "theme", value: "dark" }`,
      * produced by `buildPreferencePatchFromFormData` from the config form `cb`).
      *
-     * - Returns immediately (no-op) while the initial fetch is still in flight
-     *   (`isLoading === true`). Calls during the loading window are silently
+     * - Returns immediately (no-op) until the stored preferences are known (the
+     *   initial fetch is in flight, or failed). Such calls are silently
      *   dropped — they are NOT queued.
      * - If no document exists yet and the patch is a set-variant (`value` present),
      *   calls `/api/create` with the value stored; an unset-patch on a nonexistent
@@ -53,22 +58,27 @@ export interface UseUserPreferencesReturn {
  * `system.` prefix) and holds at most one document per user per tenant.
  */
 export function useUserPreferences(): UseUserPreferencesReturn {
-    const [data, setData] = useState<UserPreferencesDoc[] | null>(null);
     const ctx = useContext(DashboardDataContext);
+    const [data, setData] = useState<UserPreferencesDoc[] | null>(
+        // The cache holds this category's documents as sent (same trust as the delivery below).
+        () => (ctx?.getCachedData?.("userPreferences") as UserPreferencesDoc[] | null) ?? null,
+    );
 
     // Always tenant-scoped — no `system.` prefix.
     const { optimisticUpdate } = useDashboardData("userPreferences", setData);
 
-    // `data === null`  → fetch not yet resolved (loading)
+    // `data === null`  → fetch not yet resolved (loading), or failed: the
+    //   defaults apply and nothing is saved, as the stored document is unknown
     // `data.length === 0` → resolved but no doc exists (first-time user)
     // `data.length >= 1` → doc exists; use data[0].preferences
-    const isLoading = data === null;
-    const hasDoc = !isLoading && data!.length > 0;
-    const preferences: UserPreferences = hasDoc
-        ? { ...DEFAULT_PREFERENCES, ...data![0].preferences }
+    const failed = useCategoryStatus("userPreferences").phase === "error" && data === null;
+    const isLoading = data === null && !failed;
+    const firstDoc = data !== null && data.length > 0 ? data[0] : undefined;
+    const preferences: UserPreferences = firstDoc
+        ? { ...DEFAULT_PREFERENCES, ...firstDoc.preferences }
         : DEFAULT_PREFERENCES;
 
-    const docId = hasDoc ? data![0]._id : null;
+    const docId = firstDoc ? firstDoc._id : null;
     const isUpdatingRef = useRef(false);
 
     // Refs for values used inside updatePreference — reading via refs keeps
@@ -83,10 +93,9 @@ export function useUserPreferences(): UseUserPreferencesReturn {
 
     const updatePreference = useCallback(
         async (patch: PreferencePatch) => {
-            // Guard: drop calls that arrive while the initial fetch is still
-            // in flight. These are NOT queued — callers must wait for
-            // isLoading to clear before the call has any effect.
-            if (isLoading) return;
+            // Guard: drop calls that arrive before the stored preferences are
+            // known. These are NOT queued.
+            if (data === null) return;
 
             if (isUpdatingRef.current) return;
             isUpdatingRef.current = true;
@@ -99,13 +108,13 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                     ? { _id: ctxRef.current.activeTenantId }
                     : null;
 
-                if (!isLoading && data!.length === 0) {
+                if (data.length === 0) {
                     // No existing document.
                     // Open = key absent = sparse no-op — only create on a close patch.
                     if (isUnset) return;
 
                     const merged = applyDotPath(
-                        { ...DEFAULT_PREFERENCES } as Record<string, unknown>,
+                        { ...DEFAULT_PREFERENCES },
                         path,
                         patch.value,
                     );
@@ -117,8 +126,13 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                         },
                     });
 
-                    if (result?.err) {
-                        throw new Error(result.message || "Failed to save preference");
+                    if (readProperty(result, "err")) {
+                        throw new Error(
+                            String(
+                                readProperty(result, "message") ||
+                                    "Failed to save preference",
+                            ),
+                        );
                     }
 
                     if (ctxRef.current?.clearCategoryCache) {
@@ -127,14 +141,17 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 } else {
                     // Document exists — apply optimistic update immediately.
                     const merged = applyDotPath(
-                        { ...preferencesRef.current } as Record<string, unknown>,
+                        { ...preferencesRef.current },
                         path,
                         isUnset ? undefined : patch.value,
                         isUnset,
                     );
+                    if (docId === null) {
+                        throw new Error("userPreferences document id is missing");
+                    }
                     optimisticUpdateRef.current(
                         "userPreferences",
-                        docId!,
+                        docId,
                         { preferences: merged },
                         {
                             category: "userPreferences",
@@ -151,10 +168,10 @@ export function useUserPreferences(): UseUserPreferencesReturn {
                 isUpdatingRef.current = false;
             }
         },
-        [isLoading, data, docId],
+        [data, docId],
     );
 
-    return { preferences, isLoading, updatePreference };
+    return { preferences, isLoading, failed, updatePreference };
 }
 
 // ---------------------------------------------------------------------------
@@ -194,10 +211,9 @@ export function applyDotPath(
         }
         return { ...obj, [path]: value };
     }
-    const [head, ...rest] = parts;
-    const nested = (obj[head] && typeof obj[head] === "object"
-        ? obj[head]
-        : {}) as Record<string, unknown>;
+    const [head = "", ...rest] = parts; // split() yields at least one part
+    const child = obj[head];
+    const nested = isRecord(child) ? child : {};
     return {
         ...obj,
         [head]: applyDotPath(nested, rest.join("."), value, unset),

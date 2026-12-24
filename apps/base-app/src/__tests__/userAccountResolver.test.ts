@@ -15,7 +15,7 @@ describe("findOrCreateUserByEmail", () => {
     // `Bob@X.com` row and created a new, empty user (memberships lost).
     it("signs a legacy mixed-case row in to the SAME user and normalises its account", async () => {
         const { users, deps } = makeFakeUsersCollection([{ account: "Bob@X.com" }]);
-        const legacyId = users[0]._id;
+        const legacyId = users[0]!._id;
 
         const user = await findOrCreateUserByEmail("bob@x.com", EMAIL_DEFAULTS, deps);
 
@@ -24,7 +24,7 @@ describe("findOrCreateUserByEmail", () => {
         expect(deps.createUser).not.toHaveBeenCalled();
         expect(deps.setUserAccount).toHaveBeenCalledWith(legacyId, "bob@x.com");
         expect(users).toHaveLength(1);
-        expect(users[0].account).toBe("bob@x.com");
+        expect(users[0]!.account).toBe("bob@x.com");
     });
 
     it("finds the normalised row first, then checks it has no case-insensitive twin", async () => {
@@ -32,7 +32,7 @@ describe("findOrCreateUserByEmail", () => {
 
         const user = await findOrCreateUserByEmail("  BOB@x.com ", EMAIL_DEFAULTS, deps);
 
-        expect(user._id).toBe(users[0]._id);
+        expect(user._id).toBe(users[0]!._id);
         expect(deps.findUsers).toHaveBeenNthCalledWith(1, { account: "bob@x.com" }, 1);
         expect(deps.findUsers).toHaveBeenNthCalledWith(2, legacyAccountFilter("bob@x.com"), expect.any(Number));
         expect(deps.setUserAccount).not.toHaveBeenCalled();
@@ -44,7 +44,7 @@ describe("findOrCreateUserByEmail", () => {
 
         const user = await findOrCreateUserByEmail("bob@x.com", EMAIL_DEFAULTS, deps);
 
-        expect(user._id).toBe(users[0]._id);
+        expect(user._id).toBe(users[0]!._id);
         expect(deps.findUsers).toHaveBeenCalledTimes(1);
     });
 
@@ -95,10 +95,10 @@ describe("findOrCreateUserByEmail", () => {
 
         const user = await findOrCreateUserByEmail("bob@x.com", EMAIL_DEFAULTS, deps);
 
-        expect(user._id).toBe(users[0]._id);
+        expect(user._id).toBe(users[0]!._id);
         expect(user.account).toBe("Bob@X.com");
         expect(deps.createUser).not.toHaveBeenCalled();
-        expect(deps.logError).toHaveBeenCalledWith(expect.any(String), { userId: users[0]._id, duplicate: true });
+        expect(deps.logError).toHaveBeenCalledWith(expect.any(String), { userId: users[0]!._id, duplicate: true });
     });
 
     it("returns the row a concurrent first sign-in created (duplicate key on create)", async () => {
@@ -130,12 +130,13 @@ describe("findUserByEmail", () => {
 });
 
 describe("isLegacyAccountCheckEnabled", () => {
-    it("is on unless explicitly set to off", () => {
-        expect(isLegacyAccountCheckEnabled(undefined)).toBe(true);
-        expect(isLegacyAccountCheckEnabled("")).toBe(true);
-        expect(isLegacyAccountCheckEnabled("on")).toBe(true);
-        expect(isLegacyAccountCheckEnabled("false")).toBe(true);
-        expect(isLegacyAccountCheckEnabled(" OFF ")).toBe(false);
+    // Regression: on by default, every sign-in of a new project scanned `users`.
+    it("is off unless explicitly set to on", () => {
+        expect(isLegacyAccountCheckEnabled(undefined)).toBe(false);
+        expect(isLegacyAccountCheckEnabled("")).toBe(false);
+        expect(isLegacyAccountCheckEnabled("off")).toBe(false);
+        expect(isLegacyAccountCheckEnabled("true")).toBe(false);
+        expect(isLegacyAccountCheckEnabled(" ON ")).toBe(true);
     });
 });
 

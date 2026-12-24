@@ -18,7 +18,7 @@ const alertVariants = cva(
         error:
           "border-red-500/50 bg-red-50 text-red-900 dark:bg-red-900/20 dark:text-red-300 [&>svg]:text-red-600 dark:[&>svg]:text-red-400",
         info:
-          "border-blue-500/50 bg-blue-50 text-blue-900 dark:bg-blue-900/20 dark:text-blue-300 [&>svg]:text-blue-600 dark:[&>svg]:text-blue-400",
+          "border-info-border bg-info text-info-foreground [&>svg]:text-info-icon",
       },
     },
     defaultVariants: {

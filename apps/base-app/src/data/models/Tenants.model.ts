@@ -1,11 +1,11 @@
 // models/tenant.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import {
     LifecycleStatus,
     LifecycleStatusValues,
     isValidIanaTimezone,
 } from "@moix197/helpers";
-import { SUPPORTED_LOCALES } from "@moix197/i18n/supportedLocales";
+import { SUPPORTED_LOCALES } from "../../config/languages";
 import {
     industryRegistry,
     LEGACY_INDUSTRY_KEYS,
@@ -96,6 +96,7 @@ TenantSchema.index({ isSystem: 1 }, { unique: true, partialFilterExpression: { i
 TenantSchema.index({ status: 1, industry: 1 });
 TenantSchema.index({ plan: 1, status: 1 });
 
-const Tenant = models.Tenant || model<TenantDoc>("Tenant", TenantSchema);
+const Tenant: Model<TenantDoc> =
+    models.Tenant || model<TenantDoc>("Tenant", TenantSchema);
 
 export default Tenant;

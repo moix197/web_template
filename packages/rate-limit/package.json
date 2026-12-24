@@ -34,7 +34,10 @@
         }
     },
     "devDependencies": {
-        "typescript": "^5.0.0",
-        "vitest": "^4.0.18"
+        "typescript": "~6.0.3",
+        "vitest": "^5.1.2"
+    },
+    "dependencies": {
+        "ioredis": "^5.11.1"
     }
 }

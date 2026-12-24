@@ -22,7 +22,10 @@ export function parseRequestBody<S extends z.ZodType>(
 ): z.output<S> {
     const result = schema.safeParse(body);
     if (!result.success) {
-        throw new UserFacingError(toError(result.error.issues[0]));
+        const [firstIssue] = result.error.issues;
+        // A failed parse always carries an issue.
+        if (!firstIssue) throw result.error;
+        throw new UserFacingError(toError(firstIssue));
     }
     return result.data;
 }

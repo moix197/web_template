@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner",
 }));
 import { assertFileSystemRenameAccess } from "../lib/fileSystemRenameAccess";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";

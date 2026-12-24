@@ -127,6 +127,7 @@ function ValuesSwitcher({
                                     </div>
                                 );
                             }
+                            return null;
                         })}
                     </div>
                 )}

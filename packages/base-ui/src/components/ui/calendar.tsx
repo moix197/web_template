@@ -94,7 +94,7 @@ function Calendar({
                         : "cn-calendar-caption-label rounded-(--cell-radius) flex items-center gap-1 text-sm  [&>svg]:text-muted-foreground [&>svg]:size-3.5",
                     defaultClassNames.caption_label,
                 ),
-                table: "w-full border-collapse",
+                month_grid: cn("w-full border-collapse", defaultClassNames.month_grid),
                 weekdays: cn("flex", defaultClassNames.weekdays),
                 weekday: cn(
                     "text-muted-foreground rounded-(--cell-radius) flex-1 font-normal text-[0.8rem] select-none",
@@ -191,11 +191,11 @@ function Calendar({
                 ),
                 WeekNumber: ({ children, ...props }) => {
                     return (
-                        <td {...props}>
+                        <th scope="row" {...props}>
                             <div className="flex size-(--cell-size) items-center justify-center text-center">
                                 {children}
                             </div>
-                        </td>
+                        </th>
                     );
                 },
                 ...components,

@@ -161,6 +161,20 @@ export interface SubscriptionMeta {
     [key: string]: unknown;
 }
 
+/**
+ * `Subscription.providerSubscription`: the subscription at the payment
+ * provider. Server-only, never sent to the browser.
+ */
+export interface ProviderSubscriptionRef {
+    provider: PaymentProviderName;
+    /** PayPal `I-...` / MercadoPago PreApproval id. */
+    id: string;
+    /** SYSTEM merchant account that bills it; null when it could not be recovered. */
+    merchantAccountId?: DbId | null;
+    /** When the payer authorized it (provider `activated` event). */
+    authorizedAt?: DbDate | null;
+}
+
 /** `subscriptions` (Subscription.model.ts). */
 export interface SubscriptionDoc extends TenantScopedDoc {
     parentModel: "Tenant" | "Project";
@@ -186,6 +200,8 @@ export interface SubscriptionDoc extends TenantScopedDoc {
     currentPeriodStart?: DbDate;
     currentPeriodEnd?: DbDate;
     scheduledActivationDate?: DbDate | null;
+    /** Absent on free, comped and never-checked-out rows (see providerSubscriptionRef.ts). */
+    providerSubscription?: ProviderSubscriptionRef | null;
 }
 
 /** `invoices` (Invoice.model.ts). */

@@ -41,7 +41,7 @@ const callHandler = (handler: unknown) => (handler as () => Promise<{ received: 
 const run = () => callHandler(POST);
 
 function makeMember(): AuthenticatedUserTenant {
-    return { _id: MEMBER, userId: USER, role: "user", tenantId: { _id: TENANT, industry: "weddings", status: "active" } };
+    return { _id: MEMBER, userId: USER, role: "user", tenantId: { _id: TENANT, industry: "workshop", status: "active" } };
 }
 
 beforeEach(() => {
@@ -93,6 +93,28 @@ describe("/api/analytics/track", () => {
 
         await expect(run()).resolves.toEqual({ received: 2 });
         expect(error).toHaveBeenCalledWith(expect.stringContaining("1 of 2 activity writes failed"));
+    });
+
+    // The name becomes a query filter value: an object would act as an operator.
+    it("skips events whose name is not text", async () => {
+        const names = [{ $ne: null }, ["a"], 7, "", "click"];
+        m.ctx = {
+            body: { activeTenant: { _id: TENANT }, events: names.map((name) => ({ name })) },
+            userTenant: makeMember(),
+        };
+
+        await expect(run()).resolves.toEqual({ received: 1 });
+        expect(m.writeUserActivity).toHaveBeenCalledTimes(1);
+        expect(m.writeUserActivity).toHaveBeenCalledWith(expect.objectContaining({ category: "click" }), expect.anything());
+    });
+
+    it("skips entries that are not objects and keeps the rest of the batch", async () => {
+        m.ctx = {
+            body: { activeTenant: { _id: TENANT }, events: [null, "x", { name: "click" }] },
+            userTenant: makeMember(),
+        };
+
+        await expect(run()).resolves.toEqual({ received: 1 });
     });
 
     it("rejects a caller without a membership in the active tenant, writing nothing", async () => {

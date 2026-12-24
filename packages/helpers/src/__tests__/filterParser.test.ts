@@ -232,13 +232,13 @@ describe("resolveUpcomingConfig", () => {
     });
 
     it("returns undefined silently when cfgForCat is undefined", () => {
-        expect(resolveUpcomingConfig(undefined, "weddings")).toBeUndefined();
+        expect(resolveUpcomingConfig(undefined, "repairs")).toBeUndefined();
         expect(warnSpy).not.toHaveBeenCalled();
     });
 
     it("returns undefined silently when cfgForCat.filters is absent", () => {
         expect(
-            resolveUpcomingConfig({ data: { model: "Wedding" } }, "weddings"),
+            resolveUpcomingConfig({ data: { model: "Repair" } }, "repairs"),
         ).toBeUndefined();
         expect(warnSpy).not.toHaveBeenCalled();
     });
@@ -247,7 +247,7 @@ describe("resolveUpcomingConfig", () => {
         expect(
             resolveUpcomingConfig(
                 { filters: { allowFilterByMember: true } },
-                "videography_projects",
+                "repairs",
             ),
         ).toBeUndefined();
         expect(warnSpy).not.toHaveBeenCalled();
@@ -257,33 +257,33 @@ describe("resolveUpcomingConfig", () => {
         expect(
             resolveUpcomingConfig(
                 { filters: { upcoming: { dateField: "" } } },
-                "weddings",
+                "repairs",
             ),
         ).toBeUndefined();
         expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+        expect(warnSpy.mock.calls[0][0]).toContain("repairs");
     });
 
     it("returns undefined and warns when dateField is a number", () => {
         expect(
             resolveUpcomingConfig(
                 { filters: { upcoming: { dateField: 42 } } },
-                "weddings",
+                "repairs",
             ),
         ).toBeUndefined();
         expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+        expect(warnSpy.mock.calls[0][0]).toContain("repairs");
     });
 
     it("returns undefined and warns when dateField is null", () => {
         expect(
             resolveUpcomingConfig(
                 { filters: { upcoming: { dateField: null } } },
-                "weddings",
+                "repairs",
             ),
         ).toBeUndefined();
         expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+        expect(warnSpy.mock.calls[0][0]).toContain("repairs");
     });
 
     it("returns the upcoming config object when valid (reference equality)", () => {
@@ -293,7 +293,7 @@ describe("resolveUpcomingConfig", () => {
         };
         const result = resolveUpcomingConfig(
             { filters: { upcoming } },
-            "videography_projects",
+            "repairs",
         );
 
         // Pass-through: returns the same object reference, no copy
@@ -304,7 +304,7 @@ describe("resolveUpcomingConfig", () => {
     it("returns the upcoming config object when valid without excludeStatuses", () => {
         const result = resolveUpcomingConfig(
             { filters: { upcoming: { dateField: "eventDate" } } },
-            "weddings",
+            "repairs",
         );
 
         expect(result).toEqual({ dateField: "eventDate" });

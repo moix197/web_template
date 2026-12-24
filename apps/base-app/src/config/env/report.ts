@@ -1,5 +1,5 @@
 /** Formats an env report and runs the startup check. Names and reasons only, never values. */
-import { buildEnvReport, validateEnv, type EnvReport } from "./schema";
+import { buildEnvReport, startupEnvRules, validateEnv, type EnvReport } from "./schema";
 import type { EnvIssue, EnvMap } from "./ruleKit";
 
 type EnvCheckMode = "strict" | "warn" | "off";
@@ -35,7 +35,7 @@ export function runEnvCheck(env: EnvMap = process.env): void {
     const { mode, unknownValue } = resolveMode(env);
     if (mode === "off") return;
 
-    const base = validateEnv(env);
+    const base = validateEnv(env, { rules: startupEnvRules });
     const report = buildEnvReport(unknownValue ? [...base.issues, unknownModeIssue] : base.issues);
     if (report.issues.length === 0) return;
 

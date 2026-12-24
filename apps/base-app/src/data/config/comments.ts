@@ -13,7 +13,6 @@ const comments = defineCategoryConfig({
             userValues: {
                 createdBy: "userTenant._id",
                 "createdByDisplay.name": "userTenant.display.name",
-                "createdByDisplay.email": "userTenant.display.email",
                 tenantId: "userTenant.tenantId",
             },
         },

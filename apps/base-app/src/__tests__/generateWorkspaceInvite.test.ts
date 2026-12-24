@@ -141,7 +141,7 @@ describe("POST /api/generateWorkspaceInvite", () => {
 
         await invoke();
 
-        const guardFilter = mocks.getDataFromDb.mock.calls[0][0].data["display.email"];
+        const guardFilter = mocks.getDataFromDb.mock.calls[0]![0].data["display.email"];
         expect(guardFilter).toEqual({ $regex: expect.any(String), $options: "i" });
         expect(new RegExp(guardFilter.$regex, guardFilter.$options).test("NEW@example.com")).toBe(true);
         expect(mocks.findOneAndUpdateInDb).toHaveBeenCalledWith(

@@ -10,7 +10,7 @@ vi.mock("@moix197/queue/server", () => ({
 }));
 
 import { buildValuesFromConfig } from "@moix197/helpers/server";
-import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { registeredConfigs } from "./registeredConfigs";
 import tenants from "@/data/config/tenants";
 import applied_plans from "@/data/config/applied_plans";
 import invites from "@/data/config/invites";
@@ -35,8 +35,7 @@ afterEach(() => {
 });
 
 describe("no config holds a module-load Date", () => {
-    const registries = { common: basicConfigs, weddings: getConfigByCategory("weddings"), system: getConfigByCategory("system") };
-    it.each(Object.entries(registries))("%s configs", (_name, registry) => {
+    it.each(Object.entries(registeredConfigs))("%s configs", (_name, registry) => {
         expect(findDates(registry)).toEqual([]);
     });
 });

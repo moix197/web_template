@@ -4,7 +4,8 @@
  * `approved` ones, so its provider subscription was never cancelled.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { cancelProviderSubscription, findProviderSubscriptionSession } from "../helpers/subscription";
+import { cancelProviderSubscription } from "../helpers/subscription";
+import { findProviderSubscriptionSession } from "../helpers/providerSubscriptionRef";
 import { activatePaidSubscriptions } from "../helpers/subscriptionLifecycle";
 import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
 
@@ -76,10 +77,37 @@ describe("cancelProviderSubscription session lookup", () => {
         expect((await findProviderSubscriptionSession(SUB, SYSTEM, deps.getDataFromDb, {}))?.providerSessionId).toBe("I-OLD");
     });
 
-    it("still reports no_provider_subscription when no session holds a provider id", async () => {
+    it("a paid row without any provider id is a failure, never a silent success", async () => {
         const { deps, provider } = setup({ subscriptions: [makeSub()], checkoutSessions: [makeSession({ providerSessionId: null })] });
-        expect((await cancel(deps)).code).toBe("no_provider_subscription");
+        expect(await cancel(deps)).toMatchObject({ success: false, code: "provider_id_missing" });
         expect(provider.cancelSubscription).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["a free plan", { price: 0 }],
+        ["a trial", { meta: { trial: { isTrial: true } } }],
+        ["a scheduled plan", { status: "scheduled" }],
+        ["a scheduled plan that awaits its checkout", { status: "payment_session_pending", meta: { awaitingCheckout: { reason: "scheduled_downgrade" } } }],
+    ])("%s never had one: nothing to cancel", async (_label, overrides) => {
+        const { deps } = setup({ subscriptions: [makeSub(overrides)] });
+        expect((await cancel(deps)).code).toBe("no_provider_subscription");
+    });
+
+    it("a comp is no proof that there is nothing to cancel", async () => {
+        const { deps } = setup({ subscriptions: [makeSub({ meta: { compedBy: { until: new Date("2027-01-01T00:00:00Z") } } })] });
+        expect((await cancel(deps)).code).toBe("provider_id_missing");
+    });
+
+    it("uses the stored id, not another one in a leftover session", async () => {
+        const stored = { provider: "paypal", id: "I-STORED", merchantAccountId: MERCHANT };
+        const { deps, provider } = setup({ subscriptions: [makeSub({ providerSubscription: stored })], checkoutSessions: [makeSession()] });
+        expect((await cancel(deps)).code).toBe("cancelled");
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-STORED", expect.any(String));
+    });
+
+    it("an id recovered without its merchant account fails visibly", async () => {
+        const { deps } = setup({ subscriptions: [makeSub({ providerSubscription: { provider: "paypal", id: "I-1", merchantAccountId: null } })] });
+        expect(await cancel(deps)).toMatchObject({ success: false, code: "merchant_account_not_found" });
     });
 });
 

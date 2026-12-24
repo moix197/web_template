@@ -6,7 +6,8 @@ import { AlertBanner, SolidButton } from "@moix197/base-ui";
 import { UserSessionDataContext } from "@moix197/auth";
 import { useNotificationActions } from "@moix197/notifications";
 import { usePwaInstallPrompt } from "@/hooks/usePwaInstallPrompt";
-import { uiStrings, useLocale } from "@moix197/i18n";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
+import { brand } from "@moix197/product";
 
 const IOS_SHARE_ICON = (
 	<svg
@@ -26,6 +27,8 @@ const IOS_SHARE_ICON = (
 	</svg>
 );
 
+const withAppName = (text: string) => interpolate(text, { appName: brand.name });
+
 export function PwaInstallBanner() {
 	const params = useParams();
 	const tenantSlug = typeof params?.tenantSlug === "string" ? params.tenantSlug : undefined;
@@ -43,7 +46,7 @@ export function PwaInstallBanner() {
 	async function handleInstall() {
 		const outcome = await triggerInstall();
 		if (outcome === "accepted") {
-			showNotification({ title: uiStrings.pwa.installedSuccess[locale], type: "success" });
+			showNotification({ title: withAppName(uiStrings.pwa.installedSuccess[locale]), type: "success" });
 		} else if (outcome === "dismissed") {
 			showNotification({ title: uiStrings.pwa.installCancelled[locale], type: "info" });
 		}
@@ -58,8 +61,8 @@ export function PwaInstallBanner() {
 			<AlertBanner
 				type="info"
 				icon={isIos ? IOS_SHARE_ICON : undefined}
-				title={uiStrings.pwa.installTitle[locale]}
-				description={description}
+				title={withAppName(uiStrings.pwa.installTitle[locale])}
+				description={withAppName(description)}
 				onDismiss={dismiss}
 				action={
 					!isIos && canInstall ? (

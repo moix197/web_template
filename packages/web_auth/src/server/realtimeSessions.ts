@@ -10,7 +10,8 @@ import { timingSafeEqual } from "@moix197/helpers/src/utils";
 import type { MembershipStatus } from "@moix197/helpers/src/types/statusTypes";
 import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 import { isBannedSystemRole } from "./sessionUser";
-import { roleAllowed } from "./helpers";
+import { getIndustryRoleRegistry } from "@moix197/auth/config";
+import { expandPermissions, roleAllowed } from "./helpers";
 
 /** Max sessions per request; the realtime server batches at or below this. */
 export const MAX_REALTIME_SESSION_BATCH = 100;
@@ -19,8 +20,21 @@ const ACTIVE_MEMBERSHIP: MembershipStatus = "active";
 
 /** `users.role` values admitted to the realtime server (handshake auth + re-check). */
 export const REALTIME_SYSTEM_ROLES: readonly string[] = ["owner", "user", "viewer"];
-/** `userTenants.role` values admitted to the realtime server (handshake auth + re-check). */
-export const REALTIME_TENANT_ROLES: readonly string[] = ["owner", "videographer"];
+
+/**
+ * `userTenants.role` values admitted to the realtime server (handshake auth +
+ * re-check): every role of the role registry that holds a permission, so a new
+ * industry's roles get live updates without a list to maintain here. Roles
+ * without any (`guest`) can read nothing, so there is nothing to refresh.
+ * Tenant-wide events carry only category, id and change type; the client
+ * refetches through the API, which applies permissions and visibility.
+ */
+export function realtimeTenantRoles(): string[] {
+    const roles = Object.entries(getIndustryRoleRegistry()).flatMap(([industry, templates]) =>
+        Object.keys(templates).filter((role) => expandPermissions(industry, role).size > 0),
+    );
+    return [...new Set(roles)];
+}
 
 export interface RealtimeSession {
     userId: string;
@@ -47,7 +61,7 @@ export function isRealtimeSessionAdmissible({ user, membership, tenantExists }: 
     if (!membership || membership.status !== ACTIVE_MEMBERSHIP) return false;
     return (
         roleAllowed([...REALTIME_SYSTEM_ROLES], roleOf(user.role)) &&
-        roleAllowed([...REALTIME_TENANT_ROLES], roleOf(membership.role))
+        roleAllowed(realtimeTenantRoles(), roleOf(membership.role))
     );
 }
 

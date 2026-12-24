@@ -1,6 +1,6 @@
 /**
  * The `pre("validate")` hooks assign a per-tenant seqId, wrap seqId failures,
- * and (Expense, ShootSession) run sync validation / aggregate hooks. Real
+ * and (Expense) run sync validation hooks. Real
  * Mongoose middleware runs; only `getNextSeqId` is mocked, so no DB is needed.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -17,7 +17,6 @@ vi.mock("../../../../packages/db/utils/seqId", async (importOriginal) => {
 import "@/data/models/models";
 import Task from "@/data/models/Task.model";
 import Expense from "@/data/models/Expense.model";
-import ShootSession from "@/data/models/ShootSession.model";
 
 const TENANT = new mongoose.Types.ObjectId();
 
@@ -34,16 +33,6 @@ function makeExpense(overrides: Record<string, unknown> = {}) {
         cadence: "one_time",
         incurredAt: new Date("2026-01-01T00:00:00Z"),
         periodMonth: "2026-01",
-        ...overrides,
-    });
-}
-
-function makeShootSession(overrides: Record<string, unknown> = {}) {
-    return new ShootSession({
-        tenantId: TENANT,
-        scope: "weddings",
-        scopeId: new mongoose.Types.ObjectId(),
-        kind: "ceremony",
         ...overrides,
     });
 }
@@ -86,7 +75,7 @@ describe("Task seqId validate hook", () => {
 
 describe("Expense validate hooks", () => {
     it("rejects parentModel without parent_id before generating a seqId", async () => {
-        const expense = makeExpense({ parentModel: "Wedding" });
+        const expense = makeExpense({ parentModel: "Project" });
 
         await expect(expense.validate()).rejects.toThrow(
             "Both parentModel and parent_id are required together.",
@@ -111,26 +100,6 @@ describe("Expense validate hooks", () => {
 
         await expect(makeExpense().validate()).rejects.toThrow(
             "Failed to generate seqId for expense: boom",
-        );
-    });
-});
-
-describe("ShootSession validate hooks", () => {
-    it("assigns the seqId and computes aggregates", async () => {
-        getNextSeqId.mockResolvedValue(7);
-        const session = makeShootSession();
-
-        await session.validate();
-
-        expect(session.seqId).toBe(7);
-        expect(session.totalHours).toBe(0);
-    });
-
-    it("rejects with the wrapped message when getNextSeqId fails", async () => {
-        getNextSeqId.mockRejectedValue(new Error("boom"));
-
-        await expect(makeShootSession().validate()).rejects.toThrow(
-            "Failed to generate seqId for shoot session: boom",
         );
     });
 });

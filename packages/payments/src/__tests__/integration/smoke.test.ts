@@ -12,7 +12,6 @@ useIntegrationDb();
 // Minimal inline schema — just enough to prove the harness works.
 // Real integration tests will import app models.
 const TenantStub =
-    mongoose.models.TenantStub ??
     mongoose.model(
         "TenantStub",
         new mongoose.Schema({
@@ -33,7 +32,7 @@ describe("integration harness smoke test", () => {
         expect(found).toEqual(expect.objectContaining({
             _id: tenant._id,
             status: "active",
-            industry: "weddings",
+            industry: "workshop",
             slug: tenant.slug,
         }));
     });

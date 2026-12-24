@@ -19,7 +19,6 @@ import { findOneAndUpdateInDb, incrementItemFieldInDb } from "../../../server/cr
 const TENANT = new Types.ObjectId("64b000000000000000000001");
 
 const Counter =
-    mongoose.models.RetDocCounter ??
     mongoose.model(
         "RetDocCounter",
         new Schema({
@@ -31,7 +30,6 @@ const Counter =
     );
 
 const RecurringRun =
-    mongoose.models.RetDocRecurringRun ??
     mongoose.model(
         "RetDocRecurringRun",
         new Schema({
@@ -43,7 +41,6 @@ const RecurringRun =
     );
 
 const Item =
-    mongoose.models.RetDocItem ??
     mongoose.model(
         "RetDocItem",
         new Schema({

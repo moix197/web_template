@@ -58,6 +58,29 @@ describe("circuitBreaker", () => {
     // Nth failure opens the breaker
     // -----------------------------------------------------------------------
 
+    // Regression: the count covered the whole process life, so a few failures
+    // spread over days (or provoked by one user) switched the activity log off.
+    it("only counts consecutive failures: a success resets the count", async () => {
+        for (let round = 0; round < 3; round++) {
+            for (let i = 0; i < THRESHOLD - 1; i++) {
+                await expect(circuitBreaker.execute(throwing)).rejects.toThrow("boom");
+            }
+            await circuitBreaker.execute(noop);
+            expect(getState()).toEqual(expect.objectContaining({ state: "closed", failureCount: 0 }));
+        }
+    });
+
+    it("a write that was already running when the breaker opened does not close it", async () => {
+        let finish = () => {};
+        const slow = circuitBreaker.execute(() => new Promise<void>((resolve) => { finish = resolve; }));
+        for (let i = 0; i < THRESHOLD; i++) {
+            await expect(circuitBreaker.execute(throwing)).rejects.toThrow("boom");
+        }
+        finish();
+        await slow;
+        expect(getState().state).toBe("open");
+    });
+
     it("transitions to open after N failures", async () => {
         for (let i = 0; i < THRESHOLD; i++) {
             await expect(circuitBreaker.execute(throwing)).rejects.toThrow();

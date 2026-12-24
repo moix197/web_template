@@ -1,7 +1,9 @@
 "use client";
 
-import { useContext, useEffect, useRef, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import { buildCacheKey } from "../utils/cacheKeys";
+import { useReadRecoveries } from "./useCategoryStatus";
 import {
     hasActiveFilters,
     readProperty,
@@ -47,7 +49,8 @@ function matchesSelector(
             readProperty(item, "seqId") == selector
         );
     } else if (isPlainObject(selector)) {
-        const key = Object.keys(selector)[0];
+        // An empty selector reads the property named "undefined", as indexing with undefined did.
+        const key = String(Object.keys(selector)[0]);
         // Direct read semantics: a null/undefined row throws.
         return readPropertyStrict(item, key) == selector[key];
     }
@@ -56,7 +59,8 @@ function matchesSelector(
 
 /**
  * Subscribes `setData` to a category's cached list (or one row of it, see
- * `individualItem`), fetching it when missing. Delivered values are server
+ * `individualItem`), fetching it when missing. A failed read delivers nothing
+ * (see `useCategoryStatus`): what the caller had stays. Delivered values are server
  * JSON: `T` is the type the caller declares for them (typically inferred from
  * its state setter) and is not validated here.
  */
@@ -76,10 +80,10 @@ export function useDashboardData<T = unknown>(
 
     const { optimisticUpdate } = ctx;
 
-    const reqIdRef = useRef(0);
-    const lastCategoryRef = useRef<string>("");
-
     const mergedFilters = { ...individualFilter, ...filters };
+    const recoveries = useReadRecoveries(
+        buildCacheKey(category, ctx.activeTenantId, mergedFilters),
+    );
     const hasFilters = hasActiveFilters(mergedFilters);
     const hasSorting = mergedFilters?._sort || mergedFilters?._order;
 
@@ -91,12 +95,6 @@ export function useDashboardData<T = unknown>(
 
     useEffect(() => {
         if (typeof category !== "string" || !category) return;
-
-        // Reset request ID when category changes to prevent race conditions
-        if (lastCategoryRef.current !== category) {
-            reqIdRef.current = 0;
-            lastCategoryRef.current = category;
-        }
 
         const slice = getNestedValue(ctx, category);
 
@@ -153,7 +151,6 @@ export function useDashboardData<T = unknown>(
         }
 
         let cancelled = false;
-        const currentReq = ++reqIdRef.current;
 
         (async () => {
             const data = await ctx.getAllItems(
@@ -162,9 +159,9 @@ export function useDashboardData<T = unknown>(
                 mergedFilters,
             );
 
-            //if (cancelled) return;
-            //if (currentReq !== reqIdRef.current) return;
-            // Only apply if we got actual data (not undefined from inflight request)
+            // A replaced read answers with old rows, or none: the run that replaced it delivers.
+            if (cancelled) return;
+            // Nothing to apply from a failed read
             if (data?.data !== undefined) {
                 apply(data.data);
             }
@@ -182,6 +179,7 @@ export function useDashboardData<T = unknown>(
         JSON.stringify(filters),
         watchedCategoryData, // Stable reference - always present, only changes when needed
         ctx.cacheVersion, // Watch for filtered cache invalidations
+        recoveries,
     ]);
 
     return { optimisticUpdate };

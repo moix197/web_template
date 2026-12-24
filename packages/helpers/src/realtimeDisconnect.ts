@@ -1,4 +1,5 @@
 import { isObjectIdString } from "./objectId";
+import { readProperty } from "./propertyAccess";
 import { getInternalSecret } from "./server/appSecrets";
 
 /** Exactly one target: a user (all tenants, e.g. ban), one tenant membership, or a whole tenant (deleted). */
@@ -45,7 +46,7 @@ export async function disconnectRealtimeUser(target: RealtimeDisconnectTarget): 
         if (!resp.ok) console.error("[RT] disconnect failed:", resp.status);
         return resp.ok;
     } catch (error) {
-        console.error("[RT] disconnect failed:", (error as Error)?.message);
+        console.error("[RT] disconnect failed:", readProperty(error, "message"));
         return false;
     }
 }

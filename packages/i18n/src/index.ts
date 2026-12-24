@@ -6,6 +6,7 @@ export type { Locale } from "./supportedLocales";
 export { LocaleProvider } from "./LocaleProvider";
 export { PreAuthLocaleProvider } from "./PreAuthLocaleProvider";
 export { SUPPORTED_LOCALES } from "./supportedLocales";
+export { registerLanguages } from "./registerLanguages";
 export { isLocaleObject } from "./isLocaleObject";
 export { resolveConfigLocales } from "./resolveConfigLocales";
 export { uiStrings } from "./uiStrings";

@@ -1,7 +1,8 @@
 /**
  * Core "required always" rules plus the Vercel-mode rules.
- * ERROR (via `prodError`) only for the five rollout-rule conditions that already
- * break startup or sign-in today; everything else is a warning.
+ * ERROR (via `prodError`) only for the rollout-rule conditions that already
+ * break startup or sign-in today, plus published placeholder secrets (anyone can
+ * forge sessions with one); everything else is a warning.
  */
 import { z } from "zod";
 import {
@@ -71,6 +72,42 @@ const sessionSecret = defineEnvRule({
             }];
         }
         return [];
+    },
+});
+
+/** Every internal secret an explicit value of which beats the one derived from `APP_SECRET`. */
+const SECRET_NAMES = [
+    ...SESSION_SECRET_NAMES,
+    "PAYMENT_ENCRYPTION_KEY",
+    "PAYMENT_ENCRYPTION_SALT",
+    "EMAIL_ENCRYPTION_KEY",
+    "EMAIL_ENCRYPTION_SALT",
+    "EMAIL_INTEGRATION_STATE_SECRET",
+    "WS_SECRET",
+    "CRON_SECRET",
+    "HEALTH_SECRET",
+] as const;
+
+/**
+ * Documentation placeholders ("your_nextauth_secret", "your-256-bit-key",
+ * "change-me", "<openssl rand -hex 32>"), matched by shape so a new example
+ * value is covered too, and the repeated 0-f sequence the tests and plans use as
+ * APP_SECRET. Real random values never look like this.
+ */
+const PLACEHOLDER_SECRET =
+    /^<[^>]*>|^(0123456789abcdef)+$|^(your|insert|enter|replace|change)[-_ ]|change[-_ ]?(me|this|it)|replace[-_ ]?(me|this|it|with)|placeholder/i;
+
+const placeholderSecrets = defineEnvRule({
+    id: "placeholder-secret",
+    check(ctx) {
+        const names = SECRET_NAMES.filter((name) => PLACEHOLDER_SECRET.test(ctx.env[name]?.trim() ?? ""));
+        if (names.length === 0) return [];
+        return [{
+            rule: "placeholder-secret",
+            severity: prodError(ctx),
+            names,
+            message: "still the published example value, which anyone can use to forge sessions or decrypt credentials; set a random value (openssl rand -hex 32) or remove it to derive it from APP_SECRET",
+        }];
     },
 });
 
@@ -171,6 +208,7 @@ export const coreRules: readonly EnvRule[] = [
     dbConnString,
     dbName,
     sessionSecret,
+    placeholderSecrets,
     mailTransport,
     emailFrom,
     authUrl,

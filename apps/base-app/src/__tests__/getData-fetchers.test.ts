@@ -44,7 +44,7 @@ vi.mock("@moix197/helpers", async () => {
     const filterParser = await import("@moix197/helpers/src/filterParser");
     return {
         ...filterParser,
-        buildDataScopeFilter: vi.fn((_cfg, _ut, _tok, filter) => filter ?? {}),
+        buildDataScopeFilter: vi.fn((_category, _cfg, _ut, _tok, filter) => filter ?? {}),
         parseFiltersAndSort: vi.fn(() => ({
             filterQuery: {},
             sortObject: {},
@@ -107,14 +107,14 @@ function makeUserTenant(
         _id: "ut1",
         userId: "u1",
         role: "member",
-        tenantId: { _id: "tenant1", industry: "weddings" },
+        tenantId: { _id: "tenant1", industry: "workshop" },
         ...overrides,
     };
 }
 
 /** First argument of the `index`-th getDataFromDb call. */
 function dbCall(index = 0) {
-    return vi.mocked(getDataFromDb).mock.calls[index][0];
+    return vi.mocked(getDataFromDb).mock.calls[index]![0];
 }
 
 beforeEach(() => {
@@ -134,7 +134,7 @@ describe("resolveContext", () => {
             sortObject: { createdAt: -1 },
         });
         vi.mocked(buildDataScopeFilter).mockImplementationOnce(
-            (_cfg, _ut, _tok, filter) => ({
+            (_category, _cfg, _ut, _tok, filter) => ({
                 ...filter,
                 scope: "own",
             }),
@@ -167,7 +167,7 @@ describe("resolveContext", () => {
             userToken,
         );
 
-        const access = vi.mocked(parseFiltersAndSort).mock.calls[0][2];
+        const access = vi.mocked(parseFiltersAndSort).mock.calls[0]![2];
         expect([...(access?.readable ?? [])]).toEqual(["title"]);
         expect([...(access?.declared ?? [])].sort()).toEqual(["salary", "title"]);
     });
@@ -197,14 +197,14 @@ describe("resolveContext", () => {
             excludeStatuses: ["cancelled", "completed"],
         };
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            weddings: makeCategoryConfig("weddings", {
-                data: { model: "Wedding" },
+            appointments: makeCategoryConfig("appointments", {
+                data: { model: "Appointment" },
                 filters: { upcoming: upcomingConfig },
             }),
         });
 
         resolveContext(
-            { category: "weddings", filters: "{}", parentCategory: "" },
+            { category: "appointments", filters: "{}", parentCategory: "" },
             userTenant,
             userToken,
         );
@@ -221,21 +221,21 @@ describe("resolveContext", () => {
             .spyOn(console, "warn")
             .mockImplementation(() => {});
         vi.mocked(getConfigByCategory).mockReturnValueOnce({
-            weddings: makeCategoryConfig("weddings", {
-                data: { model: "Wedding" },
+            appointments: makeCategoryConfig("appointments", {
+                data: { model: "Appointment" },
                 filters: { upcoming: { dateField: "" } },
             }),
         });
 
         resolveContext(
-            { category: "weddings", filters: "{}", parentCategory: "" },
+            { category: "appointments", filters: "{}", parentCategory: "" },
             userTenant,
             userToken,
         );
 
         expect(parseFiltersAndSort).toHaveBeenCalledWith("{}", undefined, expect.anything());
         expect(warnSpy).toHaveBeenCalledTimes(1);
-        expect(warnSpy.mock.calls[0][0]).toContain("weddings");
+        expect(warnSpy.mock.calls[0]![0]).toContain("appointments");
         warnSpy.mockRestore();
     });
 
@@ -394,7 +394,7 @@ describe("fetchCategoryData", () => {
         vi.mocked(allowedFieldsForAction).mockReturnValueOnce(new Set());
 
         const result = await fetchCategoryData({
-            category: SKIPPED_CATEGORIES[0],
+            category: SKIPPED_CATEGORIES[0]!,
             activeTenantId: "tenant1",
             filters: "{}",
             userToken,
@@ -553,7 +553,7 @@ describe("tenant isolation", () => {
             category: "fileSystem",
             filters: JSON.stringify({ parentCategory: "projects", parentItemId: "p1" }),
         });
-        expect(vi.mocked(checkIfItemExistsOnDb).mock.calls[0][0].data).toEqual({
+        expect(vi.mocked(checkIfItemExistsOnDb).mock.calls[0]![0].data).toEqual({
             _id: "p1",
             tenantId: "tenant1",
         });

@@ -16,12 +16,13 @@ interface AvatarProps {
 function getInitials(name?: string): string {
     if (!name) return "?";
     const words = name.trim().split(/\s+/);
+    // `split` always yields at least one element, so the fallbacks never apply.
+    const first = words[0] ?? "";
+    const last = words[words.length - 1] ?? "";
     if (words.length === 1) {
-        return words[0].charAt(0).toUpperCase();
+        return first.charAt(0).toUpperCase();
     }
-    return (
-        words[0].charAt(0) + words[words.length - 1].charAt(0)
-    ).toUpperCase();
+    return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
 
 export function Avatar({ img, alt, name, size, className }: AvatarProps) {

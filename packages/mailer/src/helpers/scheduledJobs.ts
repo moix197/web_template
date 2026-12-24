@@ -1,6 +1,7 @@
 // Scheduled Job Helpers
 // Business logic for global recurring jobs
 
+import { getMailConfig } from "../config";
 import { sendCustomEmail } from "../mailer";
 import { processInBatchesWithProgress } from "@moix197/helpers";
 import { logger } from "@moix197/observability/server";
@@ -57,6 +58,9 @@ interface DigestTask {
     tenantId?: DigestTenant;
     assignees?: Array<{ subjectId?: DigestUser }>;
 }
+
+/** A digest group always holds at least the row that created it. */
+type NonEmptyArray<T> = [T, ...T[]];
 
 /** Optional job options (`data` of the scheduled job); numbers may arrive as strings. */
 type DigestJobData = Record<string, unknown>;
@@ -223,16 +227,15 @@ export async function sendDailyNotificationDigest(
         logger.info("[ScheduledJobs] Found unread notifications", { count: unreadNotifications.length });
 
         // Step 2: Group notifications by user (recipientId)
-        const notificationsByUser = new Map<string, DigestNotification[]>();
+        const notificationsByUser = new Map<string, NonEmptyArray<DigestNotification>>();
 
         for (const notification of unreadNotifications) {
             const userId = notification.recipientId?._id?.toString();
             if (!userId) continue; // Skip if recipient not found
 
-            if (!notificationsByUser.has(userId)) {
-                notificationsByUser.set(userId, []);
-            }
-            notificationsByUser.get(userId)!.push(notification);
+            const userNotifications = notificationsByUser.get(userId);
+            if (userNotifications) userNotifications.push(notification);
+            else notificationsByUser.set(userId, [notification]);
         }
 
         logger.info("[ScheduledJobs] Grouped notifications by user", { userCount: notificationsByUser.size });
@@ -242,7 +245,7 @@ export async function sendDailyNotificationDigest(
             userId: string;
             user: DigestUser;
             email: string;
-            notifications: DigestNotification[];
+            notifications: NonEmptyArray<DigestNotification>;
         }> = [];
 
         for (const [userId, notifications] of notificationsByUser.entries()) {
@@ -406,7 +409,7 @@ export async function sendDailyTasksDigest(
         logger.info("[ScheduledJobs] Found upcoming tasks", { count: upcomingTasks.length });
 
         // Step 2: Group tasks by assignee
-        const tasksByUser = new Map<string, DigestTask[]>();
+        const tasksByUser = new Map<string, NonEmptyArray<DigestTask>>();
 
         for (const task of upcomingTasks) {
             // Add task for each assignee
@@ -415,10 +418,9 @@ export async function sendDailyTasksDigest(
                     const userId = assignee.subjectId?._id?.toString();
                     if (!userId) continue;
 
-                    if (!tasksByUser.has(userId)) {
-                        tasksByUser.set(userId, []);
-                    }
-                    tasksByUser.get(userId)!.push(task);
+                    const userTasks = tasksByUser.get(userId);
+                    if (userTasks) userTasks.push(task);
+                    else tasksByUser.set(userId, [task]);
                 }
             }
         }
@@ -426,7 +428,7 @@ export async function sendDailyTasksDigest(
         logger.info("[ScheduledJobs] Grouped tasks by user", { userCount: tasksByUser.size });
 
         // Step 3: Prepare users for batch processing
-        const usersToEmail: Array<{ userId: string; user: DigestUser; email: string; tasks: DigestTask[] }> = [];
+        const usersToEmail: Array<{ userId: string; user: DigestUser; email: string; tasks: NonEmptyArray<DigestTask> }> = [];
 
         for (const [userId, tasks] of tasksByUser.entries()) {
             const user = tasks[0].assignees?.find(
@@ -534,7 +536,7 @@ function generateNotificationDigestEmail(
             const linkHtml = notif.relatedItem?.category
                 ? `
                 <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/${escapeHtml(notif.relatedItem.category)}/${escapeHtml(notif.relatedItem.itemId)}"
-                   style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                   style="color: ${getMailConfig().accentColor}; text-decoration: none; font-weight: 500;">
                     ${translateString(content.viewLabel, locale)} &rarr;
                 </a>
             `
@@ -594,7 +596,7 @@ function generateNotificationDigestEmail(
 
                     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
                         <a href="${baseUrl}/dashboard"
-                           style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                           style="display: inline-block; background: ${getMailConfig().accentColor}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                             ${translateString(content.viewAllLabel, locale)}
                         </a>
                     </div>
@@ -661,7 +663,7 @@ function generateTasksDigestEmail(user: DigestUser, tasks: DigestTask[], locale:
                         ${translateString(content.dueLabel, locale)} ${dueDate} &bull; ${translateString(content.priorityLabel, locale)} ${escapeHtml(task.priority || "normal")} &bull; ${translateString(content.statusLabel, locale)} ${escapeHtml(task.status || "pending")}
                     </div>
                     <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/tasks/${escapeHtml(task._id)}"
-                       style="color: #3b82f6; text-decoration: none; font-weight: 500;">
+                       style="color: ${getMailConfig().accentColor}; text-decoration: none; font-weight: 500;">
                         ${translateString(content.viewTaskLabel, locale)} &rarr;
                     </a>
                 </div>
@@ -701,7 +703,7 @@ function generateTasksDigestEmail(user: DigestUser, tasks: DigestTask[], locale:
 
                     <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
                         <a href="${baseUrl}/dashboard"
-                           style="display: inline-block; background: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
+                           style="display: inline-block; background: ${getMailConfig().accentColor}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
                             ${translateString(content.viewAllLabel, locale)}
                         </a>
                     </div>

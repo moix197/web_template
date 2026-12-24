@@ -1,3 +1,4 @@
+import { readProperty } from "./propertyAccess";
 import type { DataRecord, IdLike, MongoFilter } from "./types/dataTypes";
 import type { UserTenantRecord } from "./types/authTypes";
 import type {
@@ -580,7 +581,7 @@ export async function createMirroredMembershipsForScope(
         try {
             if (target.strategy === "direct") {
                 // Direct: use relationField value as scopeId
-                const targetScopeId = sourceDoc[String(target.relationField)];
+                const targetScopeId = readProperty(sourceDoc, String(target.relationField));
                 if (!targetScopeId) {
                     console.warn(`Relation field ${target.relationField} not found on ${membership.scope}`);
                     continue;
@@ -596,7 +597,7 @@ export async function createMirroredMembershipsForScope(
 
             } else if (target.strategy === "indirect") {
                 // Indirect: find documents where matchField equals relationField value
-                const matchValue = target.relationField ? sourceDoc[String(target.relationField)] : sourceDoc._id;
+                const matchValue = target.relationField ? readProperty(sourceDoc, String(target.relationField)) : sourceDoc._id;
                 if (!matchValue) {
                     console.warn(`Match value not found for indirect mirroring`);
                     continue;
@@ -659,7 +660,7 @@ export async function removeMirroredMembershipsForScope(
     for (const target of mirroringConfig.targets) {
         try {
             if (target.strategy === "direct") {
-                const targetScopeId = sourceDoc[String(target.relationField)];
+                const targetScopeId = readProperty(sourceDoc, String(target.relationField));
                 if (!targetScopeId) continue;
 
                 await removeMembership({
@@ -671,7 +672,7 @@ export async function removeMirroredMembershipsForScope(
                 }, models, 1);
 
             } else if (target.strategy === "indirect") {
-                const matchValue = target.relationField ? sourceDoc[String(target.relationField)] : sourceDoc._id;
+                const matchValue = target.relationField ? readProperty(sourceDoc, String(target.relationField)) : sourceDoc._id;
                 if (!matchValue) continue;
 
                 const targetModel = models[target.category];

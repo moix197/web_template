@@ -10,39 +10,18 @@
  * resolve its default in a `resolve<Field>(entry)` helper here. Existing
  * entries are never edited for it.
  */
-import type { CategoryConfig, CategoryConfigMap, LocalizedText, RejectExtraKeys } from "@moix197/helpers";
-import type { HomeConfig } from "@/types/configs";
-import type { IndustryBranding } from "./branding";
+import type {
+    CategoryConfig,
+    CategoryConfigMap,
+    HomeConfig,
+    IndustryDefinition,
+    IndustryRoleSource,
+    IndustryVisibility,
+    RejectExtraKeys,
+} from "@moix197/helpers";
 import { INDUSTRY_FEATURES, type IndustryFeature } from "./features";
 
-/** May be widened later (e.g. `"hidden"`), never narrowed. */
-export type IndustryVisibility = "public" | "internal";
-
-/** `custom`: hand-written set in `data/roles/registry.ts`; `standard`: the generated preset. */
-export type IndustryRoleSource = "custom" | "standard";
-
-export interface IndustryDefinition {
-    /** Stored as `Tenant.industry`. Matches `INDUSTRY_KEY_PATTERN`. */
-    readonly key: string;
-    readonly label: LocalizedText;
-    readonly visibility: IndustryVisibility;
-    readonly roles: IndustryRoleSource;
-    /** Category key -> config, overlaid on the common categories. Keys are global. */
-    readonly categories: CategoryConfigMap;
-    /** Dashboard nav categories; defaults to the keys of `categories`. */
-    readonly navCategories?: readonly string[];
-    readonly home?: HomeConfig;
-    /** Feature flags (`_core/features.ts`); an omitted key means on. Resolve with `resolveFeatures`. */
-    readonly features?: Readonly<Partial<Record<IndustryFeature, boolean>>>;
-    /** Dashboard name, logo and colour for this industry's workspaces. Resolve with `resolveBranding` (`_core/branding.ts`). */
-    readonly branding?: IndustryBranding;
-    /**
-     * Keys of `categories` whose Mongoose model is generated from the config
-     * (`buildGeneratedModels`, `@moix197/db`) instead of a hand-written file.
-     * Each config must have `data.name` equal to the key and no other `data.model`.
-     */
-    readonly generatedModels?: readonly string[];
-}
+export type { IndustryDefinition, IndustryRoleSource, IndustryVisibility };
 
 /** One category whose model `data/models/models.ts` generates (same shape as `GeneratedModelSpec`, `@moix197/db`). */
 export interface GeneratedCategorySpec {

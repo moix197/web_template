@@ -49,7 +49,8 @@ function plainIdString(value: unknown): string | undefined {
     if (typeof value === "string") return value;
     const bson = value as { _bsontype?: unknown; toHexString?: unknown } | null;
     if (bson && typeof bson === "object" && bson._bsontype === "ObjectId" && typeof bson.toHexString === "function") {
-        return (bson.toHexString as () => string).call(value);
+        const hex: unknown = bson.toHexString.call(value);
+        return typeof hex === "string" ? hex : undefined;
     }
     return undefined;
 }
@@ -188,8 +189,8 @@ export async function assertParentReferenceReadable<TModels>(
     }
     const parentCfg = configs[ref.category] as CategoryConfigLike | undefined;
     const tenantId = getMembershipTenantId(userTenant);
-    const filter = buildDataScopeFilter(parentCfg, userTenant, userToken, { _id: id, tenantId });
-    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(parentCfg, userTenant, userToken);
+    const filter = buildDataScopeFilter(ref.category, parentCfg, userTenant, userToken, { _id: id, tenantId });
+    const { visibilityContext, visibilityConfig } = prepareVisibilityContext(ref.category, parentCfg, userTenant, userToken);
     const rows = await getDataFromDb({
         category: ref.category,
         data: filter,

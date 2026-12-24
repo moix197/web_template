@@ -51,7 +51,7 @@ describe("sendEmails custom template", () => {
         });
 
         expect(result.failed).toBe(0);
-        const job = queueEmail.mock.calls[0][0];
+        const job = queueEmail.mock.calls[0]![0];
         expect(job.html).toBe(`<h3>${XSS_ESCAPED}</h3><p>Hi Ann</p>`);
         expect(job.html).not.toContain("<img");
         // Subjects are plain text headers: no HTML escaping (no double-escape).
@@ -66,7 +66,7 @@ describe("sendEmailFromHook custom template", () => {
             { template: "custom", subject: "S {title}", body: "<p>{title}</p>" },
             makeItemData(),
         );
-        const args = queueCustomEmail.mock.calls[0][0];
+        const args = queueCustomEmail.mock.calls[0]![0];
         expect(args.html).toBe(`<p>${XSS_ESCAPED}</p>`);
         expect(args.subject).toBe(`S ${XSS}`);
     });

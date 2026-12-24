@@ -36,7 +36,7 @@ There is no `.ai/` knowledge base. The `timioo` MCP server (`.mcp.json`, `apps/m
 | List packages | `list_packages` |
 
 - **New POC industry**: use the `new-industry` skill; it scaffolds the folder, registers the entry, and runs tests. For a category in an existing industry, invoke MCP `get_config_api` before writing, then `validate_config` after.
-- **Config top-level key added/removed**: update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (key, tier/type/counts/examples) and run `npx turbo run test --filter=mcp-server`.
+- **Config top-level key added/removed**: update `apps/mcp-server/src/data/categoryConfigMetaSchema.ts` (key, tier/type/counts/examples) and run `npx turbo run test --filter=@moix197/mcp-server`.
 - `mcp://guide` is the authoritative reference if unsure which tool to use. Use shadcn MCP (`mcp__shadcn__search_items_in_registries`) before building a new UI component from scratch.
 - Canonical code examples (routes, lifecycle hooks, auth config) live in MCP: fetch them via `explain_category` / `get_lifecycle_hooks` before writing a new one.
 
@@ -47,6 +47,7 @@ Config-driven Next.js 16 / React 19 monorepo (Turborepo, npm workspaces: `apps/b
 - **Routes and pages stay thin.** Logic lives in configs, hooks, shared packages or services.
 - **Shared packages are the primary abstraction layer.** Look in `packages/` before adding logic to `apps/`; don't duplicate it.
 - **Every Mongo model change has side effects.** Never add a model field without updating its config and validation.
+- **Product folder** (root README "Product folder"): `packages/product/`, `apps/base-app/src/app/(product)/`, `apps/base-app/src/app/api/product/` and `apps/base-app/public/product/` hold what is particular to one app: brand, colours, landing page, navigation, icons, and its industries, category changes, roles, models, jobs, migrations, plans, languages, headers, environment rules and API routes. Core imports only `@moix197/product`, `/server` (server code only), `/headers` and `/theme.css`; never hardcode the app name in core. An app's own industry goes in `packages/product/settings.ts`, not in the folder below.
 - **Industry folder convention:** POC industries live in `apps/base-app/src/industries/<key>/` with a structure: `industry.ts` (entry), `config/*.ts` (categories), `home.ts` (dashboard), `seed/demo.ts` (demo data), `custom/` (client code). Configs and entry may not import from `seed/` or `custom/`; custom code is not reachable from the entry/registry.
 - No circular dependencies between packages; new code goes in the package that owns the concern.
 
@@ -85,7 +86,7 @@ Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `p
 - **Auth**: routes declare `routeConfig.auth` on `customApiHandler` (`action`, `systemRoles`, `requiredPermissions`/`permissionsFrom`, `tenantIdFrom`) and read `getRequestContext()`. The `permissionsFrom` shorthands (`body.category`/`query.category`) answer 400 without a category; a function resolver must not return `[]` for a missing one. Direct `requireUserWithRole` calls pass all required params. Its `category` is always `"userTenants"` (never the data category) and `populate: { path: "tenantId" }` is required (else `userTenant.tenantId.industry` is undefined and config lookups silently fail). Any route needing a membership must resolve a `tenantId` (`tenantIdFrom`); the guard rejects lookups without an ObjectId tenant and only accepts `active` memberships.
 - **Data fetching**: `useDashboardData` for dashboard data, never raw `fetch()`. `system.X` = global (not tenant-filtered, e.g. `system.plans` returns all plans), `X` = tenant-scoped: `useDashboardData("system.plans", setPlans, false)`.
 - **Database**: `addItemToDb` / `updateItemFromDb` / `getDataFromDb`, never raw Mongoose. Call `validateValuesFromDataModelAndReturnOnlyValidOnes` before writing.
-- **Config declaration**: every category config is declared with `defineCategoryConfig` (`@moix197/helpers`; type-only, unknown keys are compile errors). Changing a config on purpose requires updating the frozen-shape test `apps/base-app/src/__tests__/typedConfigsShape.test.ts` and its fixture (`fixtures/preConversionConfigs.json`).
+- **Config declaration**: every category config is declared with `defineCategoryConfig` (`@moix197/helpers`; type-only, unknown keys are compile errors). Changing a config on purpose requires updating the frozen-shape test `apps/base-app/src/__tests__/typedConfigsShape.test.ts` and its fixture (`fixtures/preConversionConfigs.json`; an industry's own categories: the same pair in `__tests__/product/`).
 - **Tenant safety**: never query without `tenantId`; every new model needs a compound index on `tenantId` + primary query field.
 - **Tenant-safe queries**: server `tenantId` always wins. Use `scopeFilterToTenant` / `sanitizeEqualityFilter` (`@moix197/helpers`) and `buildTenantItemFilter` / `getMembershipTenantId` / `findTenantItem` / `buildCascadeDeleteFilter` (`@moix197/server-helpers`). Validate ids with `isObjectIdString`; never spread client filters or `data` into queries. Hook lookups filled from item values go through `buildLookupFilter` (never queries with empty values) and `buildTenantPinnedRead` (`@moix197/server-helpers`).
 - **Unauthenticated reads**: `/api/global/data` and `system.*` bulk reads only serve categories with a public projection (`systemCategories.ts`; merchant accounts via `toPublicMerchantAccount`).
@@ -131,7 +132,7 @@ Others: `ai`, `book`, `file_explorer` (`packages/filex_explorer`), `next-ui`, `p
 
 **Strategy** (current state; e2e is deferred):
 
-- Runner: Vitest. Files at `packages/<pkg>/src/__tests__/<feature>.test.ts` and `apps/base-app/src/__tests__/`; MCP server at `apps/mcp-server/src/__tests__/` (test `sanitize.ts`, `configLoader` smoke, `explain_category` output shape; not URI handlers or tool registration).
+- Runner: Vitest. Files at `packages/<pkg>/src/__tests__/<feature>.test.ts` and `apps/base-app/src/__tests__/`; core tests use the example app (`__tests__/exampleApp/`: `workshop`, `repairs`, `technician`), never this app's industries or roles, whose tests go in `__tests__/product/`; MCP server at `apps/mcp-server/src/__tests__/` (test `sanitize.ts`, `configLoader` smoke, `explain_category` output shape; not URI handlers or tool registration).
 - Unit tests use DI mocks: inject DB functions (`getDataFromDb`, `addItemToDb`, `updateItemFromDb`) as `vi.fn()`; never hit a real DB.
 - Fixtures always include `tenantId`, use statuses from `statusTypes.ts`, and come from `makeX(overrides?)` factories.
 - Test a failure path for each happy path (assert side-effect mocks NOT called on throw) and idempotency guards explicitly.

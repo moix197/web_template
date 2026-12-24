@@ -23,7 +23,7 @@ vi.mock("@moix197/db/server", () => ({
 vi.mock("@moix197/next-server", () => ({
     tryGetRequestContext: vi.fn(() => undefined),
     apiHandler: vi.fn((handlers: Record<string, (req: Request) => Promise<unknown>>) =>
-        async (req: Request) => handlers[req.method](req)
+        async (req: Request) => handlers[req.method]!(req)
     ),
     composeMiddleware: vi.fn(({ dispatch }: { dispatch: (req: Request) => Promise<unknown> }) =>
         (req: Request) => dispatch(req)

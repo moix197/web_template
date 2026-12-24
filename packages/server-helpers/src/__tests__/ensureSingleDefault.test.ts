@@ -73,13 +73,13 @@ describe("ensureSingleDefault", () => {
 
     it("server tenant wins over a tenantId in the item values (cross-tenant isolation)", async () => {
         await run(makeValues({ tenantId: OTHER_TENANT }));
-        const { filter } = vi.mocked(updateManyInDb).mock.calls[0][0];
+        const { filter } = vi.mocked(updateManyInDb).mock.calls[0]![0];
         expect(filter.tenantId).toBe(TENANT);
     });
 
     it("targets the hook's model, not the preset's own `category` value", async () => {
         await run(makeValues({ category: "tasks" }));
-        expect(vi.mocked(updateManyInDb).mock.calls[0][0].category).toBe("filterPresets");
+        expect(vi.mocked(updateManyInDb).mock.calls[0]![0].category).toBe("filterPresets");
     });
 
     it("fails closed when a scope field is missing (no tenant-wide unset)", async () => {

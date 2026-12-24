@@ -38,9 +38,9 @@ describe("validateResponse", () => {
         );
 
         expect(violations).toHaveLength(1);
-        expect(violations[0].type).toBe("low_confidence");
-        expect(violations[0].message).toContain("0.4");
-        expect(violations[0].message).toContain("0.6");
+        expect(violations[0]!.type).toBe("low_confidence");
+        expect(violations[0]!.message).toContain("0.4");
+        expect(violations[0]!.message).toContain("0.6");
     });
 
     it("does not flag when confidence equals the threshold exactly", () => {

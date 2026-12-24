@@ -9,6 +9,7 @@ import { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCh
 import { basicModels } from "@/data/models/models";
 import { getConfigByCategory } from "@/data/config/configs";
 import {
+	assertFolderUpdateAccess,
 	assertParentItemUpdateAccess,
 	getParentCategoryConfig,
 } from "@/lib/fileSystemParentAccess";
@@ -26,6 +27,8 @@ interface CreateFolderRequestBody {
 
 async function createFolderRoute(): Promise<{ message: string }> {
 	const ctx = getRequestContext();
+	// Unchecked here: createFolder() refuses a `name`, `parentId` or folder target
+	// of the wrong type; authorizeFolderTarget takes them as unknown.
 	const body = ctx.body as CreateFolderRequestBody;
 	const { name, parentId, parentCategory, parentFolderId } = body;
 	// requiredPermissions below: the guard resolved the membership or threw.
@@ -33,7 +36,7 @@ async function createFolderRoute(): Promise<{ message: string }> {
 	// A paused tenant is read-only (ended subscription or trial).
 	assertWorkspaceWritable(userTenant);
 
-	await authorizeFolderTarget(parentCategory, parentFolderId, userTenant, ctx.userToken);
+	await authorizeFolderTarget({ parentCategory, parentFolderId, parentId }, userTenant, ctx.userToken);
 
 	await createFolder({
 		name,
@@ -49,20 +52,21 @@ async function createFolderRoute(): Promise<{ message: string }> {
 	};
 }
 
-// Client parentCategory/parentFolderId become the stored path: validate and
-// authorize them before createFolder touches the DB or storage.
+// Client parentCategory/parentFolderId/parentId become the stored path: validate and
+// authorize them before createFolder touches the DB or storage. createFolder keeps
+// parentId inside parentFolderId's folder, so without the latter parentId's own item is checked.
 async function authorizeFolderTarget(
-	parentCategory: unknown,
-	parentFolderId: unknown,
+	{ parentCategory, parentFolderId, parentId }: Record<"parentCategory" | "parentFolderId" | "parentId", unknown>,
 	userTenant: AuthenticatedUserTenant,
 	userToken: VerifiedSessionUser | undefined,
 ): Promise<void> {
+	const deps = { getConfigs: getConfigByCategory, getDataFromDb: getDataFromDb<DataRecord>, checkUpdatePermission, models: basicModels };
 	if (parentFolderId) {
-		await assertParentItemUpdateAccess(
-			{ category: parentCategory, itemId: parentFolderId, userTenant, userToken },
-			{ getConfigs: getConfigByCategory, getDataFromDb: getDataFromDb<DataRecord>, checkUpdatePermission, models: basicModels },
-		);
-	} else if (parentCategory) {
+		await assertParentItemUpdateAccess({ category: parentCategory, itemId: parentFolderId, userTenant, userToken }, deps);
+		return;
+	}
+	if (parentId) await assertFolderUpdateAccess({ folderId: parentId, userTenant, userToken }, deps);
+	if (parentCategory) {
 		getParentCategoryConfig(parentCategory, getConfigByCategory(userTenant?.tenantId?.industry));
 	}
 }

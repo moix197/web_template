@@ -87,21 +87,23 @@ describe("useInflightManager", () => {
     });
 
     describe("nextRequestId", () => {
-        it("increments per category independently", () => {
+        it("leaves the requests of other keys and scopes current", () => {
             const { result } = renderHook(() => useInflightManager());
-            expect(result.current.nextRequestId("tasks")).toBe(1);
-            expect(result.current.nextRequestId("tasks")).toBe(2);
-            expect(result.current.nextRequestId("projects")).toBe(1);
-            expect(result.current.nextRequestId("tasks")).toBe(3);
-            expect(result.current.nextRequestId("projects")).toBe(2);
+            const sorted = result.current.nextRequestId("tasks::t1::A");
+            const other = result.current.nextRequestId("tasks::t1::B");
+            const system = result.current.nextRequestId("tasks::t1::A", "system");
+            expect(result.current.isCurrentRequest("tasks::t1::A", sorted)).toBe(true);
+            expect(result.current.isCurrentRequest("tasks::t1::B", other)).toBe(true);
+            expect(result.current.isCurrentRequest("tasks::t1::A", system, "system")).toBe(true);
         });
 
-        it("tracks regular and system counters separately", () => {
+        it.each([["everything", undefined], ["the category", "tasks"]])("never gives an id out again after clearing %s", (_name, category) => {
             const { result } = renderHook(() => useInflightManager());
-            expect(result.current.nextRequestId("plans", "system")).toBe(1);
-            expect(result.current.nextRequestId("plans")).toBe(1);
-            expect(result.current.nextRequestId("plans", "system")).toBe(2);
-            expect(result.current.nextRequestId("plans")).toBe(2);
+            const old = result.current.nextRequestId("tasks::t1::none");
+            result.current.clearInflight(category);
+            expect(result.current.isCurrentRequest("tasks::t1::none", old)).toBe(false);
+            result.current.nextRequestId("tasks::t1::none");
+            expect(result.current.isCurrentRequest("tasks::t1::none", old)).toBe(false);
         });
     });
 
@@ -144,14 +146,6 @@ describe("useInflightManager", () => {
             d.resolve(0);
         });
 
-        it("clearing a category resets its lastReqId so subsequent requests start at 1", () => {
-            const { result } = renderHook(() => useInflightManager());
-            result.current.nextRequestId("tasks");
-            result.current.nextRequestId("tasks");
-            result.current.clearInflight("tasks");
-            expect(result.current.nextRequestId("tasks")).toBe(1);
-        });
-
         it("clearing a category removes its regular-scope inflight entries", async () => {
             const { result } = renderHook(() => useInflightManager());
             const d = deferred<number>();
@@ -179,19 +173,37 @@ describe("useInflightManager", () => {
         });
     });
 
-    describe("clearInflightKey", () => {
-        it("removes a single key across scopes", async () => {
+    describe("markAnswered", () => {
+        it("refuses an older request once a later one of the category answered", () => {
             const { result } = renderHook(() => useInflightManager());
-            const d = deferred<number>();
-            const runOnce = vi.fn(() => d.promise);
-            result.current.deduplicateOrRun("tasks::t1::none", runOnce);
+            const older = result.current.nextRequestId("tasks::t1::A");
+            const later = result.current.nextRequestId("tasks::t1::B");
+            expect(result.current.markAnswered("tasks", later)).toBe(true);
+            expect(result.current.markAnswered("tasks", older)).toBe(false);
+            expect(result.current.markAnswered("projects", older)).toBe(true);
+        });
+    });
 
-            result.current.clearInflightKey("tasks::t1::none");
+    describe("supersedeCategory", () => {
+        it("abandons only the category's requests: a new one runs and the old id is not current", async () => {
+            const { result } = renderHook(() => useInflightManager());
+            const old = deferred<string>();
+            const fresh = deferred<string>();
+            const oldId = result.current.nextRequestId("tasks::t1::none");
+            const oldRun = result.current.deduplicateOrRun("tasks::t1::none", () => old.promise);
+            result.current.deduplicateOrRun("projects::t1::none", () => fresh.promise);
 
-            const runAgain = vi.fn(() => d.promise);
-            result.current.deduplicateOrRun("tasks::t1::none", runAgain);
-            expect(runAgain).toHaveBeenCalledTimes(1);
-            d.resolve(0);
+            expect(result.current.supersedeCategory("tasks")).toEqual(["tasks::t1::none"]);
+            expect(result.current.isCurrentRequest("tasks::t1::none", oldId)).toBe(false);
+            expect(result.current.isInflight("projects::t1::none")).toBe(true);
+
+            const newRun = result.current.deduplicateOrRun("tasks::t1::none", () => fresh.promise);
+            old.resolve("old");
+            expect(await oldRun).toBe("old");
+            // The old request's end leaves the new one registered.
+            expect(result.current.deduplicateOrRun("tasks::t1::none", () => old.promise)).toBe(newRun);
+            fresh.resolve("new");
+            expect(await newRun).toBe("new");
         });
     });
 });

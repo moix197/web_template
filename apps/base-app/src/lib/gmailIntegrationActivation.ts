@@ -47,24 +47,30 @@ export async function activateGmailIntegration({
         tokenExpiry: tokens.tokenExpiry,
     };
 
-    if (existing && existing.length > 0) {
+    const existingRow = existing?.[0];
+    if (existingRow) {
         // Reconnect: upsert existing doc
         await updateItemFromDb({
             category: "emailIntegrations",
-            id: existing[0]._id.toString(),
-            data: {
-                status: "connected",
-                credentials: credentialData,
-                disconnectReason: undefined,
-                syncStatus: "ok",
-                historyId: watchResult.historyId,
-                watchExpiry: watchResult.watchExpiry,
-                scopes: GMAIL_SCOPES,
+            id: existingRow._id.toString(),
+            data: {},
+            // `data` would be flattened to `credentials.accessToken`..., merged with the stored
+            // credentials: refused when those can't be decrypted, which reconnecting must fix.
+            customUpdateField: {
+                $set: {
+                    status: "connected",
+                    credentials: credentialData,
+                    disconnectReason: undefined,
+                    syncStatus: "ok",
+                    historyId: watchResult.historyId,
+                    watchExpiry: watchResult.watchExpiry,
+                    scopes: GMAIL_SCOPES,
+                },
             },
             models: basicModels,
             filterValues: { tenantId },
         });
-        await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existing[0]._id.toString(), tenantId }).catch(() => {});
+        await secureBroadcast({ event: "category:itemUpdated", category: "emailIntegrations", itemId: existingRow._id.toString(), tenantId }).catch(() => {});
         return;
     }
 

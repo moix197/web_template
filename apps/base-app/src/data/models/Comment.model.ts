@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 
 // Who can see it?
 export type CommentVisibility =
@@ -21,11 +21,13 @@ export interface CommentDoc {
 
     mentions?: Array<{
         subjectId: Types.ObjectId; // UserTenant
-        display?: { name?: string; email?: string };
+        // No email: recipients resolve it by subjectId (strict mode drops a sent one).
+        display?: { name?: string };
     }>;
 
     createdBy: Types.ObjectId; // UserTenant
-    createdByDisplay?: { name?: string; email?: string };
+    // No email: createdByDisplay is returned to every reader of the comment.
+    createdByDisplay?: { name?: string };
 
     createdAt: Date;
     updatedAt: Date;
@@ -61,7 +63,7 @@ const CommentSchema = new Schema<CommentDoc>(
         mentions: [
             {
                 subjectId: { type: Schema.Types.ObjectId, ref: "UserTenant" },
-                display: { name: String, email: String },
+                display: { name: String },
             },
         ],
 
@@ -70,7 +72,7 @@ const CommentSchema = new Schema<CommentDoc>(
             ref: "UserTenant",
             required: true,
         },
-        createdByDisplay: { name: String, email: String },
+        createdByDisplay: { name: String },
     },
     { timestamps: true }
 );
@@ -85,6 +87,7 @@ CommentSchema.index({ tenantId: 1, createdAt: -1 });
 CommentSchema.index({ tenantId: 1, parentId: 1, createdAt: -1 });
 CommentSchema.index({ tenantId: 1, scopeId: 1, visibility: 1, createdAt: -1 });
 
-const Comment = models.Comment || model<CommentDoc>("Comment", CommentSchema);
+const Comment: Model<CommentDoc> =
+    models.Comment || model<CommentDoc>("Comment", CommentSchema);
 
 export default Comment;

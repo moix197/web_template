@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 import path from "path";
 import { fileURLToPath } from "url";
+import { headers as productHeaders } from "@moix197/product/headers";
+import { getImageRemotePatterns } from "./imageRemotePatterns.mjs";
+import { mergeHeaders } from "./productHeaders.mjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -61,15 +64,17 @@ const nextConfig = {
         "@moix197/workspaces",
     ],
     images: {
-        remotePatterns: [
-            {
-                protocol: "https",
-                hostname: "rojdgmekxxsgaheyuzhz.supabase.co",
-            },
-        ],
+        remotePatterns: getImageRemotePatterns(process.env),
     },
     async headers() {
-        return [{ source: "/:path*", headers: securityHeaders }];
+        return [{ source: "/:path*", headers: mergeHeaders(securityHeaders, productHeaders) }];
+    },
+    // The app's icons live in its own `public/product/`; their public addresses stay the usual ones.
+    async rewrites() {
+        return [
+            { source: "/favicon.ico", destination: "/product/favicon.ico" },
+            { source: "/icons/:path*", destination: "/product/icons/:path*" },
+        ];
     },
     //reactStrictMode: false,
     outputFileTracingRoot: path.join(__dirname, "../../"),
@@ -80,6 +85,7 @@ const nextConfig = {
         "googleapis",
         "google-auth-library",
         "gcp-metadata",
+        "pdf-parse-new",
     ],
 
     // Stub out MongoDB optional native deps at resolve time.

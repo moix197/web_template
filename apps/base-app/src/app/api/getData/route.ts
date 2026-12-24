@@ -6,10 +6,21 @@ import {
     type FetchCategoryDataResult,
 } from "./fetchers";
 
+/**
+ * First value of each parameter, the one the auth config below checks.
+ * `Object.fromEntries(searchParams)` keeps the last, so a repeated
+ * `activeTenantId` would read a workspace nobody authorized.
+ */
+function readFirstValues(searchParams: URLSearchParams): Partial<Record<string, string>> {
+    return Object.fromEntries(
+        [...searchParams.keys()].map((name) => [name, searchParams.get(name) ?? ""]),
+    );
+}
+
 async function getDataRoute(): Promise<{ result: FetchCategoryDataResult }> {
     const ctx = getRequestContext();
     const { userToken, userTenant } = ctx;
-    const paramsObject = Object.fromEntries(ctx.searchParams.entries());
+    const paramsObject = readFirstValues(ctx.searchParams);
     const {
         category,
         data,
@@ -43,6 +54,11 @@ async function getDataRoute(): Promise<{ result: FetchCategoryDataResult }> {
     return { result: { message, value, allowed } };
 }
 
+/** Skipped categories (tenants) and a missing category are answered without a workspace. */
+function needsMembership(category: string | null): boolean {
+    return !!category && !SKIPPED_CATEGORIES.includes(category);
+}
+
 export const GET = apiHandler(
     { GET: getDataRoute },
     {
@@ -51,13 +67,13 @@ export const GET = apiHandler(
             systemRoles: ["owner", "user", "viewer"],
             permissionsFrom: (ctx) => {
                 const cat = ctx.searchParams.get("category");
-                if (!cat) return [];
-                return SKIPPED_CATEGORIES.includes(cat)
-                    ? []
-                    : [`${cat}:read`];
+                return needsMembership(cat) ? [`${cat}:read`] : [];
             },
+            // No permission to check means no membership check: pass no tenant.
             tenantIdFrom: (ctx) =>
-                ctx.searchParams.get("activeTenantId") ?? undefined,
+                needsMembership(ctx.searchParams.get("category"))
+                    ? (ctx.searchParams.get("activeTenantId") ?? undefined)
+                    : undefined,
         },
     },
 );

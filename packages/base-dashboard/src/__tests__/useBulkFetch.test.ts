@@ -84,7 +84,8 @@ function makeInflightManager(
         isCurrentRequest: vi.fn().mockReturnValue(true),
         isInflight: vi.fn().mockReturnValue(false),
         clearInflight: vi.fn(),
-        clearInflightKey: vi.fn(),
+        supersedeCategory: vi.fn(() => []),
+        markAnswered: vi.fn(() => true),
         ...overrides,
     } as MockInflightManager;
 }
@@ -123,7 +124,8 @@ function makeRealishInflightManager(): MockInflightManager {
         isCurrentRequest: vi.fn().mockReturnValue(true),
         isInflight,
         clearInflight: vi.fn(),
-        clearInflightKey: vi.fn(),
+        supersedeCategory: vi.fn(() => []),
+        markAnswered: vi.fn(() => true),
     } as MockInflightManager;
 }
 
@@ -230,8 +232,8 @@ describe("useBulkFetch", () => {
             ([, action]) => action.type === "FETCH_START",
         );
         expect(dispatched).toHaveLength(1);
-        const [, startAction] = dispatched[0];
-        const [key] = dispatched[0];
+        const [, startAction] = dispatched[0]!;
+        const [key] = dispatched[0]!;
         expect(key).toContain("projects");
         void startAction;
     });

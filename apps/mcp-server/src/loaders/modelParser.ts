@@ -105,13 +105,15 @@ function parseModelFile(filePath: string): ParsedSchema | null {
     const project = new Project({ useInMemoryFileSystem: false, skipAddingFilesFromTsConfig: true });
     const sourceFile = project.addSourceFileAtPath(filePath);
 
-    // Extract model name from model("Name", ...) call
+    // Extract model name and schema variable from the model("Name", schema) / mongoose.model(...) call
     let modelName = "";
+    let schemaVariable = "";
     for (const call of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
-        if (call.getExpression().getText() === "model") {
-            const args = call.getArguments();
-            if (args.length >= 1) {
-                modelName = args[0].getText().replace(/^["']|["']$/g, "");
+        if (["model", "mongoose.model"].includes(call.getExpression().getText())) {
+            const [nameArg, schemaArg] = call.getArguments();
+            if (nameArg) {
+                modelName = nameArg.getText().replace(/^["']|["']$/g, "");
+                schemaVariable = schemaArg?.getText() ?? "";
                 break;
             }
         }
@@ -119,14 +121,15 @@ function parseModelFile(filePath: string): ParsedSchema | null {
 
     if (!modelName) return null;
 
-    // Extract fields from first new Schema({ ... }) call
+    // Extract fields from the model's own new Schema({ ... }) call (sub-document schemas may come first)
     const fields: ParsedField[] = [];
     for (const ne of sourceFile.getDescendantsOfKind(SyntaxKind.NewExpression)) {
         const exprText = ne.getExpression().getText();
         if (exprText !== "Schema" && !exprText.endsWith(".Schema")) continue;
-        const args = ne.getArguments();
-        if (args.length >= 1 && Node.isObjectLiteralExpression(args[0])) {
-            fields.push(...extractFieldsFromSchemaObject(args[0] as ObjectLiteralExpression));
+        if (ne.getParentIfKind(SyntaxKind.VariableDeclaration)?.getName() !== schemaVariable) continue;
+        const [schemaArg] = ne.getArguments();
+        if (Node.isObjectLiteralExpression(schemaArg)) {
+            fields.push(...extractFieldsFromSchemaObject(schemaArg));
             break;
         }
     }
@@ -135,17 +138,15 @@ function parseModelFile(filePath: string): ParsedSchema | null {
     const indexes: ParsedIndex[] = [];
     for (const call of sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)) {
         if (!call.getExpression().getText().endsWith(".index")) continue;
-        const args = call.getArguments();
-        if (args.length < 1 || !Node.isObjectLiteralExpression(args[0])) continue;
+        const [indexObj, opts] = call.getArguments();
+        if (!Node.isObjectLiteralExpression(indexObj)) continue;
 
-        const indexObj = args[0] as ObjectLiteralExpression;
         const indexFields = indexObj.getProperties()
             .filter((p) => Node.isPropertyAssignment(p))
             .map((p) => p.getName());
 
         let unique = false;
-        if (args.length >= 2 && Node.isObjectLiteralExpression(args[1])) {
-            const opts = args[1] as ObjectLiteralExpression;
+        if (Node.isObjectLiteralExpression(opts)) {
             unique = opts.getProperties().some(
                 (p) =>
                     Node.isPropertyAssignment(p) &&

@@ -23,10 +23,7 @@ function levelIndex(level: Level): number {
 
 function currentThreshold(): Level {
     const raw = (process.env.LOG_LEVEL ?? "info").toLowerCase();
-    if ((LEVELS as readonly string[]).includes(raw)) {
-        return raw as Level;
-    }
-    return "info";
+    return LEVELS.find((level) => level === raw) ?? "info";
 }
 
 function isDevelopment(): boolean {

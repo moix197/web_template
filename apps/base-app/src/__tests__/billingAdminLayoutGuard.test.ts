@@ -10,7 +10,10 @@ const nav = vi.hoisted(() => ({
     }),
 }));
 
+const setup = vi.hoisted(() => ({ setupAuth: vi.fn() }));
+
 vi.mock("@/lib/billingAdmin", () => guard);
+vi.mock("@/config/setupAuth", () => setup);
 vi.mock("next/navigation", () => nav);
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ cookie: "authjs.session-token=abc" }) }));
 
@@ -19,6 +22,7 @@ import BillingAdminLayout from "../app/dashboard/[tenantSlug]/billing-admin/layo
 describe("billing-admin layout guard", () => {
     beforeEach(() => {
         guard.requireBillingOperator.mockReset();
+        setup.setupAuth.mockClear();
         nav.notFound.mockClear();
     });
 
@@ -27,9 +31,17 @@ describe("billing-admin layout guard", () => {
         const children = "page";
         const result = await BillingAdminLayout({ children });
         expect(result).toBe(children);
-        const req = guard.requireBillingOperator.mock.calls[0][0] as Request;
+        const req = guard.requireBillingOperator.mock.calls[0]![0] as Request;
         expect(req.headers.get("cookie")).toBe("authjs.session-token=abc");
         expect(nav.notFound).not.toHaveBeenCalled();
+    });
+
+    it("sets the auth config up before the check (no API route did it for the page)", async () => {
+        guard.requireBillingOperator.mockImplementation(async () => {
+            expect(setup.setupAuth).toHaveBeenCalled();
+            return { userId: "u" };
+        });
+        await expect(BillingAdminLayout({ children: "page" })).resolves.toBe("page");
     });
 
     it("404s and renders nothing when the operator check throws", async () => {

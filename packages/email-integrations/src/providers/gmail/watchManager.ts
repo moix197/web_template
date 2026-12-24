@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { gmail as gmailApi } from "./gmailApi";
 import { buildGmailOAuth2Client } from "./client";
 import { getEmailIntegrationsConfig } from "../../config";
 import type { OAuthTokens } from "../../config";
@@ -15,7 +15,7 @@ export async function registerWatch(tokens: OAuthTokens): Promise<WatchResult> {
         access_token: tokens.accessToken,
         refresh_token: tokens.refreshToken,
     });
-    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+    const gmail = gmailApi({ version: "v1", auth: oauth2Client });
     const res = await gmail.users.watch({
         userId: "me",
         requestBody: {

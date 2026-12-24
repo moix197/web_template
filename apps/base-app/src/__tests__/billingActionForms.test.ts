@@ -84,6 +84,16 @@ describe("cancel-subscription", () => {
     });
 });
 
+describe("confirm-provider-cancelled", () => {
+    it.each(["active", "cancelled", "expired"])("builds the body for a %s subscription", (status) => {
+        const r = buildActionRequest("confirm-provider-cancelled", makeTarget({ status }), makeValues(), NOW);
+        expect(r).toEqual({
+            ok: true,
+            body: { subscriptionId: ID, expectedStatus: status, reason: "Partner deal, ticket #812" },
+        });
+    });
+});
+
 describe("mark-invoice-paid", () => {
     const paid = (overrides: Partial<BillingFormValues> = {}) =>
         makeValues({ amount: "49", currency: "usd", externalReference: "BANK-1", ...overrides });
@@ -200,7 +210,8 @@ describe("reactivate-tenant", () => {
     });
 });
 
-describe("i18n coverage", () => {
+// Cold start (first-use module transforms / ts-morph project build) is CPU-bound and slows several-fold under a parallel full-suite run; assertions are unchanged, only the 5s default is too tight.
+describe("i18n coverage", { timeout: 30_000 }, () => {
     it("has en + es text for every action, help text and validation error", async () => {
         const { uiStrings } = await import("@moix197/i18n");
         const { BILLING_ACTION_NAMES } = await import("@/lib/billingActionForms");

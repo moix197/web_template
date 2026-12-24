@@ -1,6 +1,8 @@
 import { Label, RadioGroup, RadioGroupItem } from "@moix197/base-ui";
 import InputText from "./InputText";
-import type { DataRecord } from "@moix197/helpers";
+import { readProperty, writeOnlyFlagsKey, type DataRecord } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
+import { getFormSetter } from "../utils";
 import type {
     AutoSaveCallback,
     FormExistingValues,
@@ -43,6 +45,11 @@ function readRadioOption(option: RadioFieldProps["options"][number]): {
     return { name: option.name, value: String(option.value) };
 }
 
+/** A write-only sub-value the server holds but never sends (see `writeOnlyFlagsKey`). */
+function isStored(row: FormExistingValues | undefined, parentKey: string, name: string): boolean {
+    return readProperty(readProperty(row, writeOnlyFlagsKey(parentKey)), name) === true;
+}
+
 function RadioButton({
     value,
     setValue,
@@ -59,6 +66,7 @@ function RadioButton({
     toolTipData = "",
     cb,
 }: RadioButtonProps) {
+    const { locale } = useLocale();
     return (
         <div>
             <div className="text-secondary">
@@ -114,11 +122,13 @@ function RadioButton({
                                             >
                                                 <InputText
                                                     value={state[parentKey]}
-                                                    setValue={setters[parentKey]}
+                                                    setValue={getFormSetter(setters, parentKey)}
                                                     name={parentKey}
                                                     label={childItem.label}
                                                     placeholder={
-                                                        childItem.placeholder
+                                                        isStored(existingValues, parentKey, childItem.name)
+                                                            ? uiStrings.forms.savedTypeToReplace[locale]
+                                                            : childItem.placeholder
                                                     }
                                                     validation={
                                                         childItem.validation

@@ -159,12 +159,18 @@ async function updateDocument(
     }
 }
 
+/** The native driver db; connectToDatabase() only resolves once the handle is set. */
+async function getNativeDb(): Promise<mongo.Db> {
+    const { db } = await connectToDatabase();
+    if (!db) throw new Error("Connected to MongoDB without a native db handle");
+    return db;
+}
+
 async function insertMultipleDocuments(
     collectionName: string,
     givenItemsAry: mongo.OptionalId<mongo.Document>[]
 ) {
-    // connectToDatabase() only resolves once the native db handle is set
-    const db = (await connectToDatabase()).db!;
+    const db = await getNativeDb();
     const collection = db.collection(collectionName);
 
     const result = await collection.insertMany(givenItemsAry);
@@ -175,9 +181,8 @@ async function joinDocuments<T extends mongo.Document = mongo.Document>(
     collectionName: string,
     pipeline: mongo.Document[]
 ): Promise<T[]> {
-    // connectToDatabase() only resolves once the native db handle is set
-    const db = (await connectToDatabase()).db!;
-    const collection = db?.collection(collectionName);
+    const db = await getNativeDb();
+    const collection = db.collection(collectionName);
     const documents = await collection.aggregate<T>(pipeline).toArray();
     return documents;
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRequestLocale } from "@moix197/i18n/server";
+import { parseAcceptLanguage } from "@moix197/i18n/server";
 import { resolveErrorStatus } from "../api/handlers/resolveErrorStatus";
 import { sanitizeDbError } from "../api/handlers/sanitizeDbError";
 import { toErrorBody } from "../api/handlers/toErrorBody";
@@ -101,18 +101,18 @@ export function composeMiddleware({
         };
 
         try {
-            return (await runMiddlewareChain({
+            return await runMiddlewareChain<Response>({
                 modules: [capture, ...modules],
                 configs: buildConfigs(routeConfig),
                 handler: async (innerReq) => dispatch(innerReq),
                 req,
-            })) as Response;
+            });
         } catch (error) {
             console.error("[compose] chain error", error);
             const response = NextResponse.json(
                 {
                     err: true,
-                    ...toErrorBody(sanitizeDbError(error, getRequestLocale())),
+                    ...toErrorBody(sanitizeDbError(error, headerLocale(req))),
                 },
                 { status: resolveErrorStatus(error) }
             );
@@ -121,13 +121,14 @@ export function composeMiddleware({
             // the framework's request id is always the last writer and cannot
             // be overwritten by caller-supplied headers.
             if (error != null && typeof error === "object" && "headers" in error) {
-                const extraHeaders = (error as { headers: unknown }).headers;
+                const extraHeaders: unknown = error.headers;
                 try {
                     if (extraHeaders instanceof Headers) {
                         extraHeaders.forEach((value: string, key: string) => {
                             response.headers.set(key, value);
                         });
                     } else if (extraHeaders !== null && typeof extraHeaders === "object") {
+                        // Unchecked: values are not verified as strings; Headers.set coerces them (errors swallowed below).
                         for (const [key, value] of Object.entries(extraHeaders as Record<string, string>)) {
                             response.headers.set(key, value);
                         }
@@ -153,6 +154,11 @@ export function composeMiddleware({
     };
 }
 
+/** Errors raised outside `apiHandler` have no request locale in ALS yet: read the header as it does. */
+function headerLocale(req: Request): string {
+    return parseAcceptLanguage(req.headers.get("accept-language") ?? "");
+}
+
 /**
  * The chain-less paths (no populated routeConfig, kill switch) still cap the
  * body: the handler gets a capped request, a declared oversize is 413 here,
@@ -169,7 +175,7 @@ async function dispatchWithCappedBody(
         capped = capRequestBodyFor(req, routeConfig?.bodyParse);
     } catch (error) {
         return NextResponse.json(
-            { err: true, ...toErrorBody(sanitizeDbError(error, getRequestLocale())) },
+            { err: true, ...toErrorBody(sanitizeDbError(error, headerLocale(req))) },
             { status: resolveErrorStatus(error) },
         );
     }

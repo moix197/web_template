@@ -1,5 +1,5 @@
 // models/CheckoutSession.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 
 const CheckoutSessionSchema = new Schema(
     {
@@ -76,5 +76,8 @@ CheckoutSessionSchema.index(
 // TTL: auto-delete sessions once expiresAt has passed.
 CheckoutSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-export default models.CheckoutSession ||
+const CheckoutSessionModel: Model<InferSchemaType<typeof CheckoutSessionSchema>> =
+    models.CheckoutSession ||
     model("CheckoutSession", CheckoutSessionSchema);
+
+export default CheckoutSessionModel;

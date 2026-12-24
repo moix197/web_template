@@ -8,10 +8,13 @@ import type { VisibilityReadModels } from "@moix197/db/server";
 import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
 import {
     buildReadableItemFilter,
+    findTenantItem,
     getMembershipTenantId,
 } from "@moix197/server-helpers/src/routeHelpers";
 import type { TenantItemRead } from "@moix197/server-helpers/src/routeHelpers";
 import type { checkUpdatePermission } from "@moix197/web_auth/src/server/membershipCheck";
+import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
+import { getConfigByCategory } from "@/data/config/configs";
 
 /** The slice of a category config read here (`data.model` picks the model key). */
 export interface ParentCategoryConfig {
@@ -77,7 +80,7 @@ export async function assertParentItemUpdateAccess(
         models: deps.models,
         modelKey: categoryConfig?.data?.model,
     });
-    const item = Array.isArray(rows) ? rows[0] : rows;
+    const item: DataRecord | null | undefined = Array.isArray(rows) ? rows[0] : rows;
     if (!item) {
         throw new Error("Parent item not found");
     }
@@ -95,4 +98,62 @@ export async function assertParentItemUpdateAccess(
         throw new Error("You don't have access to this item");
     }
     return item;
+}
+
+/**
+ * Throws unless the caller's role may update the item's document field stored
+ * under `documentFolder`: the upload writes a reference to the file there.
+ */
+export function assertDocumentFieldUpdateAccess({
+    category,
+    documentFolder,
+    item,
+    userTenant,
+    systemRole,
+}: {
+    category: string;
+    documentFolder: string;
+    item: DataRecord;
+    userTenant: AuthenticatedUserTenant;
+    systemRole?: string | null;
+}): void {
+    const { industry } = userTenant.tenantId;
+    const categoryConfig = getConfigByCategory(industry)[category];
+    const allowed = allowedFieldsForAction(
+        categoryConfig,
+        "update",
+        { tenantRole: userTenant.role, systemRole },
+        {
+            categoryName: category,
+            industry,
+            tenantRoleKey: userTenant.role,
+            parentCategory: typeof item.scope === "string" ? item.scope : undefined,
+        },
+    );
+    const fields = categoryConfig?.forms?.update?.values ?? [];
+    const isAllowed = fields.some((f) => f.type === "file" && f.documentFolder === documentFolder && allowed.has(f.name));
+    if (!isAllowed) throw new Error("You don't have permission to update this document");
+}
+
+/**
+ * Throws unless `folderId` is a fileSystem entry of the caller's tenant and, when it
+ * lies in an item's folder (`<tenantId>/<category>/<itemId>[/...]`), they may update that item.
+ */
+export async function assertFolderUpdateAccess(
+    { folderId, userTenant, userToken }: { folderId: unknown; userTenant: AuthenticatedUserTenant; userToken?: unknown },
+    deps: ParentAccessDeps,
+): Promise<void> {
+    if (!isObjectIdString(folderId)) throw new Error("Invalid parent folder");
+    const folder = await findTenantItem({
+        category: "fileSystem",
+        modelKey: "fileSystems",
+        id: folderId,
+        tenantId: getMembershipTenantId(userTenant),
+        models: deps.models,
+        getDataFromDb: deps.getDataFromDb,
+    });
+    if (typeof folder?.path !== "string") throw new Error("Parent folder not found");
+    const [, category, itemId] = folder.path.split("/");
+    if (!isObjectIdString(itemId)) return;
+    await assertParentItemUpdateAccess({ category, itemId, userTenant, userToken }, deps);
 }

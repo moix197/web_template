@@ -219,6 +219,20 @@ describe("composeMiddleware — error envelope on chain throws", () => {
         expect(json).not.toHaveProperty("code");
     });
 
+    // Regression: errors raised before the route handler were always in English.
+    it.each([
+        ["es-MX,es;q=0.9", "Ocurrió un error, inténtalo de nuevo más tarde"],
+        ["en-US", "An error occurred, please try again later"],
+    ])("words the generic error in the browser's language (%s)", async (language, message) => {
+        const handler = composeMiddleware({
+            dispatch: async () => new Response(null),
+            routeConfig: { auth: {} } as RouteConfig,
+            extraModules: [{ name: "auth", before() { throw new Error("boom"); } }],
+        });
+        const res = await handler(new Request("http://localhost/api/x", { headers: { "accept-language": language } }));
+        expect(await res.json()).toMatchObject({ err: true, message });
+    });
+
     it("converts before-hook throws into an envelope Response", async () => {
         // Simulate a future authMiddleware rejecting the request by
         // having the dispatch never be reached. We achieve this with a

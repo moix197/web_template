@@ -34,7 +34,7 @@ const SUB = "0000000000000000000000b1";
 const DAY = 24 * 60 * 60 * 1000;
 const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
 
-const BILLING_ON = "weddings";
+const BILLING_ON = "workshop";
 const BILLING_OFF = "poc_a";
 const isBillingEnabledForIndustry = (industry: unknown) => industry !== BILLING_OFF;
 

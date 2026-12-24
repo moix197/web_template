@@ -11,6 +11,7 @@ import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { canCreateWithoutActiveTenant } from "@moix197/helpers";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
+import { redactWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import {
   broadcastItemEvent,
@@ -44,6 +45,8 @@ const deps = {
 
 async function create(): Promise<CreateResponse> {
   const ctx = getRequestContext();
+  // The auth config below only accepts a known `category`, and an ObjectId
+  // workspace unless it is "tenants". `data` is unchecked here.
   const body = ctx.body as CreateRequestBody;
   const { userToken, userTenant } = ctx;
   // Option B: only this write guard skips for bootstrap categories (no active tenant yet).
@@ -88,23 +91,25 @@ async function create(): Promise<CreateResponse> {
     undefined,
     undefined,
     activeTenantConfigs,
-  ).catch((err) =>
+  ).catch((err: unknown) =>
     console.error(
       `Failed to run access mirroring hook for ${body.category}:`,
       err,
     ),
   );
+  // The caller and the realtime event never get write-only values (stored credentials).
+  const clientItem = redactWriteOnlyFields(insertedItem, cfgForCat);
   await broadcastItemEvent({
     event: "category:itemCreated",
     category: body.category,
     itemId: insertedItem._id?.toString() || "",
     tenantId: webhookTenantId,
     cfgForCat,
-    item: insertedItem,
+    item: clientItem,
   });
   return {
     message: serverT("success.itemCreated", { category: body.category }),
-    value: insertedItem,
+    value: clientItem,
   };
 }
 
@@ -116,10 +121,10 @@ export const POST = apiHandler(
       systemRoles: ["owner", "user", "viewer"],
       tenantIdFrom: (ctx) => {
         const b = ctx.body as CreateRequestBody | null;
-        return (
-          b?.activeTenant?._id ??
-          (b?.data?.tenantId as string | undefined)
-        );
+        // Creating a workspace is not an action in the active one: no membership check, no tenant.
+        if (b?.category === "tenants") return undefined;
+        const id: unknown = b?.activeTenant?._id ?? b?.data?.tenantId;
+        return typeof id === "string" ? id : undefined;
       },
       permissionsFrom: (ctx) => {
         const b = ctx.body as CreateRequestBody | null;

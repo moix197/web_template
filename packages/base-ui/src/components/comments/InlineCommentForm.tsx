@@ -6,7 +6,10 @@ import dynamic from "next/dynamic";
 import { Select } from "../forms/Select";
 import { Avatar } from "../avatars/Avatar";
 import { SolidButton } from "../buttons/GeneralButtons";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import { postCall } from "../../utils/helpers";
 import type { MentionData } from "@moix197/text-editor";
 import { useDashboardData } from "@moix197/dashboard";
@@ -102,7 +105,9 @@ export function InlineCommentForm({
 
         setIsSubmitting(false);
 
-        if (!result.err) {
+        const notice = notificationFromResponse(result);
+
+        if (!notice.err) {
             // Success - reset form and collapse
             setBody("");
             setMentions([]);
@@ -111,7 +116,7 @@ export function InlineCommentForm({
             onSuccess();
         }
 
-        showNotification(result);
+        showNotification(notice);
     };
 
     const handleCancel = () => {

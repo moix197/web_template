@@ -46,7 +46,7 @@ import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { readSessionRole } from "@moix197/helpers/src/sessionRole";
 import { runPostCommit } from "./postCommit";
 import { assertParentReferencesReadable, type ParentReadArgs } from "./parentReferenceAccess";
-import { buildTenantPinnedRead, type HookRead } from "./tenantPinnedRead";
+import { buildTenantPinnedRead, type HookRead, type HookReadInput } from "./tenantPinnedRead";
 import { idToString } from "@moix197/helpers/src/objectId";
 import { trackDuration } from "@moix197/observability/server";
 
@@ -77,7 +77,7 @@ export function assertValidItemsArray(
     );
   }
   for (let i = 0; i < items.length; i++) {
-    const item = items[i];
+    const item: unknown = items[i];
     if (
       item === null ||
       typeof item !== "object" ||
@@ -149,7 +149,8 @@ export function readCreateFormValues(
  */
 function buildHookRead(cfgForCat: CfgWithTenantFlag, userTenant: unknown): HookRead {
   if (canCreateWithoutActiveTenant(cfgForCat)) {
-    return checkIfItemExistsOnDb as unknown as HookRead;
+    const read: HookReadInput = checkIfItemExistsOnDb;
+    return read;
   }
   // Tenant resolved per read: a membership without a valid tenant fails the lookup, not the setup.
   return (args) => buildTenantPinnedRead(checkIfItemExistsOnDb, getMembershipTenantId(userTenant))(args);
@@ -257,11 +258,6 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
 ) {
   const { getConfigByCategory, validateValues, allowedFieldsForAction } = deps;
 
-  const activeTenantId = body?.activeTenant?._id ?? body?.data?.tenantId;
-  const tenantIdObj: { tenantId?: string } = activeTenantId
-    ? { tenantId: activeTenantId as string }
-    : {};
-
   const activeTenantConfigs = getConfigByCategory(
     userTenant?.tenantId?.industry || null,
   );
@@ -269,8 +265,16 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
 
   // Option B: canCreateWithoutActiveTenant replaces 3 drifting inline string checks.
   // assertTenantActive call sites in other routes are untouched.
-  const tenantId = !canCreateWithoutActiveTenant(cfgForCat) ? tenantIdObj : {};
+  // Without an active tenant the guard may have checked no membership: the client's id is never used.
+  const activeTenantId = canCreateWithoutActiveTenant(cfgForCat)
+    ? undefined
+    : body?.activeTenant?._id ?? body?.data?.tenantId;
+  // Unchecked here: the route guard resolves the same value and only accepts an ObjectId string.
+  const tenantId: { tenantId?: string } = activeTenantId
+    ? { tenantId: activeTenantId as string }
+    : {};
 
+  // Unchecked client value: allowedFieldsForAction only uses it as an own-key lookup.
   const parentCategory = body.data?.scope as string | undefined;
   const allowed = allowedFieldsForAction(
     cfgForCat,
@@ -318,7 +322,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
     cfgForCat,
     formName: "create",
     hookName: "beforeNew",
-    tenantId: tenantIdObj?.tenantId || userTenant?.tenantId?._id,
+    tenantId: tenantId.tenantId || userTenant?.tenantId?._id,
     getCb: buildHookRead(cfgForCat, userTenant),
     models: deps.basicModels,
   });
@@ -329,7 +333,7 @@ export async function resolveContext<TConfig extends CreateLifecycleConfig>(
   // and broadcastItemEvent in packages/server-helpers/src/.
   const webhookTenantId = canCreateWithoutActiveTenant(cfgForCat)
     ? ""
-    : resolveTenantId(body.activeTenant, userTenant, tenantIdObj.tenantId);
+    : resolveTenantId(body.activeTenant, userTenant, tenantId.tenantId);
 
   return {
     activeTenantConfigs,

@@ -135,7 +135,7 @@ const plans = defineCategoryConfig({
           label: { en: "price", es: "precio" },
           placeholder: { en: "Enter the plan price here", es: "Introduce el precio del plan aqui" },
           type: "number",
-          validation: "number",
+          validation: "price",
         },
         {
           name: "tax",
@@ -372,7 +372,7 @@ const plans = defineCategoryConfig({
           label: { en: "Plan price", es: "Precio del plan" },
           placeholder: { en: "Enter the plan price here", es: "Introduce el precio del plan aqui" },
           type: "number",
-          validation: "number",
+          validation: "price",
         },
         {
           name: "tax",

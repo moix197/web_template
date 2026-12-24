@@ -42,12 +42,13 @@ export async function notifyDisconnected(
             models,
         });
 
-        if (!owners || owners.length === 0) {
+        const owner = owners?.[0];
+        if (!owner) {
             console.warn(`[notifyDisconnected] No owner found for tenant ${tenantId}`);
             return;
         }
 
-        const ownerUserTenantId = owners[0]._id.toString();
+        const ownerUserTenantId = owner._id.toString();
 
         let locale: string = "en";
         try {
@@ -58,7 +59,8 @@ export async function notifyDisconnected(
 
         const subject = translateString(DISCONNECT_CONTENT.subject, locale);
         const safeEmail = escapeHtml(email);
-        const body = DISCONNECT_CONTENT.body[locale as keyof typeof DISCONNECT_CONTENT.body]?.(safeEmail)
+        const bodyByLocale: Record<string, ((email: string) => string) | undefined> = DISCONNECT_CONTENT.body;
+        const body = bodyByLocale[locale]?.(safeEmail)
             ?? DISCONNECT_CONTENT.body.en(safeEmail);
 
         await sendEmails({

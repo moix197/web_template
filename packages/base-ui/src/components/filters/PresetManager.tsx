@@ -13,7 +13,10 @@ import { GenericDropdown } from "../dropdowns/GenericDropdown";
 import { postCall } from "../../utils/helpers";
 import { buildDeletePresetBody } from "./presetRequests";
 import { useDashboardData } from "@moix197/dashboard";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import { SolidButton } from "../buttons/GeneralButtons";
 import { setLocalStorage, getLocalStorage } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
@@ -37,7 +40,7 @@ interface PresetManagerProps {
     currentFilters: CurrentFilters;
     currentSort: { field: string; order: "asc" | "desc" };
     onLoadPreset: (preset: FilterPreset) => void;
-    userTenantId: string;
+    userTenantId: string | undefined;
     activeTenant: DataRecord | null | undefined; // Tenant context for API calls
     className?: string;
 }
@@ -117,9 +120,10 @@ function PresetManager({
                 },
             });
 
-            showNotification(result);
+            const notice = notificationFromResponse(result);
+            showNotification(notice);
 
-            if (!result.err) {
+            if (!notice.err) {
                 setShowSaveModal(false);
                 setPresetName("");
                 setSetAsDefault(false);
@@ -177,7 +181,7 @@ function PresetManager({
                 buildDeletePresetBody(presetId, activeTenant),
             );
 
-            showNotification(result);
+            showNotification(notificationFromResponse(result));
 
             // Clear from localStorage cache
             const cacheKey = `tenant_${activeTenant?._id}_user_${userTenantId}_category_${category}_preset_${presetId}`;

@@ -2,6 +2,9 @@ import { getInternalSecret } from "./server/appSecrets";
 
 let warnedNotConfigured = false;
 
+/** Same limit as `/disconnect`: a hanging realtime server must not hold up the write that broadcasts. */
+const BROADCAST_TIMEOUT_MS = 3000;
+
 /** Events the realtime server accepts on POST /broadcast (its own allowlist mirrors this). */
 export type RealtimeBroadcastEvent =
     | "category:itemCreated"
@@ -102,6 +105,7 @@ export async function broadcastRealtimeEvent({
             targetUserTenantId,
             targetUserTenantIds, // Batch broadcast support
         }),
+        signal: AbortSignal.timeout(BROADCAST_TIMEOUT_MS),
     });
 
     if (!resp.ok) {

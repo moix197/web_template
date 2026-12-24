@@ -38,7 +38,7 @@ function renderTemplate(
     template: string,
     sources: (ItemRecord | ParentValues | undefined)[],
 ): string {
-    return template.replace(/\{([^}]+)\}/g, (_, path) => {
+    return template.replace(/\{([^}]+)\}/g, (_: string, path: string) => {
         for (const src of sources) {
             const value = getNestedValue(src, path);
             if (value !== undefined) return String(value);

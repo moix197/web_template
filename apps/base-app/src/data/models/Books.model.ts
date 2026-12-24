@@ -1,5 +1,6 @@
 // models/Book.model.ts
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 
 const bookSchema = new mongoose.Schema(
     {
@@ -119,5 +120,6 @@ bookSchema.index({ invoiceId: 1 }); // fast lookup from invoice to job
 bookSchema.index({ tenantId: 1, contact: 1 });
 bookSchema.index({ tenantId: 1, status: 1 });
 
-const BookModel = mongoose.models.Book || mongoose.model("Book", bookSchema);
+const BookModel: Model<InferSchemaType<typeof bookSchema>> =
+    mongoose.models.Book || mongoose.model("Book", bookSchema);
 export default BookModel;

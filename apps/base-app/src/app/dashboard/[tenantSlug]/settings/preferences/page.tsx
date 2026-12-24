@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext } from "react";
-import { useUserPreferences, DashboardDataContext } from "@moix197/dashboard";
+import { ListLoadError, useUserPreferences, DashboardDataContext } from "@moix197/dashboard";
 import { CategoryPageHeader, SectionBorder } from "@moix197/base-ui";
 import { BasicForm } from "@moix197/forms";
 import { buildPreferencePatchFromFormData } from "@moix197/helpers";
@@ -9,20 +9,24 @@ import { FaUserCog } from "@react-icons/all-files/fa/FaUserCog";
 import { uiStrings, useLocale } from "@moix197/i18n";
 
 export default function UserPreferencesPage() {
-    const { preferences, isLoading, updatePreference } = useUserPreferences();
+    const { preferences, isLoading, failed, updatePreference } = useUserPreferences();
     const { config } = useContext(DashboardDataContext);
     const { locale } = useLocale();
 
-    if (isLoading) {
+    if (isLoading || failed) {
         return (
             <div className="flex-1 py-6 p-0 md:px-0 md:py-0">
                 <CategoryPageHeader
                     icon={FaUserCog}
                     title={uiStrings.preferences.userPreferences[locale]}
                 />
-                <p className="text-sm text-muted-foreground">
-                    {uiStrings.preferences.loadingPreferences[locale]}
-                </p>
+                {failed ? (
+                    <ListLoadError hasRows={false} />
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        {uiStrings.preferences.loadingPreferences[locale]}
+                    </p>
+                )}
             </div>
         );
     }

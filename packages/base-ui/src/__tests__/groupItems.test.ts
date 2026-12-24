@@ -78,7 +78,7 @@ describe("groupItems", () => {
         isEmpty: false,
       }),
     );
-    expect(result[1].items).toHaveLength(2);
+    expect(result[1]!.items).toHaveLength(2);
     expect(result[2]).toEqual(
       expect.objectContaining({
         groupKey: "completed",

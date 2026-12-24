@@ -18,7 +18,10 @@ import {
     Label,
 } from "@moix197/base-ui";
 import { FileUploadButton } from "@moix197/base-ui";
-import { useNotificationActions } from "@moix197/notifications";
+import {
+    useNotificationActions,
+    notificationFromResponse,
+} from "@moix197/notifications";
 import type { DataRecord } from "@moix197/helpers";
 import type { FormSetter, ResolvedFieldDefOfType } from "../types";
 
@@ -101,8 +104,8 @@ function DocumentFileInput({
 
     // Handle file upload completion
     const handleUploadComplete = (files?: UploadedFileRecord[]) => {
-        if (files && files.length > 0) {
-            const file = files[0]; // Only take first file for single document
+        const file = files?.[0]; // Only take first file for single document
+        if (file) {
             setValue({
                 fileId: file._id,
                 name: file.name,
@@ -138,12 +141,13 @@ function DocumentFileInput({
                 activeTenantId: tenantId,
             });
 
-            if (!response.err) {
+            const notice = notificationFromResponse(response);
+            if (!notice.err) {
                 // Only clear form on successful delete
                 setValue(null);
-                showNotification(response); // Auto-detects success from response
+                showNotification(notice); // Auto-detects success from response
             } else {
-                showNotification(response); // Auto-detects error from response
+                showNotification(notice); // Auto-detects error from response
             }
         } catch (error) {
             console.error("Failed to delete document:", error);
@@ -265,12 +269,12 @@ function DocumentFileInput({
             )}
 
             {/* PDF Extraction Modal */}
-            {canExtractPdf && (
+            {canExtractPdf && category && (
                 <PDFExtractionModal
                     isOpen={isExtractionModalOpen}
                     onClose={() => setIsExtractionModalOpen(false)}
                     itemId={parentId}
-                    category={category!}
+                    category={category}
                     tenantId={tenantId}
                     onSuccess={() => {
                         setIsExtractionModalOpen(false);

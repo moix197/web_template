@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
     EMPTY_VALUES,
+    isDeletePrevented,
     readCreatePermission,
     readTableRows,
 } from "../components/lists/arrayListHelpers";
@@ -39,5 +40,13 @@ describe("readTableRows", () => {
     it("returns an empty list when the array field is missing", () => {
         expect(readTableRows(EMPTY_VALUES)).toEqual([]);
         expect(readTableRows(undefined)).toEqual([]);
+    });
+});
+
+describe("isDeletePrevented", () => {
+    it("is true only for a category whose records are kept", () => {
+        expect(isDeletePrevented(makeConfig({ preventDelete: true }), "contacts")).toBe(true);
+        expect(isDeletePrevented(makeConfig({}), "contacts")).toBe(false);
+        expect(isDeletePrevented({}, "contacts")).toBe(false);
     });
 });

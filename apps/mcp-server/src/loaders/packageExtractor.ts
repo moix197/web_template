@@ -237,11 +237,11 @@ export function extractFunctionSignature(exported: RawExport): FunctionSignature
     let callable: CallableNode | null = null;
 
     if (Node.isFunctionDeclaration(node)) {
-        callable = node as unknown as CallableNode;
+        callable = node;
     } else if (Node.isVariableDeclaration(node)) {
         const init = node.getInitializer();
         if (init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init))) {
-            callable = init as unknown as CallableNode;
+            callable = init;
         }
     }
 

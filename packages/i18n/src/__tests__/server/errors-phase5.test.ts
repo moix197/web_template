@@ -37,10 +37,10 @@ const PHASE_5_PLAIN_KEYS = [
 
 // All interpolation args to avoid raw-placeholder returns
 const ALL_ARGS = {
-    category: "weddings",
+    category: "repairs",
     fieldName: "contractFile",
     status: "active",
-    key: "wedding_videography",
+    key: "repair_jobs",
     max: 20,
     hours: 36,
 };
@@ -104,7 +104,7 @@ describe("Phase 5 errors — ES strings (non-empty, not the key)", () => {
             expect(result).not.toBe(key);
             const subKey = key.split(".")[1] as keyof typeof uiStrings.errors;
             const nsObj = uiStrings.errors as Record<string, { en: string; es: string }>;
-            expect(result).toBe(nsObj[subKey].es);
+            expect(result).toBe(nsObj[subKey]!.es);
         });
     }
 });
@@ -115,14 +115,14 @@ describe("Phase 5 errors — ES strings (non-empty, not the key)", () => {
 
 describe("Phase 5 interpolated error keys — tokens are substituted", () => {
     it("errors.pdfConfigNotFound EN interpolates {{category}}", () => {
-        const result = serverT("errors.pdfConfigNotFound", { category: "weddings" }, "en");
-        expect(result).toContain("weddings");
+        const result = serverT("errors.pdfConfigNotFound", { category: "repairs" }, "en");
+        expect(result).toContain("repairs");
         expect(result).not.toContain("{{category}}");
     });
 
     it("errors.pdfConfigNotFound ES interpolates {{category}}", () => {
-        const result = serverT("errors.pdfConfigNotFound", { category: "weddings" }, "es");
-        expect(result).toContain("weddings");
+        const result = serverT("errors.pdfConfigNotFound", { category: "repairs" }, "es");
+        expect(result).toContain("repairs");
         expect(result).not.toContain("{{category}}");
     });
 

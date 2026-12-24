@@ -262,7 +262,7 @@ describe("Cross-provider subscription switch (integration)", () => {
 
         const cancelledSubs = allSubs.filter((s) => s.status === "cancelled");
         expect(cancelledSubs).toHaveLength(1);
-        expect(cancelledSubs[0]._id.toString()).toBe(paypalSub._id.toString());
+        expect(cancelledSubs[0]!._id.toString()).toBe(paypalSub._id.toString());
     });
 
     it("activation sweep does not cancel a subscription belonging to a different owner", async () => {
@@ -328,5 +328,77 @@ describe("Cross-provider subscription switch (integration)", () => {
         // Suspended sub with a DIFFERENT parent_id is NOT touched (different owner)
         const stillSuspended = await SubscriptionModel.findById(suspendedPaypalSub._id).lean();
         expect(stillSuspended!.status).toBe("suspended");
+    });
+});
+
+describe("billing period switch (integration)", () => {
+    const auditLog = vi.fn(async (data: unknown) => data);
+
+    // A yearly checkout opened while the workspace was free, approved after a
+    // monthly plan became active: there is no billing for that switch.
+    async function seedYearlyCheckout(interval: "month" | "year") {
+        await ensureTenant();
+        const { paypalSub, userTenantId, merchantAccountId } = await seedActivePayPalSubscription();
+        const { mpSub } = await seedPendingMpSubscription(userTenantId, merchantAccountId);
+        await SubscriptionModel.updateOne({ _id: mpSub._id }, { $set: { interval } });
+        return { paypalSub, mpSub };
+    }
+
+    function dispatchApproval(mpSub: { _id: unknown }) {
+        const event: CanonicalPaymentEvent = {
+            type: "subscription.activated",
+            tenantId: SYSTEM_TENANT_ID,
+            providerEventId: MP_PREAPPROVAL_ID,
+            providerSubscriptionId: MP_PREAPPROVAL_ID,
+            subscriptionId: String(mpSub._id),
+            raw: {},
+        };
+        const deps = {
+            ...makeDispatchDeps(),
+            // The integration models have no auditLogs collection.
+            addItemToDb: ((args) =>
+                args.category === "auditLogs" ? auditLog(args.data) : addItemToDb(args)) as typeof addItemToDb,
+        };
+        return dispatchWebhookEvent(event, deps, "mercadopago");
+    }
+
+    it("a late yearly approval ends that checkout and leaves the monthly plan active", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { paypalSub, mpSub } = await seedYearlyCheckout("year");
+
+        const result = await dispatchApproval(mpSub);
+
+        expect(result.status).toBe("ignored");
+        expect((await SubscriptionModel.findById(paypalSub._id).lean())!.status).toBe("active");
+        const refused = await SubscriptionModel.findById(mpSub._id).lean();
+        expect(refused!.status).toBe("cancelled");
+        // The cancel-superseded job stops the provider subscription.
+        expect(refused!.meta).toMatchObject({
+            pendingProviderCancel: { supersededBy: String(paypalSub._id), reason: "billing_period_switch_refused" },
+        });
+        // Kept on the row: the checkout session expires, and the cancellation needs the id.
+        expect(refused!.providerSubscription).toMatchObject({ provider: "mercadopago", id: MP_PREAPPROVAL_ID });
+        expect(auditLog).toHaveBeenCalledWith(
+            expect.objectContaining({ action: "billing.subscription.period_switch_refused" }),
+        );
+    });
+
+    it("a failed audit write leaves the checkout open, so the provider's retry records it", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const { mpSub } = await seedYearlyCheckout("year");
+        auditLog.mockRejectedValueOnce(new Error("db down"));
+
+        await expect(dispatchApproval(mpSub)).rejects.toThrow("db down");
+
+        expect((await SubscriptionModel.findById(mpSub._id).lean())!.status).toBe("payment_session_pending");
+    });
+
+    it("the same approval with an equal period still replaces the old plan", async () => {
+        const { paypalSub, mpSub } = await seedYearlyCheckout("month");
+
+        expect((await dispatchApproval(mpSub)).status).toBe("processed");
+
+        expect((await SubscriptionModel.findById(paypalSub._id).lean())!.status).toBe("cancelled");
+        expect((await SubscriptionModel.findById(mpSub._id).lean())!.status).toBe("active");
     });
 });

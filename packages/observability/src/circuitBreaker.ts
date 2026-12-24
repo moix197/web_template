@@ -56,11 +56,10 @@ function recordFailure(): void {
 }
 
 function recordSuccess(): void {
-    if (state === "half-open") {
-        state = "closed";
-        failureCount = 0;
-        lastTransitionAt = Date.now();
-    }
+    // A write started before the breaker opened doesn't close it early.
+    if (state === "open") return;
+    failureCount = 0; // the threshold counts consecutive failures
+    if (state === "half-open") transitionTo("closed");
 }
 
 function cooldownElapsed(): boolean {

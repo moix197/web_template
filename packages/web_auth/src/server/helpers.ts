@@ -79,7 +79,7 @@ function pickAllowedRoles({
 
 function canDoCategory(
     configForCategory: CategoryAccessConfig | null | undefined,
-    action: "read" | "update",
+    action: Action,
     roles: Roles
 ) {
     const sys = configForCategory?.access?.system?.[action];
@@ -144,7 +144,7 @@ function hasAll(perms: Set<string>, required: string[]) {
     return required.every((req) => holds(perms, req));
 }
 
-function hasAny(perms: Set<string>, required: string[]) {
+function hasAny(perms: Set<string>, required: readonly string[]) {
     return required.some((req) => holds(perms, req));
 }
 
@@ -277,33 +277,30 @@ function getFieldWhitelist(
         // parentCategory is client-supplied: own keys only, so "__proto__" /
         // "constructor" can't resolve to an inherited non-array (500).
         const scopeFields = Object.hasOwn(fields, parentCategory)
-            ? (fields as Record<string, unknown>)[parentCategory]
+            ? fields[parentCategory]
             : undefined;
         if (!Array.isArray(scopeFields)) return new Set([]); // No permission for this scope
         if (scopeFields.includes("*")) return new Set(["*"]); // All fields
-        return new Set(scopeFields as string[]);
+        return new Set(scopeFields);
     }
 
     // Simple array - existing behavior
     if (!isArray) return new Set([]); // malformed grant: fail closed
-    const list = fields as string[];
-    if (list.length === 0) return null; // no cap
-    if (list.includes("*")) return new Set(["*"]); // no cap
+    if (fields.length === 0) return null; // no cap
+    if (fields.includes("*")) return new Set(["*"]); // no cap
 
-    return new Set(list);
+    return new Set(fields);
 }
 
 function getRawFieldGrant(
-    allFieldPerms: Record<string, unknown>,
+    allFieldPerms: MergedFieldPermissions,
     category: string,
     action: string
-): unknown {
+): FieldList | undefined {
     if (!Object.hasOwn(allFieldPerms, category)) return undefined;
     const actions = allFieldPerms[category];
     if (!actions || typeof actions !== "object") return undefined;
-    return Object.hasOwn(actions, action)
-        ? (actions as Record<string, unknown>)[action]
-        : undefined;
+    return Object.hasOwn(actions, action) ? actions[action] : undefined;
 }
 
 /**

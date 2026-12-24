@@ -84,6 +84,14 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         description: "Internationalization helpers: translatable strings, locale storage, and validation message dictionaries. Safe in frontend AND backend.",
     },
 
+    {
+        name: "@moix197/product",
+        shortName: "product",
+        barrelPath: barrel("product"),
+        category: "universal",
+        description: "App-owned folder: this app's brand, sign-in panel and what it adds to core (settings.ts, server.ts). Core imports only its index, server, headers and theme.css.",
+    },
+
     // ---- Backend ----------------------------------------------------------
     {
         name: "@moix197/server-helpers",

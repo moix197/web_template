@@ -31,7 +31,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             <ShadcnButton
                 className={cn(className)}
                 variant={variant}
-                size={mappedSize as "default" | "sm" | "lg" | "icon"}
+                size={mappedSize}
                 ref={ref}
                 {...props}
             />

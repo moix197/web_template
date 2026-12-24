@@ -12,16 +12,14 @@ vi.mock("../providers/gmail/watchManager", () => ({
 }));
 
 const mockHistoryList = vi.fn();
-vi.mock("googleapis", () => ({
-    google: {
-        gmail: vi.fn(() => ({
-            users: {
-                history: {
-                    list: mockHistoryList,
-                },
+vi.mock("../providers/gmail/gmailApi", () => ({
+    gmail: vi.fn(() => ({
+        users: {
+            history: {
+                list: mockHistoryList,
             },
-        })),
-    },
+        },
+    })),
 }));
 
 import { registerWatch } from "../providers/gmail/watchManager";
@@ -83,7 +81,7 @@ describe("fetchHistorySince", () => {
 
         expect(result.messageIds).toEqual(["msg1", "msg2"]);
         expect(mockHistoryList).toHaveBeenCalledTimes(2);
-        const secondCall = mockHistoryList.mock.calls[1][0];
+        const secondCall = mockHistoryList.mock.calls[1]![0];
         expect(secondCall.pageToken).toBe("page2");
     });
 

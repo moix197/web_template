@@ -170,7 +170,7 @@ describe("writeJobHistory", () => {
         expect(deps.addItemToDb).toHaveBeenCalled();
 
         // Inspect the values passed to validateValues — jobData should be sanitized
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         // sanitizeObject replaces PII keys with "[REDACTED]"; non-PII keys are preserved
         expect(validateCall.values.jobData).toEqual(
             expect.objectContaining({
@@ -196,7 +196,7 @@ describe("writeJobHistory", () => {
             deps,
         );
 
-        const stored = vi.mocked(deps.validateValues).mock.calls[0][0].values.jobData;
+        const stored = vi.mocked(deps.validateValues).mock.calls[0]![0].values.jobData;
         expect(JSON.stringify(stored)).not.toContain("SECRET_MARKER");
         expect(JSON.stringify(stored)).not.toContain("user@example.com");
         expect(stored).toEqual(expect.objectContaining({ jobType: "verification" }));
@@ -209,7 +209,7 @@ describe("writeJobHistory", () => {
 
         await writeJobHistory(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         expect(validateCall.values.error).toHaveLength(500);
     });
 
@@ -264,7 +264,7 @@ describe("writeJobHistory", () => {
 
         await writeJobHistory(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         expect(validateCall.values.requestId).toBe("req-uuid-123");
     });
 
@@ -274,7 +274,7 @@ describe("writeJobHistory", () => {
 
         await writeJobHistory(params, deps);
 
-        const validateCall = vi.mocked(deps.validateValues).mock.calls[0][0];
+        const validateCall = vi.mocked(deps.validateValues).mock.calls[0]![0];
         expect(validateCall.values).not.toHaveProperty("requestId");
     });
 

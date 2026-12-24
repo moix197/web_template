@@ -11,6 +11,9 @@ on:
       - develop
   workflow_call:
 
+permissions:
+  contents: read
+
 jobs:
   lint-and-build:
     name: Lint and Build
@@ -22,10 +25,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
@@ -34,7 +37,7 @@ jobs:
         run: npm ci
 
       - name: Cache Turbo and Next.js build cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             .turbo
@@ -53,6 +56,10 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Run integration tests
+        # Every workspace that defines the script; needs only the mongod binary the unit tests fetched
+        run: npm run test:integration --workspaces --if-present
+
       - name: Build all apps and packages
         # Turbo build — excludes mcp-server explicitly
         run: npx turbo run build --filter='!@moix197/mcp-server'
@@ -62,16 +69,19 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
+      - name: Check first-load JavaScript budget
+        run: npm run check:bundle
+
   vercel-build:
     name: Build (Vercel serverless mode)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22.x
           cache: 'npm'
@@ -99,18 +109,16 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22.x
           cache: 'npm'
 
-      # TODO: make blocking (drop continue-on-error) once the current high/critical prod advisories are fixed.
-      - name: Audit production dependencies (high/critical, non-blocking for now)
+      - name: Audit production dependencies (high/critical, blocking)
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
 
       - name: Audit report (moderate+, non-blocking)
         run: npm audit --audit-level=moderate

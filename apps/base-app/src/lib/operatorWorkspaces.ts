@@ -107,7 +107,7 @@ async function finishCreate(insertedItem: DataRecord, cfgForCat: ConfigMap[strin
         throw new Error("The created item has no _id.");
     }
     await runAccessMirroringHook("create", insertedItem, CATEGORY, cfgForCat, basicModels, undefined, undefined, configs).catch(
-        (err) => console.error(`Failed to run access mirroring hook for ${CATEGORY}:`, err),
+        (err: unknown) => console.error(`Failed to run access mirroring hook for ${CATEGORY}:`, err),
     );
     await broadcastItemEvent({
         event: "category:itemCreated",

@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { Suspense, useState, useCallback } from "react";
 import { uiStrings, useLocale } from "@moix197/i18n";
+import "@/config/languages";
 import InputText from "@moix197/forms/src/components/InputText";
 import {
     Card,
@@ -15,12 +16,17 @@ import {
 } from "@moix197/base-ui";
 import { HiOutlineMail } from "@react-icons/all-files/hi/HiOutlineMail";
 import { HiCheckCircle } from "@react-icons/all-files/hi/HiCheckCircle";
-import { isPwaStandaloneMode, toSafeRelativePath } from "@moix197/helpers";
 import {
+    isPwaStandaloneMode,
+    readPropertyStrict,
+    toSafeRelativePath,
+} from "@moix197/helpers";
+import {
+    Notification,
     NotificationContainer,
     useNotificationActions,
 } from "@moix197/notifications";
-import { heroData, featuresData } from "@/data/landing";
+import { brand, signInPanel } from "@moix197/product";
 import { PwaOAuthButton } from "@/components/auth/PwaOAuthButton";
 import { OtpInput } from "@/components/auth/OtpInput";
 
@@ -57,14 +63,17 @@ function LoginContent() {
                 }),
             });
 
-            const data = await response.json();
+            const data: unknown = await response.json();
 
             if (response.ok) {
                 setEmailSent(true);
             } else {
                 showNotification({
                     type: "error",
-                    message: data.message || "Failed to send magic link",
+                    message: String(
+                        readPropertyStrict(data, "message") ||
+                            "Failed to send magic link",
+                    ),
                 });
             }
         } catch {
@@ -93,14 +102,17 @@ function LoginContent() {
                 }),
             });
 
-            const data = await response.json();
+            const data: unknown = await response.json();
 
-            if (response.ok && data.ok) {
+            if (response.ok && readPropertyStrict(data, "ok")) {
                 router.push(callbackUrl);
             } else {
                 showNotification({
                     type: "error",
-                    message: data.message || "Invalid verification code",
+                    message: String(
+                        readPropertyStrict(data, "message") ||
+                            "Invalid verification code",
+                    ),
                 });
                 setOtpValue("");
             }
@@ -128,7 +140,7 @@ function LoginContent() {
             return (
                 <div className="text-center py-4">
                     <div className="flex justify-center mb-4">
-                        <HiOutlineMail className="h-12 w-12 text-blue-500" />
+                        <HiOutlineMail className="h-12 w-12 text-link" />
                     </div>
                     <h3 className="text-lg font-semibold mb-2">
                         {uiStrings.auth.enterYourCode[locale]}
@@ -161,7 +173,7 @@ function LoginContent() {
                     </p>
                     <SolidButton
                         onClick={handleTryDifferentEmail}
-                        className="!bg-transparent !text-blue-500 text-sm mt-4 hover:underline !p-0 !shadow-none"
+                        className="!bg-transparent !text-link text-sm mt-4 hover:underline !p-0 !shadow-none"
                     >
                         {uiStrings.auth.tryDifferentEmail[locale]}
                     </SolidButton>
@@ -183,11 +195,11 @@ function LoginContent() {
                 </p>
                 <p className="font-medium">{email}</p>
                 <p className="text-xs text-muted-foreground mt-3">
-                    {uiStrings.auth.linkExpiresIn24h[locale]}
+                    {uiStrings.auth.linkExpiresSoon[locale]}
                 </p>
                 <SolidButton
                     onClick={handleTryDifferentEmail}
-                    className="!bg-transparent !text-blue-500 text-sm mt-6 hover:underline !p-0 !shadow-none"
+                    className="!bg-transparent !text-link text-sm mt-6 hover:underline !p-0 !shadow-none"
                 >
                     {uiStrings.auth.tryDifferentEmail[locale]}
                 </SolidButton>
@@ -203,7 +215,7 @@ function LoginContent() {
                         <CardTitle className="text-2xl font-bold leading-tight">
                             {uiStrings.auth.welcomeBackTo[locale]}
                             <span className="block text-third text-3xl font-bold tracking-wide uppercase">
-                                TIMIOO
+                                {brand.name}
                             </span>
                         </CardTitle>
                         <CardDescription>
@@ -259,13 +271,13 @@ function LoginContent() {
             <div className="hidden md:flex items-center justify-center bg-primary px-8 py-12">
                 <div className="max-w-xl mx-auto w-full">
                     <h2 className="text-3xl lg:text-4xl font-bold text-secondary mb-4">
-                        {heroData.title}
+                        {signInPanel.title}
                     </h2>
                     <p className="text-secondary/60 text-base mb-8">
-                        {heroData.subtitle}
+                        {signInPanel.subtitle}
                     </p>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        {featuresData.features.map((feature, i) => {
+                        {signInPanel.features.map((feature, i) => {
                             const Icon = feature.icon;
                             return (
                                 <div
@@ -294,6 +306,7 @@ function LoginContent() {
 export default function LoginPage() {
     return (
         <NotificationContainer>
+            <Notification />
             <Suspense fallback={<div>Loading...</div>}>
                 <LoginContent />
             </Suspense>

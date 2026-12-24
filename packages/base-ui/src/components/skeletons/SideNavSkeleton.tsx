@@ -64,7 +64,7 @@ function SideNavSkeleton({ className = "", title }: SideNavSkeletonProps) {
             {/* Navigation skeleton - 7 items with icons */}
             <SidebarContent className="h-full py-3 px-2">
                 <SidebarMenu className="gap-0.5">
-                    {[...Array(7)].map((_, i) => (
+                    {Array.from({ length: 7 }).map((_, i) => (
                         <SidebarMenuSkeleton key={i} showIcon />
                     ))}
                 </SidebarMenu>

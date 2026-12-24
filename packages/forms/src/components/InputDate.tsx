@@ -84,7 +84,10 @@ function InputDate({
             if (typeof value === "string") {
                 // If it's an ISO string (YYYY-MM-DD), parse it as UTC at noon to avoid timezone shifts
                 if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-                    const [year, month, day] = value.split("-").map(Number);
+                    // The regex above guarantees three numeric parts.
+                    const [year = NaN, month = NaN, day = NaN] = value
+                        .split("-")
+                        .map(Number);
                     dateValue = new Date(
                         Date.UTC(year, month - 1, day, 12, 0, 0),
                     );

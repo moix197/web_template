@@ -92,7 +92,8 @@ describe("comp expiry", () => {
             expect.objectContaining({
                 category: "subscriptions",
                 customUpdateField: { $set: expect.objectContaining({ status: "cancelled" }) },
-                filterValues: { tenantId: SYSTEM, status: "active" }, // pinned + compare-and-set on the status read
+                // pinned + compare-and-set on the status and end dates read
+                filterValues: { tenantId: SYSTEM, status: "active", cancelAt: null, "meta.compedBy.until": UNTIL },
             }),
         );
     });

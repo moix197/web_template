@@ -1,4 +1,4 @@
-import { roleHasAnyGlobalVisibility } from "@moix197/helpers";
+import { roleHasGlobalVisibilityForCategory } from "@moix197/helpers";
 import { hasUserMembership } from "@moix197/helpers/src/membershipOperations";
 import { idToString } from "@moix197/helpers/src/objectId";
 import type { ModelRegistry } from "@moix197/helpers/src/types/modelTypes";
@@ -24,7 +24,7 @@ function getItemTenantId(
  *
  * This function implements a multi-layer permission check:
  * 0. Tenant match - the item must belong to `tenantId` (no bypass skips this)
- * 1. Tenant owner bypass - owners always have full access
+ * 1. Global visibility bypass - the role sees every item of this category
  * 2. Item creator bypass - creators always have access to their items
  * 3. Membership check - user must have membership to the item
  *
@@ -67,8 +67,8 @@ export async function checkUpdatePermission({
         return false;
     }
 
-    // Bypass 1: Tenant owner always has full access (registry-based check)
-    if (roleHasAnyGlobalVisibility(userRole, industry)) {
+    // Bypass 1: the role has `globalVisibility` for this category (owners: all)
+    if (roleHasGlobalVisibilityForCategory(userRole, industry, category)) {
         return true;
     }
 

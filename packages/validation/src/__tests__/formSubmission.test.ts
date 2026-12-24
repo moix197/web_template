@@ -131,7 +131,7 @@ describe("bulkValidate", () => {
             { meta: { validation: "object", required: true } }
         );
         expect(result).toHaveLength(1);
-        expect(result[0].result[0].message).toContain("nesting too deep");
+        expect(result[0]!.result[0]!.message).toContain("nesting too deep");
     });
 
     it("validates nested fields via dot notation", () => {
@@ -612,7 +612,7 @@ describe("object validation rule limits", () => {
     it("user-submitted object: depth 4 fails with the default limit", () => {
         const result = bulkValidate({ meta: depth4 }, { meta: { validation: "object", required: true } });
         expect(result).toHaveLength(1);
-        expect(result[0].result[0].message).toContain("nesting too deep (max 3 levels)");
+        expect(result[0]!.result[0]!.message).toContain("nesting too deep (max 3 levels)");
     });
 
     it("user-submitted object: arrays are still rejected", () => {

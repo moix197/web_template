@@ -103,14 +103,14 @@ function writePath(row: Row, path: string, value: unknown): void {
         }
         target = target[key] as Row;
     }
-    target[keys[keys.length - 1]] = value;
+    target[keys[keys.length - 1]!] = value;
 }
 
 function unsetPath(row: Row, path: string): void {
     const keys = path.split(".");
     const parent = readPath(row, keys.slice(0, -1).join("."));
     const holder = keys.length === 1 ? row : parent;
-    if (isRecord(holder)) delete holder[keys[keys.length - 1]];
+    if (isRecord(holder)) delete holder[keys[keys.length - 1]!];
 }
 
 /** `$addToSet` equality: whole documents compare by content (like Mongo), scalars like filters. */

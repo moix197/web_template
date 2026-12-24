@@ -9,18 +9,27 @@ interface MockQueueInstance {
     close: Mock;
 }
 
-const { mockQueueAdd, mockQueueInstances, mockRedisConnection, mockGetJobs } = vi.hoisted(() => {
+const { mockQueueAdd, mockUpsertJobScheduler, mockQueueInstances, mockRedisConnection, mockGetJobs } = vi.hoisted(() => {
     const mockQueueAdd = vi.fn().mockResolvedValue({});
+    const mockUpsertJobScheduler = vi.fn().mockResolvedValue({});
     const mockGetJobs = vi.fn().mockResolvedValue([]);
     const mockQueueInstances: MockQueueInstance[] = [];
     const mockRedisConnection = {};
-    return { mockQueueAdd, mockQueueInstances, mockRedisConnection, mockGetJobs };
+    return { mockQueueAdd, mockUpsertJobScheduler, mockQueueInstances, mockRedisConnection, mockGetJobs };
 });
 
 vi.mock("bullmq", () => {
     // Use a real function so `new Queue(...)` works
     function MockQueue(name: string, opts: unknown) {
-        const instance = { name, opts, add: mockQueueAdd, getJobs: mockGetJobs, close: vi.fn().mockResolvedValue(undefined) };
+        const instance = {
+            name,
+            opts,
+            add: mockQueueAdd,
+            upsertJobScheduler: mockUpsertJobScheduler,
+            getBackend: () => ({ getJobSchedulersRange: vi.fn().mockResolvedValue([]), isJobScheduler: vi.fn() }),
+            getJobs: mockGetJobs,
+            close: vi.fn().mockResolvedValue(undefined),
+        };
         mockQueueInstances.push(instance);
         return instance;
     }
@@ -73,7 +82,7 @@ describe("QueueManager — registerQueue & lazy registration", () => {
 
         const newInstances = mockQueueInstances.slice(countBeforeRegister);
         expect(newInstances).toHaveLength(1);
-        expect(newInstances[0].name).toBe("test_queue");
+        expect(newInstances[0]!.name).toBe("test_queue");
         expect(QueueManager.getQueue("test_queue")).toBeDefined();
     });
 
@@ -108,10 +117,10 @@ describe("QueueManager — registerQueue & lazy registration", () => {
         await QueueManager.addRecurringJob("recurring_queue", "cron-job", { tenantId: "t1" }, "0 * * * *");
 
         expect(QueueManager.getQueue("recurring_queue")).toBeDefined();
-        expect(mockQueueAdd).toHaveBeenCalledWith(
+        expect(mockUpsertJobScheduler).toHaveBeenCalledWith(
             "cron-job",
-            { tenantId: "t1" },
-            expect.objectContaining({ repeat: { pattern: "0 * * * *" } }),
+            { pattern: "0 * * * *", tz: "UTC" },
+            expect.objectContaining({ data: { tenantId: "t1" } }),
         );
     });
 
@@ -187,6 +196,6 @@ describe("QueueManager.getJobsByQueue — admin listing redaction", () => {
         const serialized = JSON.stringify(summary);
         expect(serialized).not.toContain("SECRET_MARKER");
         expect(serialized).not.toContain("user@example.com");
-        expect(summary.data).toEqual(expect.objectContaining({ jobType: "verification" }));
+        expect(summary!.data).toEqual(expect.objectContaining({ jobType: "verification" }));
     });
 });

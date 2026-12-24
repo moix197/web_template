@@ -120,13 +120,13 @@ const mockPipelineConfig: AiEmailPipelineConfig = {
     autoDraftIntents: ["inquiry", "booking_request", "follow_up", "payment_question", "rescheduling"],
     skipIntents: ["spam", "vendor_outreach", "calendar_invite", "newsletter", "unrelated"],
     contextCategories: {
-        weddings: {
-            inquiry: ["contacts", "weddings"],
-            booking_request: ["contacts", "weddings", "tasks"],
+        workshop: {
+            inquiry: ["contacts", "repairs"],
+            booking_request: ["contacts", "repairs", "tasks"],
         },
     },
     toneInstructions: {
-        weddings: "Respond warmly and professionally.",
+        workshop: "Respond warmly and professionally.",
     },
 };
 
@@ -219,8 +219,8 @@ type TenantFixture = { _id: string; name?: string; industry?: string; businessNa
 function makeTenant(overrides: Partial<TenantFixture> = {}): TenantFixture {
     return {
         _id: TENANT_ID,
-        name: "Smith Wedding Co",
-        industry: "weddings",
+        name: "Smith Repair Co",
+        industry: "workshop",
         ...overrides,
     };
 }
@@ -870,7 +870,7 @@ describe("runContextBuild", () => {
             .mockResolvedValueOnce([draft])
             .mockResolvedValueOnce(makeEmail())
             .mockResolvedValueOnce([makeTenant()])
-            .mockResolvedValueOnce([{ content: "Always mention our wedding packages", status: "active" }]); // aiContexts
+            .mockResolvedValueOnce([{ content: "Always mention our repair packages", status: "active" }]); // aiContexts
 
         vi.mocked(buildContext).mockResolvedValue(contextData);
 
@@ -881,7 +881,7 @@ describe("runContextBuild", () => {
                 customUpdateField: expect.objectContaining({
                     $set: expect.objectContaining({
                         contextSnapshot: expect.objectContaining({
-                            aiContextContent: "Always mention our wedding packages",
+                            aiContextContent: "Always mention our repair packages",
                         }),
                     }),
                 }),
@@ -1009,7 +1009,7 @@ describe("runDraftGeneration", () => {
     });
 
     function sentBody(): string {
-        const [params] = vi.mocked(generateDraft).mock.calls[0];
+        const [params] = vi.mocked(generateDraft).mock.calls[0]!;
         return params.email.body;
     }
 
@@ -1038,9 +1038,9 @@ describe("runDraftGeneration", () => {
         await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
 
         const [kept, marker] = sentBody().split("\n\n[Message truncated");
-        expect(kept.length).toBeLessThanOrEqual(2000);
-        expect(kept.endsWith("word")).toBe(true);
-        expect(marker).toContain(`first ${kept.length} of ${longBody.trim().length} characters`);
+        expect(kept!.length).toBeLessThanOrEqual(2000);
+        expect(kept!.endsWith("word")).toBe(true);
+        expect(marker).toContain(`first ${kept!.length} of ${longBody.trim().length} characters`);
     });
 
     // Only deduplicated MIME types are stored (no filenames / disposition), which cannot
@@ -1128,7 +1128,7 @@ describe("runDraftGeneration", () => {
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([draft])
             .mockResolvedValueOnce(makeEmail())
-            .mockResolvedValueOnce([makeTenant({ industry: "weddings" })]);
+            .mockResolvedValueOnce([makeTenant({ industry: "workshop" })]);
 
         vi.mocked(generateDraft).mockResolvedValue({
             draftReply: "Reply",
@@ -1477,7 +1477,7 @@ describe("runValidation", () => {
         const set = readyCall![0].customUpdateField.$set;
         expect(set.draftReply).toBe("Hi Ana,\nThanks for your message.");
         expect(set.policyViolations).toEqual([expect.stringContaining("untrusted_marker_in_reply: ")]);
-        expect(vi.mocked(validateResponse).mock.calls[0][0].response).toBe("Hi Ana,\nThanks for your message.");
+        expect(vi.mocked(validateResponse).mock.calls[0]![0].response).toBe("Hi Ana,\nThanks for your message.");
     });
 
     it("leaves a draft without marker lines untouched", async () => {
@@ -1652,7 +1652,7 @@ describe("runValidation", () => {
 
             await runValidation(makeJobData({ type: "AI_VALIDATE", draftId: DRAFT_ID }), deps);
 
-            const payload = vi.mocked(QueueManager.addJob).mock.calls[0][2];
+            const payload = vi.mocked(QueueManager.addJob).mock.calls[0]![2];
             expect(payload).not.toHaveProperty("userContext.senderId");
             expect(payload).toHaveProperty("userContext.tenantId", TENANT_ID);
         });
@@ -2794,9 +2794,9 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
 
         await runClassification(makeJobData(), deps);
 
-        const [input] = vi.mocked(classifyIntent).mock.calls[0];
+        const [input] = vi.mocked(classifyIntent).mock.calls[0]!;
         const [kept, marker] = input.body.split("\n\n[Message truncated");
-        expect(kept.length).toBeLessThanOrEqual(mockAiConfig.classifyMaxBodyChars);
+        expect(kept!.length).toBeLessThanOrEqual(mockAiConfig.classifyMaxBodyChars);
         expect(marker).toContain("of 2999 characters");
         expect(input.subject).toHaveLength(MAX_PROMPT_SUBJECT_CHARS);
     });
@@ -2807,7 +2807,7 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
         const contextSnapshot: ContextData = {
             ...makeContextData(),
             contactInfo: { email: "client@example.com", name: "Client" },
-            categories: [{ category: "weddings", items: [{ notes: "n".repeat(400) }] }],
+            categories: [{ category: "repairs", items: [{ notes: "n".repeat(400) }] }],
             threadHistory: Array.from({ length: 5 }, (_, i) => ({
                 subject: `Earlier ${i}`,
                 from: "client@example.com",
@@ -2823,7 +2823,7 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
 
         await runDraftGeneration(makeJobData({ type: "AI_GENERATE_DRAFT", draftId: DRAFT_ID }), deps);
 
-        const [params] = vi.mocked(generateDraft).mock.calls[0];
+        const [params] = vi.mocked(generateDraft).mock.calls[0]!;
         expect(draftPromptChars(params)).toBeLessThanOrEqual(8000);
         expect(params.contextData.threadHistory.length).toBeLessThan(5);
         expect(params.contextData.categories).toEqual(contextSnapshot.categories);
@@ -2833,7 +2833,7 @@ describe("prompt size budget (AI_LLM_MAX_INPUT_CHARS) and leak-check sources", (
     it("fails the draft without spending LLM budget when even the fixed prompt does not fit", async () => {
         process.env.AI_LLM_MAX_INPUT_CHARS = "8000";
         const deps = makeDeps({
-            pipelineConfig: { ...mockPipelineConfig, toneInstructions: { weddings: "t".repeat(9000) } },
+            pipelineConfig: { ...mockPipelineConfig, toneInstructions: { workshop: "t".repeat(9000) } },
         });
         vi.mocked(deps.getDataFromDb)
             .mockResolvedValueOnce([makeDraft({ status: "building_context", contextSnapshot: makeContextData() })])

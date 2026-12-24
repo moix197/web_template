@@ -110,7 +110,7 @@ describe("readMaxBodyCharsEnv (deprecated AI_MAX_BODY_CHARS fallback)", () => {
 describe("truncateBodyText", () => {
     it("can cut below the configurable minimum (prompt budget) and to nothing", () => {
         const out = truncateBodyText("word ".repeat(100), 50);
-        expect(out.split("\n\n[")[0].length).toBeLessThanOrEqual(50);
+        expect(out.split("\n\n[")[0]!.length).toBeLessThanOrEqual(50);
         expect(truncateBodyText("abc", 0)).toBe("\n\n[Message truncated: only the first 0 of 3 characters are shown.]");
         expect(truncateBodyText("abc", 3)).toBe("abc");
     });

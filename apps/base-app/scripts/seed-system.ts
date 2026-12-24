@@ -15,7 +15,7 @@
 // Load environment variables FIRST, before any other imports
 import * as dotenv from "dotenv";
 import * as path from "path";
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { connectToDatabase, setDatabaseConfig } from "@moix197/db/server";
 import { createDefaultSystemBootstrapDeps, runSystemBootstrap } from "../src/lib/systemBootstrap";
@@ -32,6 +32,7 @@ function assertRequiredEnv(): void {
 async function main() {
     try {
         assertRequiredEnv();
+        // Present: `assertRequiredEnv` exits otherwise.
         setDatabaseConfig(process.env.DB_NAME as string);
         await connectToDatabase();
 

@@ -193,8 +193,9 @@ function functionKind(value: string): FunctionKind {
     let kind: FunctionKind = "math";
     const names = new RegExp(FUNCTION_NAME.source, "g");
     for (let match = names.exec(value); match !== null; match = names.exec(value)) {
-        if (SUBSTITUTION_FUNCTIONS.has(match[1])) return "substitution";
-        if (match[1] !== "" && !MATH_FUNCTIONS.has(match[1])) kind = "other";
+        const name = match[1] ?? ""; // the group always participates
+        if (SUBSTITUTION_FUNCTIONS.has(name)) return "substitution";
+        if (name !== "" && !MATH_FUNCTIONS.has(name)) kind = "other";
     }
     return kind;
 }
@@ -286,7 +287,9 @@ function countFontPrefixTokens(tokens: string[]): number {
     const seen = new Set<FontPrefixKind>();
     let index = 0;
     while (index < tokens.length && index < MAX_FONT_PREFIX_TOKENS) {
-        const kind = fontPrefixKind(tokens[index]);
+        const token = tokens[index];
+        if (token === undefined) break; // unreachable: index < tokens.length
+        const kind = fontPrefixKind(token);
         if (kind === null) break;
         if (kind !== "normal" && seen.has(kind)) return -1;
         seen.add(kind);
@@ -345,7 +348,9 @@ function overCapFontShorthand(value: string): FontSizeValue {
     const tokens = value.slice(0, MAX_FONT_SHORTHAND_CHARS).split(" ");
     const prefixCount = countFontPrefixTokens(tokens);
     if (prefixCount === -1 || prefixCount >= tokens.length) return "inherit";
-    return parseFontSize(tokens[prefixCount].split("/", 1)[0]) === "zero" ? "zero" : "inherit";
+    // tokens[prefixCount] exists: 0 <= prefixCount < tokens.length
+    const size = tokens[prefixCount]?.split("/", 1)[0];
+    return size !== undefined && parseFontSize(size) === "zero" ? "zero" : "inherit";
 }
 
 /**
@@ -368,7 +373,7 @@ function parseFontShorthand(value: string): FontSizeValue | null {
     const prefixCount = countFontPrefixTokens(prefixTokens);
     if (prefixCount === -1) return null;
     const [sizeAndLineHeight, ...families] = prefixTokens.slice(prefixCount).join(" ").replace(/ ?\/ ?/g, "/").split(" ");
-    const [size, lineHeight, ...extraSlashes] = (sizeAndLineHeight ?? "").split("/");
+    const [size = "", lineHeight, ...extraSlashes] = (sizeAndLineHeight ?? "").split("/");
     if (size === "" || INHERITING_KEYWORDS.has(size) || size === "initial" || extraSlashes.length > 0) return null;
     if (lineHeight !== undefined && !isValidLineHeight(lineHeight)) return null;
     if (!hasValidFontFamilies(families)) return null;
@@ -639,7 +644,7 @@ const LINE_BREAK_TAGS = ["br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "
  */
 function plainTextOptions(): sanitizeHtml.IOptions {
     const stack: ElementState[] = [ROOT_STATE];
-    const current = (): ElementState => stack[stack.length - 1];
+    const current = (): ElementState => stack[stack.length - 1] ?? ROOT_STATE; // the stack is never empty
     return {
         allowedTags: LINE_BREAK_TAGS,
         allowedAttributes: {},

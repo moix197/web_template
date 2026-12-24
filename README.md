@@ -4,34 +4,134 @@
 
 **A data-driven Next.js monorepo that auto-generates CRUD operations, forms, and UI components from simple configuration files.**
 
-## 🚀 Quick Start_
+## 🚀 Quick Start
+
+**With Docker (nothing else to install).** MongoDB, Redis and a local inbox are included. Create `.env` in the repo root:
 
 ```bash
-npm install     # Install dependencies
-npm run dev     # Start development server
-npm run build   # Build for production
+APP_SECRET=<output of: openssl rand -hex 32>
+SYSTEM_OWNER_EMAIL=you@example.com   # your address: the first sign-in owns the system
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see your app.
+Then run `docker compose up`, open [http://localhost:3000](http://localhost:3000), sign in with that address and click the link that arrives in the local inbox at [http://localhost:8025](http://localhost:8025). Details: [Docker Deployment](#-docker-deployment).
 
-**Requirements:** Node >= 20.19 (the repo pins Node 22 in `.nvmrc`) and MongoDB server >= 4.2 (Docker and tests use 7.0), both required by Mongoose 9 / MongoDB driver 7. Mongoose 9 hooks take no `next` callback: a `pre` hook returns (or awaits) to continue and throws to fail; `apps/base-app/src/__tests__/mongooseHooksNoNext.test.ts` fails on any `.pre(..., function (next` in source. Update pipelines (`updateOne(filter, [ ... ])`) are refused unless the query passes `{ updatePipeline: true }`.
+**With Node (hot reload).** You need a MongoDB **replica set** (transactions do not work without one) and a way to send the sign-in email. Both can run in Docker:
+
+```bash
+docker run -d --name web-template-mongo -p 127.0.0.1:27017:27017 mongo:7.0 --replSet rs0
+docker exec web-template-mongo mongosh --quiet --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'localhost:27017'}]})"
+docker run -d --name web-template-mail -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.1
+```
+
+If `mongosh` cannot connect yet, wait a few seconds and repeat the second command. Create `apps/base-app/.env.local`:
+
+```bash
+DB_CONN_STRING=mongodb://localhost:27017/?replicaSet=rs0
+DB_NAME=web_template
+APP_SECRET=<output of: openssl rand -hex 32>   # derives the session secret and the other internal ones
+SYSTEM_OWNER_EMAIL=you@example.com
+NEXTAUTH_URL=http://localhost:3000
+BASE_URL=http://localhost:3000
+SMTP_URL=smtp://localhost:1025
+EMAIL_FROM=no-reply@localhost
+NEXT_PUBLIC_REALTIME_WS_URL=http://localhost:4001
+REALTIME_URL=http://localhost:4001
+ENABLE_QUEUE_WORKERS=false                     # no Redis needed
+```
+
+```bash
+npm ci            # Install dependencies
+npm run dev:app   # App on :3000 and realtime server on :4001
+npm run build     # Build for production
+```
+
+`npm run dev` does the same but first starts a local Redis with `docker-compose`; use it with `ENABLE_QUEUE_WORKERS=true` and `REDIS_HOST=localhost`. Every variable is listed in [Environment Variables](#️-environment-variables).
+
+**Requirements:** Node >= 22.22.2 (the repo pins Node 22 in `.nvmrc`) and MongoDB server >= 4.2 (Docker and tests use 7.0), both required by Mongoose 9 / MongoDB driver 7. Mongoose 9 hooks take no `next` callback: a `pre` hook returns (or awaits) to continue and throws to fail; `apps/base-app/src/__tests__/mongooseHooksNoNext.test.ts` fails on any `.pre(..., function (next` in source. Update pipelines (`updateOne(filter, [ ... ])`) are refused unless the query passes `{ updatePipeline: true }`.
+
+**Toolchain:** TypeScript `~6.0.3` (tilde because `typescript-eslint`, pulled by `eslint-config-next`, peers `<6.1.0`). No tsconfig uses the options 6.0 deprecates (`baseUrl`, `moduleResolution: "node"`) or `ignoreDeprecations`: `paths` are relative to their tsconfig, the emitted Node app (`apps/mcp-server`) uses `nodenext`, the rest `bundler`. `tsconfig.base.json` (and `packages/ai`) set `types: ["node"]`, and the base sets `noUncheckedSideEffectImports: false`, keeping the pre-6.0 behaviour. TypeScript 7 (Go-native compiler) is skipped until its JS API is stable (Next.js builds use it) and `typescript-eslint` accepts it.
 
 ## 📁 Project Structure
 
 ```
 ├── apps/
-│   └── base-app/           # Main Next.js application
+│   ├── base-app/               # Main Next.js application
+│   └── mcp-server/             # MCP server that describes this codebase to AI tools
 └── packages/
-    ├── auth/               # Authentication system
-    ├── dashboard/          # Dashboard functionality
-    ├── db/                 # Database operations
-    ├── validation/         # Form validation
-    ├── payments/           # Payment integrations
-    ├── queue/              # BullMQ job queue system
-    ├── mailer/             # Email service (SES + queue)
-    ├── base-ui/            # Core UI components
-    └── helpers/            # Shared utilities
+    ├── ai/                    # LLM client
+    ├── ai-email/              # AI email drafts
+    ├── base-dashboard/        # @moix197/dashboard: dashboard UI
+    ├── base-ui/               # Core UI components
+    ├── book/                  # Book editor
+    ├── db/                    # Database operations
+    ├── email-integrations/    # Gmail connection
+    ├── filex_explorer/        # @moix197/file_explorer: file explorer and storage
+    ├── forms/                 # Forms
+    ├── helpers/               # Shared utilities (frontend and backend)
+    ├── i18n/                  # Translations
+    ├── mailer/                # Email service (SES or SMTP, queue)
+    ├── next-server/           # API route handler and middleware
+    ├── next-ui/               # Next.js UI components
+    ├── notifications/         # Notifications
+    ├── observability/         # Logging, metrics, circuit breaker
+    ├── payments/              # Payment integrations
+    ├── pdf_handler/           # PDF handling
+    ├── product/               # App-owned: brand, colours, navigation, texts (see "Product folder")
+    ├── queue/                 # Background jobs (BullMQ or inline)
+    ├── rate-limit/            # Rate limiting
+    ├── realtime-server/       # Socket.io server (separate process)
+    ├── server-helpers/        # Backend-only utilities
+    ├── test-utils/            # Test database, fixtures and mocks
+    ├── text_editor/           # @moix197/text-editor: rich text editor
+    ├── validation/            # Form validation
+    ├── web_auth/              # @moix197/auth: authentication
+    └── workspaces/            # Workspaces
 ```
+
+A folder is imported as `@moix197/<folder>` unless its comment gives another name.
+
+## 🧩 Product folder
+
+Everything that makes this app a particular product lives in four reserved folders. An app built on this template edits only these; the template never edits them once apps exist, so updates merge without conflicts.
+
+| To change | Edit |
+| --- | --- |
+| Name, tab title, description, browser bar colours, colour of emails | `packages/product/brand.ts` |
+| Page colours, light and dark; quick menu, message box and sign-in links | `packages/product/theme.css` |
+| Menu, footer and social links of the public pages | `packages/product/navigation.ts` |
+| Landing page texts (they mention the name too) | `packages/product/landing.ts`, `faq.tsx` |
+| Text next to the sign-in form | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
+| Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
+| Icons (keep the file names) and own images | `apps/base-app/public/product/` |
+| Industries with their categories, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
+| Data models, roles, recurring jobs, migrations, paid plans, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
+| Response headers, stricter content security policy | `packages/product/headers.mjs` |
+| Own API routes | `apps/base-app/src/app/api/product/` (see its README) |
+
+Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
+
+- **Core** (only `apps/`, so no package cycles appear) reads only `@moix197/product`, `/server`, `/headers` and `/theme.css`, never a file deeper inside. The shapes it expects are the `Product…` types in `@moix197/helpers` (`packages/helpers/src/types/productTypes.ts`), where every setting is explained.
+- **Product code** imports core packages by their entry points (`@moix197/base-ui`, `@moix197/i18n/server`), plus `@/lib/siteUrl`, `@/lib/customApiHandler` and `@/lib/workspaceItems`. Nothing else from `@/`.
+- **Nothing secret:** everything `packages/product/index.ts` exports can reach the browser; `server.ts` cannot (`productServerOnly.test.ts`). Secrets themselves stay in environment variables.
+- **New settings are optional.** When core adds a setting or a colour, it supplies a default, so an existing app keeps working untouched. For a colour: `var(--new-colour, <default>)`.
+
+`SYSTEM_TENANT_NAME`, when set, still replaces the brand name in the sign-in email and the branded email layout. An industry's own `branding` still replaces the name and colour inside its workspaces.
+
+**What the settings can and cannot do.** Every setting is optional; without it the app is as core makes it. A setting that is wrong stops startup with a message naming the file and the entry.
+
+- **Industries** get their own collections and the owner, member and viewer roles. Write the options of a select as `{ value, name }`: a plain text is accepted but shows blank. Core builds each data model from the forms; list `models` in `server.ts` for fields it cannot build (lists, nested values). A key core uses is refused.
+- **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, or add simple fields (list sections keep core's texts). They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
+- **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, tasks, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; add `notifications:read` for the bell). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. What it does not list is refused.
+- **Jobs** run on their own queue with both queue drivers, in UTC, on a five-part cron schedule. With `QUEUE_DRIVER=inline` each time slot runs once across instances. Write them so that running twice does no harm.
+- **Migrations** run once per database after core's, with ids like `product-2026-01-31-what-it-does`. See "Database migrations".
+- **Plans** replace core's example paid plan; `FREE` always exists. Each start creates the listed plans whose code is missing, also in an existing database, and never changes one that exists: change it in the dashboard. A plan deleted there comes back while it is listed, and one no longer listed stays. With `SYSTEM_TENANT_ID` set, nothing is created.
+- **Headers and environment rules** add to core's or tighten them; core's security headers and required variables stay.
+- **API routes** answer 404 until they are listed in `settings.ts`, and need sign-in, a workspace and a permission. A test fails when one forgets.
+- **Jobs, migrations, category hooks and direct database calls are trusted code:** nothing limits them to one workspace. Put `tenantId` in every read and write.
+
+**Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
+
+**Tests.** Core's tests run with a small neutral example app (`apps/base-app/src/__tests__/exampleApp/`: a `workshop` with repairs, appointments and inspections, and an empty `kiosk`) in place of what the app set, so an app that adds, changes or removes industries keeps them green. A core test uses the example's names, never the app's. The app's own tests go in `apps/base-app/src/__tests__/product/` (today weddings, gyms and Timioo; database tests in `integration/product/`). `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -92,6 +192,16 @@ const projects = {
 -   ✅ Dashboard UI with create/edit forms
 -   ✅ Data validation and security checks
 -   ✅ Search, filter, and pagination
+
+### 3. How a Dashboard Page Loads
+
+When a browser opens a `/dashboard` page, the server sends it with its data already in the HTML, so nothing has to be requested before the content shows:
+
+1. `app/dashboard/layout.tsx` calls `preloadDashboard()` (`src/lib/dashboardPreload.ts`) with the request's headers. It reads the session, workspaces, role-filtered configs, membership, preferences, notifications and the lists of the page itself (home widgets, or the first page of a category list without URL params).
+2. Every read goes **through the real API route handler** with the user's own cookie, so access checks and field filtering are the API's; never query the database here. The URL only selects among the workspaces the API returned for that user. Nothing is cached between requests.
+3. `DashboardShell` starts its providers from that result (`DashboardPageSeed`). From then on the client data layer works as always: edits, live updates, workspace switches and in-app navigation fetch from the API.
+
+A read that is denied, fails or is slow (`ESSENTIALS_DEADLINE_MS`, `LISTS_GRACE_MS`) is left out and the browser requests it as usual. Only the home and plain list pages are rendered on the server; other pages get the data around them and render in the browser. Code in those rendered pages must give the same first render on the server and in the browser: no `localStorage`, `window` or browser-locale formatting outside effects.
 
 ## 🔧 Advanced Features
 
@@ -390,11 +500,11 @@ export default defineIndustry({
 - The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
 - The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses`, `applied_addons` and `applied_deliverables` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
 
-**Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). No `fieldPermissions`, no `globalVisibility`:
+**Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). Only `owner` has `globalVisibility` and field limits:
 
 | Role (rank) | Permissions |
 |---|---|
-| `owner` (100) | `["*"]` |
+| `owner` (100) | `["*"]`, but on an incoming email only `mailboxStatus` and on an AI draft only `editedReply` and `status` can be changed |
 | `member` (50) | `<own>:create`, `<own>:read`, `<own>:update` for each own category, `tenants:read`, `userTenants:read`, `userPreferences:*` |
 | `viewer` (10) | `<own>:read` for each own category, `tenants:read`, `userPreferences:*` |
 
@@ -447,7 +557,7 @@ export default defineIndustry({
   3. It is idempotent on retry: when the derived slug belongs to a workspace in the same industry where the caller holds an active `owner` membership, it returns that workspace with `created: false`; any other workspace with that slug is **409** `errors.workspaceSlugTaken`. Both checks run before any insert.
   4. Open the workspace, go to **Manage workspace** and invite the client as `owner` through the existing invite flow. The operator stays an owner member.
 - **Derived-key warning per feature.** `warnIfDerivedKeyUsedByEnabledFeatures(env, log?)` (`apps/base-app/src/config/env/rules/features.ts`) calls app-secret's `warnIfDerivedEncryptionKeyInUse` with the enabled features among `billing`, `payments` and `gmail`, read from the given env only (`featuresUsingEncryptionKey(env)` via `deploymentFeaturesFromEnv`; `null` on an invalid `ENABLED_INDUSTRIES`, which falls back to the generic warning). `instrumentation.ts` (Node.js, not `next build`) runs `const warned = warnIfDerivedKeyUsedByEnabledFeatures(process.env)` then `reportAppSecretStatus(process.env, console, { derivedKeyWarning: !warned })`, so a derived pair logs exactly one warning: feature-named when an enabled feature uses the pair, otherwise the generic one as before. A rejected `APP_SECRET` logs only its error; an explicit pair logs nothing.
-- **Branding.** An entry may declare `branding: { appName?, logo?, primaryColor? }` (`apps/base-app/src/industries/_core/defineIndustry.ts`; `resolveBranding(entry)` in the client-safe `_core/branding.ts` merges per field over `DEFAULT_BRANDING` = `{ appName: "Timioo" }`). `primaryColor` must be a hex colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) and `logo` a site-relative path with a single leading `/` (e.g. `/brands/acme.svg`, served from `public/`); a name longer than 60 characters or an unsafe colour or logo is dropped and that field falls back to the default. `GET /api/getFilteredConfigs` returns the resolved `branding` (already membership-gated), `DashboardContext` exposes it through `useDashboardRoot()`, `app/dashboard/layout.tsx` feeds it to `SideNav` (title and logo), and `BrandingSyncer` sets `document.title` (only for a non-default `appName`; default branding keeps the root metadata title) and overrides `--color-third-dark` (the variable `SolidButton`'s default variant uses), restoring both on a workspace switch with no reload. Industries without `branding` keep the "Timioo" shell. **The PWA manifest, landing pages and emails stay global**: the manifest is fetched per origin with no workspace, so a shared host cannot brand installs per workspace; a dedicated client deployment edits `app/manifest.ts`. Server-rendered per-workspace titles are out of scope (they would need a slug lookup outside the membership gate).
+- **Branding.** An entry may declare `branding: { appName?, logo?, primaryColor? }` (`apps/base-app/src/industries/_core/defineIndustry.ts`; `resolveBranding(entry)` in the client-safe `_core/branding.ts` merges per field over `DEFAULT_BRANDING`, the app name in `packages/product/brand.ts`). `primaryColor` must be a hex colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) and `logo` a site-relative path with a single leading `/` (e.g. `/brands/acme.svg`, served from `public/`); a name longer than 60 characters or an unsafe colour or logo is dropped and that field falls back to the default. `GET /api/getFilteredConfigs` returns the resolved `branding` (already membership-gated), `DashboardContext` exposes it through `useDashboardRoot()`, `app/dashboard/layout.tsx` feeds it to `SideNav` (title and logo), and `BrandingSyncer` sets `document.title` (only for a non-default `appName`; default branding keeps the root metadata title) and overrides `--color-third-dark` (the variable `SolidButton`'s default variant uses), restoring both on a workspace switch with no reload. Industries without `branding` keep the app name from `packages/product/brand.ts`. **The PWA manifest, landing pages and emails stay global**: the manifest is fetched per origin with no workspace, so a shared host cannot brand installs per workspace; a dedicated client deployment edits `packages/product/brand.ts`. Server-rendered per-workspace titles are out of scope (they would need a slug lookup outside the membership gate).
 
 ### Dynamic Value Interpolation
 
@@ -1266,9 +1376,9 @@ These fields continue to work but new code should use the `dates` array for indu
 
 ### Built-in Security
 
--   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 30 minutes (`MAGIC_LINK_TTL_MINUTES`; the OTP code shares the same lifetime), and a successful sign-in (link or OTP) revokes the email's other pending links / codes (best effort). Every sign-in path (magic link, OTP, Google) finds the user through one resolver (`apps/base-app/src/lib/userAccountResolver.ts`): the normalised email (trim + lowercase) first, then a case-insensitive match for rows stored before normalisation: one match is used and its `account` rewritten lowercase, several matches **refuse the sign-in** (logged with the user ids; fix them by hand), none creates the user lowercase (`users.account` has `lowercase` + `trim`). `npm run users:normalize-accounts` (in `apps/base-app`, dry run by default, `-- --apply` to rewrite the non-colliding rows) reports mixed-case accounts and collisions (user ids and normalised addresses only). An exact (lowercase) hit is also checked for a case-insensitive twin (a legacy `Bob@X.com` beside `bob@x.com`) and refused the same way; that is one extra regex query per sign-in (run by the `signIn` callback; the `jwt` callback's lookup right after it skips the check), so once the script reports 0 collisions and 0 rewrites set `AUTH_LEGACY_ACCOUNT_CHECK=off` (default on: any other value keeps the check; new rows are always stored lowercase, so no twin can appear later). Links mailed before the normalisation deploy fail like an unknown link (request a new one). `callbackUrl` values are accepted only as same-origin relative paths (`toSafeRelativePath` / `isSafeRelativePath` in `@moix197/helpers`): send-magic-link drops unsafe ones, the login/verify pages and the NextAuth `redirect` callback fall back to `/dashboard`. Sessions last `AUTH_SESSION_MAX_AGE_SECONDS` (default 7 days), but the cookie is never trusted alone: `requireUserWithRole` / `getVerifiedSessionUser` (`@moix197/auth`) re-read the `users` record by id on every request and reject deleted or banned (`role: "banned"`) users, failing closed on DB errors; system-role checks use the current DB role, so bans/demotions apply on the next request. Banned users also cannot sign in (NextAuth `signIn` callback, `/api/auth/verify-otp`). The edge proxy (`src/proxy.ts`) is only a cookie-presence redirect gate. The `jwt` callback still refreshes the role shown in the client session every `AUTH_ROLE_REFRESH_SECONDS` (default 5 min)
+-   **Authentication**: Google OAuth integration + email magic links. Magic-link tokens are stored only as SHA-256 hashes (`@moix197/auth/src/server/magicLinkToken`), are single use, expire after 30 minutes (`MAGIC_LINK_TTL_MINUTES`; the OTP code shares the same lifetime), and a successful sign-in (link or OTP) revokes the email's other pending links / codes (best effort). Every sign-in path (magic link, OTP, Google) finds the user through one resolver (`apps/base-app/src/lib/userAccountResolver.ts`): the normalised email (trim + lowercase) first, then a case-insensitive match for rows stored before normalisation: one match is used and its `account` rewritten lowercase, several matches **refuse the sign-in** (logged with the user ids; fix them by hand), none creates the user lowercase (`users.account` has `lowercase` + `trim`). `npm run users:normalize-accounts` (in `apps/base-app`, dry run by default, `-- --apply` to rewrite the non-colliding rows) reports mixed-case accounts and collisions (user ids and normalised addresses only). New rows are always stored lowercase, so an exact hit needs no second look. A database with users from before the normalisation can also hold a twin (a legacy `Bob@X.com` beside `bob@x.com`): set `AUTH_LEGACY_ACCOUNT_CHECK=on` (default off) to look for one on every sign-in and refuse it the same way, at the cost of one extra regex scan of `users` per sign-in, until the script reports 0 collisions and 0 rewrites. Links mailed before the normalisation deploy fail like an unknown link (request a new one). `callbackUrl` values are accepted only as same-origin relative paths (`toSafeRelativePath` / `isSafeRelativePath` in `@moix197/helpers`): send-magic-link drops unsafe ones, the login/verify pages and the NextAuth `redirect` callback fall back to `/dashboard`. Sessions last `AUTH_SESSION_MAX_AGE_SECONDS` (default 7 days), but the cookie is never trusted alone: `requireUserWithRole` / `getVerifiedSessionUser` (`@moix197/auth`) re-read the `users` record by id on every request and reject deleted or banned (`role: "banned"`) users, failing closed on DB errors; system-role checks use the current DB role, so bans/demotions apply on the next request. Banned users also cannot sign in (NextAuth `signIn` callback, `/api/auth/verify-otp`). `users.role` is the platform-wide system role: no form or generic write route (`/api/update`, `/api/bulkUpdate`) can change it, for anyone; a ban is set directly in the database. The edge proxy (`src/proxy.ts`) is only a cookie-presence redirect gate. The `jwt` callback still refreshes the role shown in the client session every `AUTH_ROLE_REFRESH_SECONDS` (default 5 min)
 -   **Rate limiting**: `/api/auth/send-magic-link` is limited per client IP by its `routeConfig.rateLimit` (5/min, fixed window, `@moix197/rate-limit`) then per normalized email (trim + lowercase, `normalizeEmail`) in two tiers per 15 minutes (`apps/base-app/src/lib/magicLinkRateLimit.ts`): 3 per email + client IP (`MAGIC_LINK_RATE_LIMIT_PER_EMAIL_IP`; only when the client IP is known, IPv6 keyed by /64), then a ceiling of 5 per email across all IPs (`MAGIC_LINK_RATE_LIMIT_PER_EMAIL`; window `MAGIC_LINK_RATE_LIMIT_WINDOW_MS`). Requests refused by an earlier check don't count against later ones. One source gets at most 3 mails into an address per window, all sources together at most 5. Aliases are **distinct addresses** with their own budgets (`a+1@x.com`, `a.b@gmail.com`), so one real inbox can receive more through aliases. Email-limited requests get the normal success response but send no email. Issuing a link **never revokes earlier ones** (they expire with `MAGIC_LINK_TTL_MINUTES`), so nobody can invalidate a link the owner already received. All are `durable` limits (the email ones pinned to Mongo, see "Durable rate limits"): counted in Redis or Mongo, so they hold across serverless instances; if the counter store fails the request fails (closed). The client IP for every per-IP limit comes from `extractIp` (`@moix197/rate-limit`): Vercel's `x-real-ip` when `VERCEL` is set (never set `VERCEL` off Vercel: the header is then trusted blindly); behind your own reverse proxy set `RATE_LIMIT_TRUSTED_PROXY` to the number of proxies that **append** `X-Forwarded-For` (`1` for a single nginx with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), and the N-th entry from the right is used (client-supplied entries are ignored; fewer entries than N = no IP). A proxy that only sets `X-Real-IP` does **not** work: Next.js fills `X-Forwarded-For` itself, so every client would resolve to the proxy's address (warned once at runtime). Without either, no client IP is known: an ERROR is logged on every boot in production (and repeated hourly while it holds), per-IP limits are skipped, and the unauthenticated email/write endpoints count in one site-wide no-IP bucket each (see the table under "Durable rate limits"). Magic-link tokens are stored only as SHA-256 hashes and are single-use.
--   **OTP brute force**: the 6-digit OTP (900,000 codes, `randomInt(100000, 1000000)`) allows 5 attempts per issued token, counted atomically before a constant-time compare; reaching the cap disables only that token's OTP (its magic link stays valid until expiry). verify-otp checks the newest token only, and at most 5 tokens per address are issued per 15 min, so an attacker gets at most 25 guesses per address per fixed 15-minute window: success probability about 25 / 900,000 = 0.0028% per window and 96 x 25 = 2,400 / 900,000 = about 0.27% per day (at the default ceiling of 5; raising `MAGIC_LINK_RATE_LIMIT_PER_EMAIL` raises both proportionally). These bounds hold however many IPs the attacker uses.
+-   **OTP brute force**: the 6-digit OTP (900,000 codes, `randomInt(100000, 1000000)`) is stored only as an HMAC keyed with the session secret and bound to the address (`lib/otpCodeHash.ts`; changing that secret invalidates pending codes), and allows 5 attempts per issued token, counted atomically before a constant-time compare; reaching the cap disables only that token's OTP (its magic link stays valid until expiry). verify-otp checks the newest token only, and at most 5 tokens per address are issued per 15 min, so an attacker gets at most 25 guesses per address per fixed 15-minute window: success probability about 25 / 900,000 = 0.0028% per window and 96 x 25 = 2,400 / 900,000 = about 0.27% per day (at the default ceiling of 5; raising `MAGIC_LINK_RATE_LIMIT_PER_EMAIL` raises both proportionally). These bounds hold however many IPs the attacker uses.
 -   **Workspace invites**: `/api/generateWorkspaceInvite` (tenant owners only, always writes to `invites`) is limited per membership (20/h, `routeConfig.rateLimit`), per tenant (100/day) and per inviting user (50/h) via `consumeWorkspaceInviteBudget` (`apps/base-app/src/lib/inviteRateLimit.ts`). `/api/acceptinvite` validates `tenantId`/`token`, refuses existing members and claims the invite with one conditional `pending -> accepted` update, so a double accept cannot create two memberships.
 -   **Authorization**: Role-based permissions per tenant. `requireUserWithRole` only looks up a `userTenants` membership with an explicit ObjectId `data.tenantId` (any call with `requiredPermissions` or tenant roles must pass the active tenant)
 -   **Data Isolation**: All data filtered by `tenantId`. Read routes apply it last via `scopeFilterToTenant()` (`@moix197/helpers`) so client filters can't override it. Client filters go through `parseFiltersAndSort()` (drops `$`-operator keys and object values, escapes and caps regex input at 100 chars) or `sanitizeEqualityFilter()` (primitive equality only, optional key allow-list). `/api/getAssignedItems` refuses (400 `invalidCategory`) any category with a custom `/api/getData` fetcher (`DATA_FETCHERS`, e.g. redacted `queueJobHistory`), since it reads with `getDataFromDb` directly. `/api/getData` and `/api/getAssignedItems` pass the caller's read access (`FilterFieldAccess`): filters and `_sort` on declared fields outside the caller's readable set are dropped, undeclared reference keys (`scopeId`, `userId`, `memberId`, ...) only match by exact equality / `$in`, and `_id`/`tenantId`/`createdAt`/`updatedAt` always pass. `buildDataScopeFilter()` throws (fails closed) when a user-scoped category has no `userTenant._id`
@@ -1276,14 +1386,15 @@ These fields continue to work but new code should use the `dates` array for indu
 -   **Input Validation**: Config-driven validation rules. User HTML (`richText` fields, comment bodies, book pages) goes through the allow-list sanitizer `sanitizeRichTextHtml()` (`@moix197/helpers/src/sanitizeHtml`, built on `sanitize-html`) on write in `validateValuesFromDataModelAndReturnOnlyValidOnes` and again before any `dangerouslySetInnerHTML`; never render user HTML without it. Book pages render with `sanitizeBookHtml()`, which additionally allows a few inline styles (color, background-color, text-align, font-weight, font-style, text-decoration) and https iframes from YouTube / youtube-nocookie / player.vimeo.com; comments keep the strict profile
 -   **Request bodies (API convention)**: routes that read fields from a JSON body declare it once as a Zod schema (classic `zod`, server-only) and read it with `parseRequestBody(schema, body, toError)` (`apps/base-app/src/lib/parseRequestBody.ts`) inside the handler, after auth: it returns the typed output (unknown keys stripped) or throws `UserFacingError(toError(firstIssue))`, where `toError` maps the first issue (schema key order; a non-object body is one root issue) to the route's existing key and status, so responses don't change. A schema lists every key the handler reads and reproduces the old acceptance (no extra tightening); `tenantIdFrom` resolvers keep reading the raw body, the server `tenantId` always wins, and a parsed body is never spread into a query. Used by `/api/auth/send-magic-link` (`email` non-empty string → else 400 `errors.emailRequired`; `callbackUrl` any type, unsafe values dropped) and `/api/auth/verify-otp` (after the session-secret check; `email` then `otpCode` non-empty strings → 400 `errors.emailRequired` / `errors.otpCodeRequired`, no token lookup). A JSON `null` body on these two routes now answers that 400 (it was a 500). Also used by `/api/acceptinvite` (before auth, as before: `token` non-empty string and `tenantId` ObjectId string, else 400 `errors.invalidId`), `/api/subscriptions/cancel-scheduled` (`subscriptionId` ObjectId string, else 400 `errors.invalidId`; the lookup uses `ctx.tenantId`) and `/api/delete` (`category` as the auth middleware requires it, else 400 `errors.invalidCategory`; `id || _id || itemId` coalesced and checked after the paused-workspace check, else 400 `errors.itemIdRequired`; a non-string `activeTenant._id` falls back to the membership tenant for broadcasts). `/api/payments/capture` (`orderId` non-empty string) and `/api/payments/subscription` (`newPlanId` ObjectId string, optional `merchantAccountId` ObjectId string; checked after the system tenant resolves) use `schema.safeParse` and keep returning their `{ err: true, message }` literal with no DB read or provider call. `/api/admin/queue/[action]` parses after the owner check and the action allowlist: `confirm: true` (else, or a non-object / invalid JSON body, 400 `errors.confirmationRequired`), then the `queueName` allowlist (non-strings fail it, 400 `errors.invalidQueueName`) and, for `retry` / `remove`, a string `jobId` (non-strings are ignored, 400 `errors.jobIdRequired`). `/api/admin/billing/actions/[action]` keeps its per-action validation in `@moix197/payments`
 -   **Select options**: `select` / `searchableSelect` / `multiSearchableSelect` fields with static `options` (string arrays or `{ value, name }` objects) reject values outside the list (e.g. `tenants.industry` only accepts the industries listed in its create form). String option sources are only enforced when the caller injects `resolveOptions` into `validateValuesFromDataModelAndReturnOnlyValidOnes`; `buildOptionsResolver(industry)` (`apps/base-app/src/data/roles/utils.ts`) resolves `"roles"` to the tenant industry's role keys (wired in `/api/generateWorkspaceInvite`). Other DB-backed sources (`"contacts"`, `"userTenants"`, ...) are not resolved
+-   **Records to keep**: categories with `preventDelete: true` (`invoices`, `transactions`, `userActivity`, `queueJobHistory`) can't be deleted through `/api/delete` by anyone, whatever the role's permissions (403 `errors.deleteNotAllowed`), and their related lists show no delete button; void an invoice instead. The `transactions`, `userActivity` and `queueJobHistory` models also refuse every delete themselves (`keepRecords`, `apps/base-app/src/lib/keptRecords.ts`: cascades, hooks, scripts); activity and job history can't be updated either, and a transaction keeps its tenant, invoice, provider and ids while its status can still change. Database expiry still applies: activity after 90 days, job history after 14
 -   **Membership hierarchy**: every role in `roles/registry.ts` has a numeric `rank` (owner highest). `userTenants` runs the `validateMembershipChange` hook (`@moix197/server-helpers`) on update and delete: members can only manage and assign roles ranked at or below their own, cannot change their own role or status, and the last active owner cannot be demoted, deactivated or deleted (checked inside the write transaction, race-safe against concurrent demotions). `userTenants` also sets `disableBulkUpdate: true` so memberships are only changed one at a time
--   **Payment Security**: Auto-encrypted merchant credentials (MerchantAccounts / EmailIntegration hooks encrypt `credentials` in `$set`, top-level operator-less updates and dotted `credentials.x` keys and `$setOnInsert.credentials`; pipeline (array) updates touching credentials are refused; `apps/base-app/src/lib/mongooseCredentialHooks.ts`)
+-   **Payment Security**: Merchant credentials are write-only (`writeOnly: true` in `merchantAccount.ts`): the browser only learns which ones are saved, and the form replaces one by typing a new value. Auto-encrypted merchant credentials (MerchantAccounts / EmailIntegration hooks encrypt `credentials` in `$set`, top-level operator-less updates and dotted `credentials.x` keys and `$setOnInsert.credentials`; pipeline (array) updates touching credentials are refused; `apps/base-app/src/lib/mongooseCredentialHooks.ts`)
 
 ### Security Headers & CI Hardening
 
 -   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
 -   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
--   **CI**: `npm audit --omit=dev --audit-level=high` runs non-blocking (`continue-on-error`) until the current high/critical prod advisories are fixed, then becomes blocking; the moderate report is non-blocking; CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
+-   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
 -   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
 -   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
 
@@ -1545,6 +1656,10 @@ weddings: {
     }
     ```
 
+**Shipped roles:** the owner of every industry (hand-written and `roles: "standard"`) and the weddings `powerAdmin` and `admin` have `["*"]`. A role without it that reads a category with no `data.scope` gets only rows whose `userTenantId` is its own, so for collections without that field (invites, invoices, subscriptions) the list is empty: list the category in `globalVisibility`, or set `data.scope: "all"`.
+
+**Personal data:** `data.scope: "userOnly"` (`notifications`, `userPreferences`, `filterPresets`) always stays limited to the current user, also for `["*"]`.
+
 **Important:** `globalVisibility` only bypasses visibility/membership filtering, NOT permission checks. Users still need the appropriate permissions to access categories.
 
 ## 💳 Payment Integration
@@ -1716,7 +1831,7 @@ Day 30: cancelExpiredSubscriptions worker runs
 
 **Runs:** Every 15 minutes (same queue, both drivers)
 **Finds:** `cancelled`/`expired` subscriptions with `meta.pendingProviderCancel` set
-**Action:** `cancelProviderSubscription` (the subscription's provider checkout session, approved or not → SYSTEM merchant account → provider). Success or "already cancelled" removes the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); no provider subscription removes it and writes a `billing.subscription.provider_cancel_skipped` audit record. A flag younger than 2 minutes is left alone (the activation that set it may still miss its compare-and-set and restore the old row). A failure keeps it (`attempts`, `lastAttemptAt`, `lastError`) and the row is retried after a growing backoff (15 min, doubling, max 24 h; skipped runs count as `skipped`), logged as an `ALERT` from the 5th failed attempt.
+**Action:** `cancelProviderSubscription` (the provider subscription id stored on the row → SYSTEM merchant account → provider). The job first ends suspended paid rows whose tenant has another active plan, so the provider stops retrying them. Success or "already cancelled" removes the flag (`meta.providerCancel = { at, code }`, `paypalCancelledAt`); a row that never had a provider subscription loses it with a `billing.subscription.provider_cancel_skipped` audit record. A paid row whose provider id is lost counts as a failure: `ALERT` at once, one `billing.subscription.provider_id_missing` audit record, and a red marker on the Billing operations page until an operator confirms the cancellation (`confirm-provider-cancelled`). A flag younger than 2 minutes is left alone (the activation that set it may still miss its compare-and-set and restore the old row). A failure keeps it (`attempts`, `lastAttemptAt`, `lastError`) and the row is retried after a growing backoff (15 min, doubling, max 24 h; skipped runs count as `skipped`), logged as an `ALERT` from the 5th failed attempt.
 
 **Why:** When a new subscription activates (upgrade / plan switch webhook, `activate-paid` fallback, `cleanup-duplicate-active`), the old one is ended in the DB at once (one `active` per tenant) but its PayPal / MercadoPago subscription would keep charging. Any charge that still lands on an ended subscription is recorded (invoice + transaction) but never advances its period or reactivates it, and is written to the audit log as `billing.payment.refund_review` for an operator to refund by hand (never refunded automatically).
 
@@ -1892,7 +2007,13 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 ("0 */6 * * *"); // Every 6 hours
 ```
 
-**Cron syntax:** `minute hour day-of-month month day-of-week`
+**Cron syntax:** `minute hour day-of-month month day-of-week`, evaluated in **UTC** by both queue drivers (whatever the server time zone).
+
+> **Upgrade note (UTC schedules):** cron expressions are now evaluated in UTC by both queue drivers (BullMQ job schedulers with `tz: "UTC"`, and the inline driver behind `/api/cron/tick`). The process `TZ` is ignored. Earlier releases used the server's local time zone, so on a Docker host with a non-UTC `TZ` every time-of-day schedule moves. To keep a local-time schedule, shift the cron to UTC through its schedule env var. The schedule env vars that exist today are:
+> - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
+> - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
+>
+> Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`, `daily-notification-digest`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
 #### Environment Variable Overrides (Optional)
 
@@ -1901,7 +2022,7 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 ```typescript
 {
     name: "daily-digest",
-    schedule: "0 9 * * *",  // Default: 9 AM
+    schedule: "0 9 * * *",  // Default: 9 AM UTC
     enabled: true,           // Default: enabled
 
     // Optional: Allow overrides via env vars
@@ -1913,7 +2034,7 @@ You can **optionally** allow runtime overrides for schedules and enabled status:
 **In .env:**
 
 ```env
-# Override schedule (run at 8 AM instead of 9 AM)
+# Override schedule (run at 8 AM UTC instead of 9 AM UTC)
 SCHEDULED_JOBS_DIGEST_CRON=0 8 * * *
 
 # Disable job in this environment
@@ -3159,7 +3280,7 @@ AWS_SES_REGION=us-east-2
 EMAIL_FROM=noreply@yourdomain.com
 
 # Security
-PAYMENT_ENCRYPTION_KEY=your-256-bit-key
+APP_SECRET=                              # openssl rand -hex 32; the session secret and payment keys are derived from it
 SYSTEM_TENANT_ID=your-system-tenant-id   # optional: else resolved from the DB by the system bootstrap
 
 # File Uploads
@@ -4056,7 +4177,7 @@ DB_NAME=your_database_name
 APP_SECRET=                                         # One root secret (openssl rand -hex 32; >=32 chars, >=8 distinct); unset internal secrets are derived from it. NEVER change it on a live deployment
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
-NEXTAUTH_SECRET=your_nextauth_secret                # Optional with APP_SECRET (derived when unset)
+# NEXTAUTH_SECRET=                                  # Optional with APP_SECRET (derived when unset); if set, a random value (openssl rand -hex 32)
 NEXTAUTH_URL=http://localhost:3000
 
 # Email (Amazon SES)
@@ -4078,8 +4199,8 @@ QUEUE_BACKOFF_DELAY=5000                           # Retry delay in milliseconds
 QUEUE_SUBSCRIPTION_CRON=*/15 * * * *              # Subscription worker schedule (every 15 min)
 
 # Security
-PAYMENT_ENCRYPTION_KEY=your-256-bit-encryption-key  # For merchant account credentials (pair with _SALT; both derived from APP_SECRET when both unset)
-PAYMENT_ENCRYPTION_SALT=your-encryption-salt
+# PAYMENT_ENCRYPTION_KEY=                           # For merchant account credentials (pair with _SALT, both random; both derived from APP_SECRET when both unset)
+# PAYMENT_ENCRYPTION_SALT=
 
 # System
 SYSTEM_TENANT_ID=your-system-tenant-id              # Optional: admin tenant ID; else resolved from the DB by the system bootstrap
@@ -4129,7 +4250,7 @@ AUDIT_LOG_RETENTION_DAYS=2555                       # Optional: audit log TTL in
 
 # Auth
 AUTH_SECRET=                                        # Optional: session-token secret (verify-otp, token decode); NEXTAUTH_SECRET is used when unset
-AUTH_LEGACY_ACCOUNT_CHECK=on                        # "off" disables the exact-match duplicate-account check (see users:normalize-accounts)
+AUTH_LEGACY_ACCOUNT_CHECK=off                       # "on" only for a database with mixed-case accounts from before the normalisation (see users:normalize-accounts)
 BASE_URL=https://your-app-url.com                   # Base of workspace-invite links and the email template "Home" link
 TRIAL_DURATION_DAYS=30                              # Trial length given to new tenants (default 30)
 TRIAL_WARNING_INTERVALS=7,3,1                       # Trial-expiry warning days (default 7,3,1)
@@ -4205,12 +4326,13 @@ MCP_PORT=5050                                       # http transport port
 
 **Modes.** `ENV_CHECK=strict|warn|off`. Default: `strict` when `NODE_ENV=production`, else `warn`. In `strict`, startup throws once with the full report if any rule is an error; in `warn` the report is only logged; `off` skips it. An unrecognised value warns and falls back to the default. Run the same report by hand with `npm run env:check -w apps/base-app` (exit 1 when it has errors).
 
-**Rollout rule.** A rule is an error only if the variable's absence already breaks startup or sign-in today; everything else warns. Errors count only in production. The error rules:
+**Rollout rule.** A rule is an error only if the variable's absence already breaks startup or sign-in today; everything else warns. The one exception is a published placeholder secret: it would start, but anyone could sign in as anyone. Errors count only in production. The error rules:
 
 | Rule | Error when (production) |
 |---|---|
 | Database | `DB_CONN_STRING` missing or not `mongodb://` / `mongodb+srv://`; `DB_NAME` missing |
 | Session secret | none of `AUTH_SECRET`, `NEXTAUTH_SECRET` or a usable `APP_SECRET` |
+| Placeholder secrets | any internal secret (`APP_SECRET`, `AUTH_SECRET`, `NEXTAUTH_SECRET`, `PAYMENT_ENCRYPTION_*`, `EMAIL_ENCRYPTION_*`, `EMAIL_INTEGRATION_STATE_SECRET`, `WS_SECRET`, `CRON_SECRET`, `HEALTH_SECRET`) still holds an example value such as `your-...`, `change-me`, `<...>` or the `0123456789abcdef...` sequence the tests use. An explicit value beats the derived one, so a kept example is a public key to forge sessions |
 | System ids | `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` set but not 24 hex characters |
 | Industries | `ENABLED_INDUSTRIES` contains a key not in the industry registry |
 | Mail | no `SMTP_URL`, no SES triple (`AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`) and no Google sign-in (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`) |
@@ -4233,6 +4355,8 @@ MCP_PORT=5050                                       # http transport port
 
 **URLs.** Only validated: one app URL must exist and differing origins warn. Unifying `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL`, `AUTH_URL`, `WEBHOOK_BASE_URL`, `PAYMENTS_PUBLIC_BASE_URL` and `REALTIME_URL` into one variable is deferred: they are read at about 30 sites with different fallbacks and the `NEXT_PUBLIC_*` ones are inlined at build time.
 
+**Public site URL.** `sitemap.xml`, `robots.txt` and the landing page's canonical link use the first valid one of `NEXT_PUBLIC_APP_URL`, `BASE_URL`, `NEXTAUTH_URL` (`getSiteUrl`, `apps/base-app/src/lib/siteUrl.ts`). With none set they name no site. In Docker the canonical link appears once the prebuilt landing page is regenerated (up to 4 hours after start), because the image is built without the URL.
+
 **Extending.** Add a rule file under `config/env/rules/` built with `defineEnvRule` and add one entry to `envRules` in `schema.ts`. Declare an error only through `errorIfBreaksToday` and only when the rollout rule holds. Knobs live in the table in `rules/knobs.ts` (`{ name, kind, default, min, max, values }`; `default` is documentation, the read site owns the real default; each kind is checked by a small Zod schema); a test fails if a listed name is no longer read anywhere (`env.NAME` or a quoted name, comments excluded). Leaf format checks (URI shape, ObjectId, integer/enum/cron shape, minimum length) go through `matchesSchema(env, name, schema)` in `ruleKit.ts`, which returns only a boolean so values never reach an issue. `RATE_LIMIT_NO_IP_*` is intentionally excluded from the table: it is read through `noIpSiteWideLimit`. **Feature-gated rules.** `FEATURE_ENV_RULES` (`config/env/rules/features.ts`) holds rules that fire only when the deployment enables a feature. `EnvContext.features` comes from `deploymentFeaturesFromEnv(env)` (`lib/industryFeatures.ts`): the features some enabled workspace industry has, computed from the given env map only (no `process.env`, no DB), or `null` when `ENABLED_INDUSTRIES` is invalid (the `enabled-industries` rule reports that and feature rules stay silent). `deploymentFeatures()` shares its helper. Feature rules are additive only: they warn, never throw, and never suppress or reword an existing rule's issue. `files` has no rule on purpose: `storage` and `vercel-mode` already report every storage variable when files is on, and when it is off the only action would be suppressing `storage-local`, which additive rules may not do.
 
 ### System seed: automatic first-boot bootstrap
@@ -4241,9 +4365,9 @@ A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` 
 
 -   the system tenant (`isSystem: true`, slug `SYSTEM_TENANT_SLUG` or `system`; a partial unique index allows only one),
 -   the owner user for `SYSTEM_OWNER_EMAIL` (`users.role: "owner"`) and its active `owner` membership,
--   the `FREE` and `PREMIUMT` system plans.
+-   the system plans (`apps/base-app/src/lib/systemPlans.ts`): `FREE`, and the product folder's `plans` or, when it lists none, `PREMIUMT`.
 
-Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
+This runs on every start, so a deleted plan that is still listed comes back. Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
 
 **Explicit ids win.** With `SYSTEM_TENANT_ID` set (non-blank), bootstrap only verifies it: it must be an existing `isSystem` tenant and, when set, `SYSTEM_DEFAULT_PLAN_ID` must be a plan of that tenant. It never writes or creates anything. Blank values (`SYSTEM_TENANT_ID=`) count as unset.
 
@@ -4273,7 +4397,7 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 
 ### Database migrations
 
-Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; ships empty). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (core's list, then the app's own `migrations` from `packages/product/server.ts`, whose ids need the prefix `product-`; core's: `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
 
 -   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
 -   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).
@@ -4284,6 +4408,7 @@ Small one-time data migrations live in `apps/base-app/src/migrations/index.ts` (
 -   every `up` is idempotent and safe to re-run after a partial run: use `$set` or conditional filters, never a blind `$inc` or an insert without a unique key;
 -   backward-compatible with the previous release (expand/contract): other instances may still run the old code;
 -   finishes well inside one serverless invocation (60 s): split large backfills over several migrations, or move them to a queue job;
+-   an index whose options change needs a migration: `autoIndex` only adds missing indexes and never replaces one that exists under the same name;
 -   append-only; ids are `YYYY-MM-DD-slug`; never edit or reorder a shipped migration.
 
 One bad migration returns `503` on every deployment that runs it (fail closed). **Status:** `GET /api/health/detailed` (behind `HEALTH_SECRET`) reports `migrations: { status: "ok" | "pending" | "failed", id? }` and is `degraded` (`503`) while one is pending or failed; the public `/api/health` shows nothing about migrations.
@@ -4329,10 +4454,11 @@ It prints `NAME=value` for derived secrets and `NAME=(explicit, not printed)` fo
 npm install              # Install dependencies
 npm run dev              # Start development server (port 3000)
 npm run build            # Build all packages and apps
-npm run lint             # ESLint, every workspace (turbo); no explicit `any` anywhere
-npm run typecheck        # tsc --noEmit, every workspace (turbo)
+npm run lint             # ESLint, every workspace (turbo); no explicit `any` or undescribed ts-comments, no `!` or `as unknown as` outside tests
+npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUncheckedIndexedAccess, tests included
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
+npm run check:bundle     # After a build: fails if a main page's first-load JS (gzip) is over its budget (scripts/check-bundle-budget.mjs; runs in CI)
 ```
 
 ### Operator scripts
@@ -4343,6 +4469,7 @@ Defined in `apps/base-app/package.json`; run from the repo root with `-w web_tem
 npm run users:normalize-accounts -w web_template               # report mixed-case users.account and collisions (dry run)
 npm run users:normalize-accounts -w web_template -- --apply    # rewrite the non-colliding rows
 npm run subscriptions:find-duplicate-scheduled -w web_template # report duplicate scheduled subscriptions (read only)
+npm run subscriptions:find-missing-provider-id -w web_template # report subscriptions the provider may still bill: lost provider id, or unconfirmed cancellation (read only)
 npm run subscriptions:find-unpaid-active -w web_template       # report paid subscriptions active past their period without payment (read only)
 npm run seed:system -w web_template                            # seed system tenant/owner (SYSTEM_* vars)
 npm run new:industry -- <key> --label "Client Name"          # scaffold a POC industry (industries/<key>/), register it, refresh the RBAC snapshot
@@ -4369,6 +4496,26 @@ docker compose build                # Rebuild after code changes
 docker compose exec mongo mongosh  # Connect to the bundled local MongoDB shell
 rs.status()                         # Then, inside mongosh: replica set status
 ```
+
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
+
+**Skip list** (ignored in `dependabot.yml`; revisit when the reason changes):
+
+| Package | Ignored | Reason |
+|---|---|---|
+| typescript | major, minor | 7.x is the Go-native compiler; its stable JS API arrives only in 7.1, and typescript-eslint peers `<6.1.0` (Next build uses the TS JS API) |
+| eslint | major | 10 blocked: `eslint-plugin-react`, `jsx-a11y` and `import` (pulled by eslint-config-next) do not accept it yet |
+| ioredis | major | 6 defaults to RESP3, not verified against bullmq Lua scripts; little benefit |
+| @paypal/react-paypal-js | major | 9+ is built around PayPal JS SDK v6 (checkout rewrite, a feature plan, not a bump) |
+| @types/node | major | Stay on the Node 22 typings |
+| next-auth | major, minor | npm `latest` is v4; v5 lives on the `beta` tag and is moved by hand. Patches still flow |
+| mongodb | major, minor | Tracks mongoose's `~7.x` range and the root override |
+
+`mongoose` and `zod` are deliberately not ignored.
+
+**Security updates:** per the GitHub dependabot.yml options reference, `ignore` is a version-updates option; security updates are a separate mechanism, so ignored packages still get security PRs. Not verified end to end against this repo.
 
 ## 🔐 Webhook & integration deploy notes
 
@@ -4401,7 +4548,7 @@ Free-tier alternative to the Docker stack: **Vercel Hobby + MongoDB Atlas M0 + S
 ### 1. Create the services
 
 1. **MongoDB Atlas M0** (free): create a cluster and a database user. Under Network Access allow `0.0.0.0/0` (Vercel has no fixed egress IPs). Copy the `mongodb+srv://` URI.
-2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. If you render Supabase images with `next/image`, add your project host to `images.domains` in `apps/base-app/next.config.mjs` (it currently lists the template's host).
+2. **Supabase** (free): create a project and a storage bucket named `files`. Copy the project URL, anon key and service role key. `next/image` accepts the hosts of `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_IMAGE_BASE_URL`, read at build time (`apps/base-app/imageRemotePatterns.mjs`).
 3. **System tenant: nothing to seed.** Set `SYSTEM_OWNER_EMAIL` in the Vercel env; the first request (any API route, sign-in or the cron tick) creates the system tenant, owner and plans exactly once, even when several instances cold-start together (see [System seed: automatic first-boot bootstrap](#system-seed-automatic-first-boot-bootstrap)). The cold start that bootstraps pays up to 8 s extra. `npm run seed:system` is optional; an already set `SYSTEM_TENANT_ID` / `SYSTEM_DEFAULT_PLAN_ID` keeps working unchanged.
 4. **Google OAuth**: add `https://<your-domain>/api/auth/callback/google` as an authorized redirect URI.
 5. **Email**: set `SMTP_URL` (`smtp://user:pass@host:587` or `smtps://user:pass@host:465`, no bundled inbox on Vercel) or the `AWS_SES_*` triple; see [`packages/mailer/README.md`](packages/mailer/README.md#transport-configuration-smtp_url-or-aws-ses). Vercel functions need an outbound SMTP port 587 or 465.
@@ -4437,7 +4584,7 @@ Recurring jobs (subscription lifecycle every 15 min, AI stalled-draft recovery e
 
 The tick returns `401` without the bearer, `409` if `QUEUE_DRIVER` is not `inline`, and otherwise `200` with `{ windowMinutes, registered, ran, failed, results[] }`. For each job it takes the latest cron occurrence in `(now - window - 60s, now + 30s]`, so ticks that arrive a little early or late still match. Before running, it atomically claims that occurrence in Mongo (collection `recurringjobruns`, one `lastRunAt` per `queue:jobName`). Each occurrence therefore runs at most once, even when the 5-minute tick and the daily backstop overlap or run on different instances. Override the window per call with `?window=<minutes>` (max 1440). The tick returns `500` if worker setup failed (e.g. the system tenant id is unresolved: `SYSTEM_TENANT_ID` unset and bootstrap not completed) or no processors are registered.
 
-**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in the server's local time zone, which is **UTC on Vercel**. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
+**Time zone:** cron expressions (`scheduledJobs.ts`, `QUEUE_SUBSCRIPTION_CRON`, etc.) are evaluated in **UTC** by both queue drivers, whatever the server time zone. For example, `0 3 * * *` runs at 03:00 UTC. `GET /api/health/queue` lists the registered processors and recurring jobs.
 
 ### Durable rate limits
 
@@ -4925,11 +5072,23 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
--   Runs typecheck, lint (`npm run lint`: turbo, every workspace), tests, build, Vercel-mode build and `npm audit` (informational)
+-   Runs typecheck, lint (`npm run lint`: turbo, every workspace), unit and integration tests, build, Vercel-mode build and `npm audit` (blocks on high/critical advisories in production dependencies)
 -   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
 -   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
+-   `deploy-production.yml` only runs from `main` and needs the typed confirmation `DEPLOY`. The check lives in the workflow file, so also restrict the `production` environment to `main` in the GitHub settings
+-   Actions are pinned to commit SHAs with the version in a comment; Dependabot updates both
 
 **GitHub repository/environment variables for deploys:** set `STAGING_URL` (staging environment) and `PRODUCTION_URL` (production environment), e.g. `https://app.example.com`. They populate the environment URL shown on deployments.
+
+Every deploy rewrites the server's `.env`. Set these per environment (staging and production); when one is missing in GitHub the deploy keeps the value already in the server's `.env`, or leaves the line out and logs a warning, and never writes an empty value:
+
+| Name | Kind | Value |
+|---|---|---|
+| `APP_SECRET` | secret | `openssl rand -hex 32`; never change it once live |
+| `CRON_SECRET`, `HEALTH_SECRET` | secret | optional with `APP_SECRET` (derived from it) |
+| `RATE_LIMIT_TRUSTED_PROXY` | variable | number of reverse proxies that append `X-Forwarded-For`, e.g. `1` |
+| `APP_BIND_ADDRESS` | variable | `127.0.0.1` when the reverse proxy runs on the same host |
+| `RATE_LIMIT_REQUIRE_CLIENT_IP` | variable | `true` to refuse to start without a known client IP; set it only after `RATE_LIMIT_TRUSTED_PROXY` |
 
 **Future Enhancement:** Update deployment workflows to build and push Docker images to GitHub Container Registry (ghcr.io)
 
@@ -5025,7 +5184,7 @@ in order to run the replica set the first tmie you need to :
 
 ### Connect to mongo replica set in server,
 
-1. Create a tunnel by runing this command in a terminal ssh -L 27018:localhost:27017 deploy-staging@94.72.117.179 -N
+1. Create a tunnel by running this command in a terminal: `ssh -L 27018:localhost:27017 <ssh-user>@<server-host> -N`
 2. Then connect trough mongoDB compass witht the correct conneciton string.
 
 ---
@@ -5438,13 +5597,13 @@ const siblings = allProjects
 
 ### Notification dedup: MongoDB error 11000 is expected
 
-The `Notification` model declares a sparse-unique index on `{ recipientId: 1, deduplicationKey: 1 }`. When a notification insert fails with MongoDB error code **11000** on the `recipientId_1_deduplicationKey_1` index, treat it as **"already sent"** (idempotent worker retry). Do **not** surface it as an application error and do **not** page on-call — this is the expected behavior of the notification dedup guard.
+The `Notification` model declares a unique index on `{ recipientId: 1, deduplicationKey: 1 }` that covers only notifications with a `deduplicationKey`. When a notification insert fails with MongoDB error code **11000** on the `recipientId_1_deduplicationKey_1` index, treat it as **"already sent"** (idempotent worker retry). Do **not** surface it as an application error and do **not** page on-call — this is the expected behavior of the notification dedup guard.
 
 ### Operator billing actions (fixing platform billing by hand)
 
 Platform subscriptions, invoices, checkout sessions and transactions are **not editable** through the generic CRUD routes, and a platform subscription activates only on a verified payment. Billing problems are corrected through audited operator routes instead. **Only the system owner** may call them: `users.role = "owner"` **and** an active `owner` membership of the SYSTEM tenant (`requireUserWithRole`, DB-verified per request). The dashboard page **Billing operations** (`/dashboard/<system-slug>/billing-admin`, nav: System admin > Billing operations) exposes every action below with client-side validation mirroring the server, a confirm step and the tenant audit trail; it is rendered only for the system owner (server layout runs the same `requireBillingOperator` check as the routes, others get a 404), and the routes stay the real enforcement. You can still call the routes directly from an authenticated owner session (same cookies as the dashboard).
 
-Page flow: search a tenant (name, slug or id) → the page loads that tenant's status, its platform subscriptions (period end, `cancelAt`, comp/trial markers, provider + provider subscription id) and its platform invoices (paged, newest first, with paid/refunded dates and the linked subscription) → select a row and an action. `expectedStatus` (and, for `refund-invoice` with `endSubscription`, the linked subscription's `expectedSubscriptionStatus`) is pre-filled from the loaded state; the server compare-and-set stays the enforcement, so a stale page gets `applied: false` and the page reloads.
+Page flow: search a tenant (name, slug or id) → the page loads that tenant's status, its platform subscriptions (period end, `cancelAt`, comp/trial markers, provider, and a red marker when its subscription id is missing or its cancellation keeps failing) and its platform invoices (paged, newest first, with paid/refunded dates and the linked subscription) → select a row and an action. `expectedStatus` (and, for `refund-invoice` with `endSubscription`, the linked subscription's `expectedSubscriptionStatus`) is pre-filled from the loaded state; the server compare-and-set stays the enforcement, so a stale page gets `applied: false` and the page reloads.
 
 Operator reads (same guard as the actions, GET only, not audited: the audit log records changes):
 
@@ -5468,7 +5627,7 @@ Every action needs a non-empty `reason` and the target's current status as `expe
 // action: void-invoice
 { "invoiceId": "<24-hex>", "expectedStatus": "pending", "reason": "Duplicate invoice" }
 
-// Cancel a subscription now: cancels at PayPal/MercadoPago first (provider failure = nothing changed; no provider subscription = skipped)
+// Cancel a subscription now: cancels at PayPal/MercadoPago first (provider failure or a lost provider id = nothing changed; never had one = skipped)
 // action: cancel-subscription
 { "subscriptionId": "<24-hex>", "expectedStatus": "active", "reason": "Customer requested cancellation" }
 
@@ -5487,6 +5646,8 @@ Example: `curl -X POST "$APP_URL/api/admin/billing/actions/void-invoice" -H "Con
 Audit retention: `AUDIT_LOG_RETENTION_DAYS` (default 2555 ≈ 7 years, TTL index; invalid values fall back to the default with a warning). Changing it on an existing deployment requires updating the TTL index: see `packages/db/README.md` → "Audit log retention".
 
 Audit trail: `GET /api/admin/billing/audit-log?targetTenantId=<id>&targetId=<id>&action=billing.invoice.void&from=<iso>&to=<iso>&_limit=25&_offset=0` (system owner only, newest first, `_limit` ≤ 100, returns `{ value, hasMore, limit, offset }`). Action keys: `billing.subscription.comp`, `billing.subscription.cancel`, `billing.invoice.mark_paid_manual`, `billing.invoice.void`, `billing.invoice.refund`, `billing.tenant.reactivate`.
+
+`confirm-provider-cancelled` (`subscriptionId`, `expectedStatus`, `reason`) records that you checked, and cancelled if needed, the subscription in the provider's own dashboard; it is the way forward for a subscription whose provider id is lost.
 
 Notes: a comp ends by itself at `periodEnd` (cancel-expired job; a later real payment or a new comp replaces it); marking a renewal invoice of an active subscription paid advances its period by one interval; refunds never move money at the provider; `cancel-subscription` and `refund-invoice` with `endSubscription` make the workspace read-only (tenant `paused`) unless another active paid plan remains; `reactivate-tenant` doesn't change the subscription and is refused unless the tenant's active platform subscription is on a paid plan (an unpaid tenant is unpaused by `comp-subscription` or `mark-invoice-paid`, which also reactivates a suspended subscription); tenant owners can switch their workspace `active ↔ inactive` but never leave or enter `paused` (the billing freeze). Details: `packages/payments/README.md` → "Operator billing actions".
 

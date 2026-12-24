@@ -68,7 +68,7 @@ const VALID_USER_TENANT: AuthenticatedUserTenant = {
     _id: "ut1",
     userId: "u1",
     role: "member",
-    tenantId: { _id: { toString: () => VALID_TENANT_ID }, industry: "weddings" },
+    tenantId: { _id: { toString: () => VALID_TENANT_ID }, industry: "workshop" },
 };
 
 const VALID_USER_TOKEN = { id: "u1", role: "user" };
@@ -98,7 +98,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
             value: [{ _id: "tasks-1" }],
             allowed: true,
         });
-        expect(result.results.projects.allowed).toBe(true);
+        expect(result.results.projects!.allowed).toBe(true);
         expect(fetchCategoryData).toHaveBeenCalledTimes(2);
     });
 
@@ -128,7 +128,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
             allowed: false,
             error: "boom",
         });
-        expect(result.results.projects.allowed).toBe(true);
+        expect(result.results.projects!.allowed).toBe(true);
     });
 
     it("routes system.* entries to fetchSystemCategory — NOT fetchCategoryData (SYSTEM_TENANT_ID scope)", async () => {
@@ -162,7 +162,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
         expect(fetchSystemCategory).toHaveBeenCalledTimes(1);
         expect(fetchSystemCategory).toHaveBeenCalledWith("plans");
         expect(fetchCategoryData).toHaveBeenCalledTimes(1);
-        const tenantCall = vi.mocked(fetchCategoryData).mock.calls[0][0];
+        const tenantCall = vi.mocked(fetchCategoryData).mock.calls[0]![0];
         expect(tenantCall.category).toBe("tasks");
     });
 
@@ -198,7 +198,7 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
         );
 
         expect(Object.keys(result.results)).toEqual(["system.plans"]);
-        expect(result.results["system.plans"].allowed).toBe(true);
+        expect(result.results["system.plans"]!.allowed).toBe(true);
     });
 
     it("a role with no readable fields for a category gets { allowed: false, value: [] } without DB access (defense-in-depth for empty requiredPermissions)", async () => {
@@ -276,9 +276,9 @@ describe("POST /api/getBulkData (runBulkData orchestrator)", () => {
             VALID_USER_TENANT,
         );
 
-        expect(result.results.tasks.error).toBe("Not authorized");
-        expect(result.results.tasks.value).toEqual([]);
-        expect(result.results.tasks.allowed).toBe(false);
+        expect(result.results.tasks!.error).toBe("Not authorized");
+        expect(result.results.tasks!.value).toEqual([]);
+        expect(result.results.tasks!.allowed).toBe(false);
     });
 
     it("rejects empty requests array", async () => {

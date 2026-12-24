@@ -86,7 +86,8 @@ function InputMultiSelectSearchable({
     const updateSelectedOptions = (currentValues: string[]) => {
         if (!options || !Array.isArray(options)) return;
 
-        const selected = options.filter((option) => {
+        // `Array.isArray` narrows the readonly list to `any[]`; re-type it.
+        const selected: OptionItem[] = options.filter((option: OptionItem) => {
             const optionValue =
                 readProperty(option, keyToUseAsValue) || readProperty(option, "value");
             return currentValues.some((current) => current === optionValue);
@@ -94,15 +95,15 @@ function InputMultiSelectSearchable({
         setSelectedOptions(selected);
 
         // Validate each selected value if validation is specified
-        if (validation && validationFuncs[validation]) {
+        const validate = validation ? validationFuncs[validation] : undefined;
+        if (validate) {
             const errors: string[] = [];
             selected.forEach((option, index) => {
                 const displayValue = readDisplayText(
                     readProperty(option, keyToDisplay),
                 );
                 if (displayValue === undefined) return;
-                const validationResult =
-                    validationFuncs[validation](displayValue);
+                const validationResult = validate(displayValue);
                 if (validationResult.err) {
                     errors[index] =
                         validationResult.message ||
@@ -164,8 +165,8 @@ function InputMultiSelectSearchable({
                     throw new TypeError("options.find is not a function");
                 }
                 const labelValues = newValue.map((val) => {
-                    const opt = options.find(
-                        (o) =>
+                    const opt: OptionItem | undefined = options.find(
+                        (o: OptionItem) =>
                             (readProperty(o, keyToUseAsValue) || readProperty(o, "value")) === val,
                     );
                     return opt ? readProperty(opt, keyToDisplay) : val;

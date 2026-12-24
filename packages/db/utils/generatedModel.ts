@@ -27,6 +27,16 @@ export interface GeneratedModelSpec {
     readonly config: CategoryConfig;
     /** Owning industry; informational only. */
     readonly industry?: string;
+    /** The stored fields, when the forms cannot say them. */
+    readonly model?: WrittenModel;
+}
+
+/** What a category's model stores, written by hand. The system fields and their indexes are still added here. */
+export interface WrittenModel {
+    /** A Mongoose schema definition. */
+    readonly fields: Readonly<Record<string, unknown>>;
+    /** `tenantId` is put first in each, so `unique` means unique in one workspace. */
+    readonly indexes?: readonly { readonly fields: Readonly<Record<string, 1 | -1>>; readonly unique?: boolean }[];
 }
 
 /** The system fields every generated document carries. */
@@ -71,6 +81,11 @@ function generatedModelName(category: string): string {
     return `${GENERATED_MODEL_PREFIX}${category}`;
 }
 
+/** The create form, also one with only list sections. */
+function formFieldsOf(create: NonNullable<CategoryConfig["forms"]>["create"]): FormFieldsDef | undefined {
+    return create === undefined || Array.isArray(create) ? undefined : (create as FormFieldsDef);
+}
+
 function sectionFieldsOf(form: FormFieldsDef | undefined): readonly unknown[] {
     return [...(form?.fieldList ?? []), ...(form?.arrayList ?? [])];
 }
@@ -95,7 +110,7 @@ function assertTenantScoped(category: string, config: CategoryConfig): void {
 /** Fields of the create and update forms, by name. Refuses `fieldList` / `arrayList` sections. */
 export function collectFormFields(category: string, config: CategoryConfig): readonly FieldDef[] {
     const create = config.forms?.create;
-    const createForm = create === undefined || Array.isArray(create) ? undefined : (create as FormFieldsDef);
+    const createForm = formFieldsOf(create);
     const updateForm = config.forms?.update;
     if (sectionFieldsOf(createForm).length > 0 || sectionFieldsOf(updateForm).length > 0) {
         throw refuse(category, "fieldList / arrayList sections are not supported");
@@ -168,28 +183,54 @@ export function assertGeneratable(category: string, config: CategoryConfig): Map
     return mapped;
 }
 
-function toSchemaDefinition(mapped: ReadonlyMap<string, GeneratedFieldType>): SchemaDefinition {
-    const definition: Record<string, SchemaDefinitionProperty> = {};
-    for (const [name, type] of mapped) definition[name] = { type };
+/** Throws unless the config is tenant-scoped and the written fields cover its forms (Mongoose drops unknown ones silently). */
+function assertWrittenModel(category: string, config: CategoryConfig, { fields }: WrittenModel): void {
+    assertTenantScoped(category, config);
+    for (const name of Object.keys(fields)) assertFieldName(category, name);
+    const { create, update, read } = config.forms ?? {};
+    const createForm = formFieldsOf(create);
+    const sections = [createForm, update].flatMap((form) => sectionFieldsOf(form) as { name: string }[]);
+    const used = [...(createForm?.values ?? []), ...(update?.values ?? []), ...sections, ...(read?.values ?? [])];
+    for (const { name } of used) {
+        const root = name.split(".")[0] ?? name;
+        if (!Object.hasOwn(fields, root) && !RESERVED_FIELD_NAMES.has(root)) {
+            throw new Error(`Model "${category}": the form field "${name}" is not one of its fields`);
+        }
+    }
+}
+
+function toSchemaDefinition(fields: Readonly<Record<string, SchemaDefinitionProperty>>): SchemaDefinition {
+    const definition: Record<string, SchemaDefinitionProperty> = { ...fields };
     // System fields last so no form field can shadow them (reserved names are refused anyway).
     definition.tenantId = { type: Schema.Types.ObjectId, required: true, ref: "Tenant", immutable: true };
     definition.seqId = { type: Number, required: true };
     return definition;
 }
 
+/** `unique` or `index` on a field would span workspaces: one could tell what another one stores. */
+function assertIndexesPerTenant(category: string, schema: Schema<GeneratedCategoryDoc>): void {
+    const shared = schema.indexes().find(([fields]) => Object.keys(fields)[0] !== "tenantId");
+    if (shared) throw new Error(`Model "${category}": the index on "${Object.keys(shared[0]).join(", ")}" spans workspaces; list it in "indexes" instead`);
+}
+
 /**
  * The tenant-scoped schema for one simple category config. The seqId hook
  * needs the counter model, so it is added by `buildGeneratedModels`.
  */
-export function buildGeneratedCategorySchema(category: string, config: CategoryConfig): Schema<GeneratedCategoryDoc> {
-    const mapped = assertGeneratable(category, config);
-    const schema = new Schema<GeneratedCategoryDoc>(toSchemaDefinition(mapped), {
+export function buildGeneratedCategorySchema(category: string, config: CategoryConfig, model?: WrittenModel): Schema<GeneratedCategoryDoc> {
+    if (model) assertWrittenModel(category, config, model);
+    const fields = model
+        ? (model.fields as Record<string, SchemaDefinitionProperty>)
+        : Object.fromEntries([...assertGeneratable(category, config)].map(([name, type]) => [name, { type }]));
+    const schema = new Schema<GeneratedCategoryDoc>(toSchemaDefinition(fields), {
         timestamps: true,
         strict: true,
         collection: category,
     });
     schema.index({ tenantId: 1, seqId: 1 }, { unique: true });
     schema.index({ tenantId: 1, createdAt: -1 });
+    for (const index of model?.indexes ?? []) schema.index({ tenantId: 1, ...index.fields }, { unique: index.unique ?? false });
+    assertIndexesPerTenant(category, schema);
     return schema;
 }
 
@@ -243,7 +284,7 @@ function assertNoCollisions(specs: readonly GeneratedModelSpec[], existingModels
  */
 export function buildGeneratedModels({ specs, existingModels, counterModel }: BuildGeneratedModelsParams): Record<string, GeneratedCategoryModel> {
     assertNoCollisions(specs, existingModels);
-    const schemas = specs.map(({ category, config }) => ({ category, schema: buildGeneratedCategorySchema(category, config) }));
+    const schemas = specs.map(({ category, config, model }) => ({ category, schema: buildGeneratedCategorySchema(category, config, model) }));
     const models: Record<string, GeneratedCategoryModel> = {};
     for (const { category, schema } of schemas) {
         addSeqIdHook(schema, category, counterModel);

@@ -53,7 +53,7 @@ export async function slidingWindowStrategy(
   clock: Clock
 ): Promise<SlidingWindowResult> {
   const now = clock.now();
-  const { windowMs } = policy as { windowMs: number };
+  const { windowMs } = policy;
 
   // --- Redis path ---
   try {

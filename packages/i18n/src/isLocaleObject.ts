@@ -13,12 +13,12 @@ const LOCALE_KEY_PATTERN = /^[a-z]{2,3}$/;
  * - Every value is a `string`
  * - At least one key is a known supported locale
  */
-export function isLocaleObject(value: unknown): boolean {
+export function isLocaleObject(value: unknown): value is Record<string, string> {
     if (value == null || typeof value !== "object" || Array.isArray(value)) {
         return false;
     }
 
-    const entries = Object.entries(value as Record<string, unknown>);
+    const entries: [string, unknown][] = Object.entries(value);
     if (entries.length === 0) return false;
 
     let hasKnownLocale = false;

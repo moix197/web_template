@@ -48,6 +48,8 @@ export async function tokenBucketStrategy(
   clock: Clock
 ): Promise<TokenBucketResult> {
   const now = clock.now();
+  // Unchecked: callers pass a token-bucket policy (rateLimit.ts narrows by strategy); the param stays
+  // the full union for API compatibility, so a policy without burst/rate yields NaN here as before.
   const { burst, rate } = policy as { burst: number; rate: number };
   const ttlMs = Math.ceil((burst / rate) * 1000 * 2);
 

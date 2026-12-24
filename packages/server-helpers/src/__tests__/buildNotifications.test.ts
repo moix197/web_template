@@ -21,7 +21,7 @@ const TENANT_ID = new Types.ObjectId();
  * Captures the query filter for assertions.
  */
 function makeUserTenantsModel(
-	findResults: Array<{ _id: Types.ObjectId; display?: { name?: string; email?: string }; role?: string }>
+	findResults: Array<{ _id: Types.ObjectId; display?: { name?: string; email?: string }; role?: string; status?: string }>
 ) {
 	const findSpy = vi.fn().mockResolvedValue(findResults);
 
@@ -113,21 +113,21 @@ describe("buildNotifications", () => {
 			priority: "normal",
 			read: false,
 		});
-		expect(result[0].relatedItem.category).toBe("incomingEmails");
-		expect(result[0].tenantId).toBe(TENANT_ID);
-		expect(result[0].createdAt).toBeInstanceOf(Date);
+		expect(result[0]!.relatedItem.category).toBe("incomingEmails");
+		expect(result[0]!.tenantId).toBe(TENANT_ID);
+		expect(result[0]!.createdAt).toBeInstanceOf(Date);
 	});
 
 	it("string interpolation: replaces {from.email} and {subject}", async () => {
 		const result = await buildNotifications(makeArgs());
-		expect(result[0].message).toBe("From sender@example.com: Hello");
+		expect(result[0]!.message).toBe("From sender@example.com: Hello");
 	});
 
 	it("missing interpolation values resolve to empty string (not literal {foo})", async () => {
 		const args = makeArgs();
 		args.itemValues.subject = undefined; // unset subject
 		const result = await buildNotifications(args);
-		expect(result[0].message).toBe("From sender@example.com: ");
+		expect(result[0]!.message).toBe("From sender@example.com: ");
 	});
 
 	it("caller-provided fallback in itemValues flows through interpolation", async () => {
@@ -136,7 +136,7 @@ describe("buildNotifications", () => {
 		const args = makeArgs();
 		args.itemValues.subject = "(no subject)";
 		const result = await buildNotifications(args);
-		expect(result[0].message).toBe("From sender@example.com: (no subject)");
+		expect(result[0]!.message).toBe("From sender@example.com: (no subject)");
 	});
 
 	it("active filter + ObjectId cast: passes status=active and casts string tenantId", async () => {
@@ -153,7 +153,7 @@ describe("buildNotifications", () => {
 		await buildNotifications(args);
 
 		expect(model.find).toHaveBeenCalledTimes(1);
-		const filter = model.find.mock.calls[0][0];
+		const filter = model.find.mock.calls[0]![0];
 		expect(filter.status).toBe("active");
 		expect(filter.role).toEqual({ $in: ["owner", "admin"] });
 		// tenantId should be an ObjectId, not a string
@@ -171,11 +171,11 @@ describe("buildNotifications", () => {
 
 	it("no sender provided: senderId and senderDisplay set explicitly to null", async () => {
 		const result = await buildNotifications(makeArgs());
-		expect(result[0].senderId).toBeNull();
-		expect(result[0].senderDisplay).toBeNull();
+		expect(result[0]!.senderId).toBeNull();
+		expect(result[0]!.senderDisplay).toBeNull();
 		// Explicit presence check — not `undefined`
-		expect("senderId" in result[0]).toBe(true);
-		expect("senderDisplay" in result[0]).toBe(true);
+		expect("senderId" in result[0]!).toBe(true);
+		expect("senderDisplay" in result[0]!).toBe(true);
 	});
 
 	it("sender provided: senderId and senderDisplay flow through", async () => {
@@ -188,8 +188,8 @@ describe("buildNotifications", () => {
 				},
 			})
 		);
-		expect(result[0].senderId).toBe(senderId);
-		expect(result[0].senderDisplay).toEqual({
+		expect(result[0]!.senderId).toBe(senderId);
+		expect(result[0]!.senderDisplay).toEqual({
 			name: "Carol",
 			email: "c@x.com",
 		});
@@ -211,8 +211,72 @@ describe("buildNotifications", () => {
 
 		const result = await buildNotifications(args);
 		expect(result).toHaveLength(1);
-		expect(result[0].recipientId).toBe(targetId);
-		// specificUsers does not hit the roles query
+		expect(result[0]!.recipientId).toBe(targetId);
+		// specificUsers ids are confirmed with a tenant-scoped lookup
+		expect(model.find).toHaveBeenCalledWith({
+			_id: { $in: [targetId] },
+			tenantId: TENANT_ID,
+			status: "active",
+		});
+	});
+
+	it("specificUsers: comment mentions notify only memberships of the item's tenant", async () => {
+		const ana = new Types.ObjectId();
+		const foreign = new Types.ObjectId();
+		// The tenant-scoped find returns only Ana: `foreign` belongs to another tenant.
+		const model = makeUserTenantsModel([{ _id: ana, display: { name: "Ana", email: "ana@x.com" } }]);
+		const args = makeArgs({
+			recipients: { type: "specificUsers", fields: ["mentions.*.subjectId"] },
+			models: { userTenants: model },
+		});
+		args.itemValues.tenantId = String(TENANT_ID);
+		args.itemValues.mentions = [
+			{ subjectId: String(ana), display: { name: "Ana" } },
+			{ subjectId: String(foreign), display: { name: "Eve" } },
+			{ subjectId: "not-an-id", display: { name: "Bad" } },
+		];
+
+		const result = await buildNotifications(args);
+		expect(result.map((n) => String(n.recipientId))).toEqual([String(ana)]);
+		const filter = model.find.mock.calls[0]![0];
+		expect(filter.tenantId).toEqual(TENANT_ID);
+		expect(filter._id.$in.map(String)).toEqual([String(ana), String(foreign)]);
+	});
+
+	it("specificUsers: an inactive member is not a recipient", async () => {
+		const active = new Types.ObjectId();
+		const invited = new Types.ObjectId();
+		const members = [
+			{ _id: active, status: "active", display: { name: "A", email: "a@x.com" } },
+			{ _id: invited, status: "invited", display: { name: "I", email: "i@x.com" } },
+		];
+		const model = makeUserTenantsModel(members);
+		// Apply the status filter like Mongo would.
+		model.find.mockImplementation((filter: { status?: string }) =>
+			Promise.resolve(members.filter((m) => m.status === filter.status))
+		);
+		const args = makeArgs({
+			recipients: { type: "specificUsers", fields: ["mentions.*.subjectId"] },
+			models: { userTenants: model },
+		});
+		args.itemValues.mentions = [{ subjectId: String(active) }, { subjectId: String(invited) }];
+
+		const result = await buildNotifications(args);
+		expect(result.map((n) => n.recipientId)).toEqual([active]);
+	});
+
+	it("specificUsers: no tenantId means no recipients and no lookup", async () => {
+		const target = new Types.ObjectId();
+		const model = makeUserTenantsModel([{ _id: target, display: { name: "T", email: "t@x.com" } }]);
+		const args = makeArgs({
+			recipients: { type: "specificUsers", fields: ["assignedTo"] },
+			models: { userTenants: model },
+		});
+		args.itemValues.assignedTo = target;
+		args.itemValues.tenantId = undefined;
+		vi.spyOn(console, "warn").mockImplementation(() => {});
+
+		expect(await buildNotifications(args)).toEqual([]);
 		expect(model.find).not.toHaveBeenCalled();
 	});
 
@@ -232,13 +296,13 @@ describe("buildNotifications", () => {
 		);
 
 		expect(result).toHaveLength(2);
-		expect(result[0].deduplicationKey).toBe("aiDraft:ready:draft123");
-		expect(result[1].deduplicationKey).toBe("aiDraft:ready:draft123");
+		expect(result[0]!.deduplicationKey).toBe("aiDraft:ready:draft123");
+		expect(result[1]!.deduplicationKey).toBe("aiDraft:ready:draft123");
 	});
 
 	it("deduplicationKey omitted: field is not set on records", async () => {
 		const result = await buildNotifications(makeArgs());
-		expect(result[0].deduplicationKey).toBeUndefined();
+		expect(result[0]!.deduplicationKey).toBeUndefined();
 	});
 
 	it("getUserDisplay is called in parallel (all findById calls kicked off before any resolve)", async () => {
@@ -311,7 +375,7 @@ describe("buildNotifications", () => {
 		args.itemValues.incomingEmailId = emailId;
 
 		const result = await buildNotifications(args);
-		expect(result[0].relatedItem.itemId).toBe(emailId);
-		expect(result[0].relatedItem.category).toBe("incomingEmails");
+		expect(result[0]!.relatedItem.itemId).toBe(emailId);
+		expect(result[0]!.relatedItem.category).toBe("incomingEmails");
 	});
 });

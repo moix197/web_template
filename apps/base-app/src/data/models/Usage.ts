@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import type { InferSchemaType, Model } from "mongoose";
 const { Schema, model, models, Types } = mongoose;
 
 const usageSchema = new Schema(
@@ -64,5 +65,6 @@ usageSchema.index({ tenantId: 1, key: 1, updatedAt: -1 });
 usageSchema.index({ targetType: 1, key: 1, updatedAt: -1 });
 usageSchema.index({ tenantId: 1, targetId: 1, key: 1, periodStart: 1 });
 
-const Usage = models.Usage || model("Usage", usageSchema);
+const Usage: Model<InferSchemaType<typeof usageSchema>> =
+    models.Usage || model("Usage", usageSchema);
 export default Usage;

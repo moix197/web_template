@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 import { SectionBorder, TableHover } from "@moix197/base-ui";
 import { slugify } from "@moix197/helpers";
 import type { DashboardFilters } from "../../types/dashboard.types";
+import { ListLoadError } from "../ListLoadError";
 import { WidgetSkeleton } from "./WidgetSkeleton";
 import { linkPrefixFromPattern } from "./widgetLinks";
 
@@ -73,6 +74,7 @@ export function RecentItemsWidget({
     if (state.status === "empty") {
         return (
             <SectionBorder {...sectionBorderProps} className="h-full">
+                {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
                 <div className="text-center py-8 text-gray-500">
                     No items found
                 </div>
@@ -83,9 +85,7 @@ export function RecentItemsWidget({
     if (state.status === "error") {
         return (
             <SectionBorder {...sectionBorderProps} className="h-full">
-                <div className="text-center py-8 text-gray-500">
-                    Failed to load items
-                </div>
+                <ListLoadError hasRows={false} />
             </SectionBorder>
         );
     }
@@ -94,6 +94,7 @@ export function RecentItemsWidget({
 
     return (
         <SectionBorder {...sectionBorderProps} className="h-full">
+            {state.refreshFailed && <ListLoadError hasRows className="mb-4" />}
             <TableHover
                 data={displayItems}
                 valuesToUse={valuesToUse}

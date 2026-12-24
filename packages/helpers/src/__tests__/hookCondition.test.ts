@@ -23,7 +23,7 @@ describe("isHookConditionMet", () => {
 
     it("in is met when the value strictly equals one entry", () => {
         expect(isHookConditionMet({ path: "industry", in: ["pocA"] }, { industry: "pocA" })).toBe(true);
-        expect(isHookConditionMet({ path: "industry", in: ["pocA"] }, { industry: "weddings" })).toBe(false);
+        expect(isHookConditionMet({ path: "industry", in: ["pocA"] }, { industry: "workshop" })).toBe(false);
         expect(isHookConditionMet({ path: "n", in: ["1"] }, { n: 1 })).toBe(false);
         expect(isHookConditionMet({ path: "missing", in: ["pocA"] }, {})).toBe(false);
     });

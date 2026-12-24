@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { basicModels } from "./models";
 import { getNextSeqId } from "@moix197/db";
 
@@ -216,6 +216,7 @@ TaskSchema.pre("validate", async function () {
     }
 });
 
-const Task = models.Task || model<TaskDoc>("Task", TaskSchema);
+const Task: Model<TaskDoc> =
+    models.Task || model<TaskDoc>("Task", TaskSchema);
 
 export default Task;

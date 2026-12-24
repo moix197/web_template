@@ -77,10 +77,10 @@ export interface BillingActionResult {
 }
 
 /** One compare-and-set row change of a billing action. */
-export interface AuditedChange {
+export interface AuditedChange<TDoc extends BillingTargetDoc = BillingTargetDoc> {
     category: "subscriptions" | "invoices" | "tenants";
     targetModel: "Subscription" | "Invoice" | "Tenant";
-    doc: BillingTargetDoc;
+    doc: TDoc;
     expectedStatus: string;
     set: Record<string, unknown>;
     targetTenantId: string;
@@ -130,10 +130,11 @@ export function requireObjectId(value: unknown, field: string): string {
 }
 
 export function requireOneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
-    if (typeof value !== "string" || !allowed.includes(value as T)) {
+    const match = allowed.find((candidate) => candidate === value);
+    if (match === undefined) {
         throw new Error(`${field} must be one of: ${allowed.join(", ")}.`);
     }
-    return value as T;
+    return match;
 }
 
 export function nowFrom(deps: BillingActionDeps): Date {
@@ -157,15 +158,15 @@ export function pickLike(doc: unknown, shape: Record<string, unknown>): Record<s
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(shape)) {
         const current = isRecord(doc) ? doc[key] : undefined;
-        const isPlainObject = value !== null && typeof value === "object" && value.constructor === Object;
-        out[key] = isPlainObject ? pickLike(current, value as Record<string, unknown>) : current ?? null;
+        const isPlainObject = isRecord(value) && value.constructor === Object;
+        out[key] = isPlainObject ? pickLike(current, value) : current ?? null;
     }
     return out;
 }
 
 /** Result for a double submit / stale form: nothing written. */
 export function notApplied(action: BillingAuditAction, doc: BillingTargetDoc): BillingActionResult {
-    return { applied: false, action, targetId: idToString(doc._id)!, status: doc.status, auditLogIds: [] };
+    return { applied: false, action, targetId: doc._id.toString(), status: doc.status, auditLogIds: [] };
 }
 
 function updateOperation(change: AuditedChange, systemTenantId: string) {
@@ -189,7 +190,7 @@ function auditOperation(change: AuditedChange, ctx: ActionContext, systemTenantI
         actorRole: ctx.operator.membershipRole ?? "",
         action: ctx.action,
         targetModel: change.targetModel,
-        targetId: idToString(change.doc._id)!,
+        targetId: change.doc._id.toString(),
         targetTenantId: change.targetTenantId,
         reason: ctx.reason,
         before: change.auditBefore ?? pickLike(change.doc, change.set),

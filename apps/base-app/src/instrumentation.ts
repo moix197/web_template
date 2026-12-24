@@ -15,6 +15,9 @@
 
 /** Initialize the queue workers (idempotent per instance); the inline driver also waits for them. */
 async function startWorkers(): Promise<void> {
+    // Build-time constant: keeps bullmq out of the edge instrumentation bundle
+    // (Turbopack fails on bullmq 6's `node:crypto` re-export there)
+    if (process.env.NEXT_RUNTIME !== "nodejs") return;
     const { setupWorkers, ensureWorkersReady } = await import("./config/setupWorkers");
     const { isInlineQueueDriver } = await import("@moix197/queue/server");
 
@@ -24,7 +27,7 @@ async function startWorkers(): Promise<void> {
     // Inline driver registers processors without network I/O; wait for it
     // so the first request on a fresh instance can already enqueue jobs
     if (isInlineQueueDriver()) {
-        await ensureWorkersReady().catch((error) =>
+        await ensureWorkersReady().catch((error: unknown) =>
             console.error("[Setup] Inline workers not ready:", error)
         );
     }

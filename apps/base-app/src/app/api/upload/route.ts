@@ -22,7 +22,7 @@ import {
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { attachDocumentReference } from "@moix197/server-helpers";
 import { getConfigByCategory } from "@/data/config/configs";
-import { assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
+import { assertDocumentFieldUpdateAccess, assertParentItemUpdateAccess } from "@/lib/fileSystemParentAccess";
 import { assertIndustryFeature } from "@/lib/industryFeatures";
 import type { DataRecord } from "@moix197/helpers";
 import {
@@ -71,9 +71,11 @@ async function uploadFileRoute(req: Request) {
         req,
         allowedSystemRoles: ["owner", "user"],
         requiredPermissions: [`fileSystem:create`],
+        // Roles that see files only under some parents (wedding videographers and editors) upload too: STEP 3 checks the item.
+        scopedGrantCovers: ["fileSystem:create"],
         category: "userTenants",
         models: basicModels,
-        data: tenantId ? { tenantId: tenantId as string } : undefined,
+        data: tenantId ? { tenantId } : undefined,
         populate: { path: "tenantId" },
     });
 
@@ -110,7 +112,7 @@ async function uploadFileRoute(req: Request) {
     // Case 1: Uploading to a specific item's folder - MUST check item access
     // (known config key, tenant-scoped lookup, per-item update permission).
     try {
-        await assertParentItemUpdateAccess(
+        const item = await assertParentItemUpdateAccess(
             {
                 category: imageCategory,
                 itemId: parentFolderId,
@@ -124,6 +126,16 @@ async function uploadFileRoute(req: Request) {
                 models: basicModels,
             },
         );
+        // `subFolder` also writes a document reference onto the item (STEP 5).
+        if (subFolder) {
+            assertDocumentFieldUpdateAccess({
+                category: String(imageCategory),
+                documentFolder: String(subFolder),
+                item,
+                userTenant,
+                systemRole: userToken?.role,
+            });
+        }
     } catch (error) {
         return {
             err: true,
@@ -134,14 +146,21 @@ async function uploadFileRoute(req: Request) {
         };
     }
 
+    // Unreachable: the access check above refuses anything but strings.
+    if (typeof imageCategory !== "string" || typeof parentFolderId !== "string") {
+        throw new Error("Invalid parent item");
+    }
+
     // STEP 4: Upload file with user info
-    let uploadedFile;
+    let uploadedFile: Awaited<ReturnType<typeof uploadFile>>;
     try {
         uploadedFile = await uploadFile({
+            // Multipart fields may be missing, text or a file: uploadFile refuses a
+            // `file` without a size, a `parentId` that is no folder id and an unsafe `subFolder`.
             file: file as File,
-            parentId: parentId as string,
-            imageCategory: imageCategory as string,
-            parentFolderId: parentFolderId as string,
+            parentId: parentId as string | undefined,
+            imageCategory,
+            parentFolderId,
             subFolder: subFolder as string | undefined,
             uploadedBy: userTenant._id.toString(),
             uploadedByDisplay: {
@@ -167,16 +186,16 @@ async function uploadFileRoute(req: Request) {
     // attachDocumentReference writes the file metadata onto the parent item and
     // stores the back-reference on the filesystem doc for O(1) delete cleanup.
     // On failure the helper rolls back the parent write; we then roll back the upload.
-    if (subFolder && uploadedFile) {
+    if (typeof subFolder === "string" && subFolder && uploadedFile) {
         const activeTenantId = userTenant.tenantId._id
             ? userTenant.tenantId._id.toString()
             : userTenant.tenantId.toString();
 
         const attachResult = await attachDocumentReference(
             uploadedFile._id.toString(),
-            imageCategory as string,
-            parentFolderId as string,
-            subFolder as string,
+            imageCategory,
+            parentFolderId,
+            subFolder,
             {
                 fileId: uploadedFile._id.toString(),
                 name: uploadedFile.name,

@@ -18,7 +18,7 @@ vi.mock("@moix197/helpers/src/visibilitySystem", () => ({
 // Data-scope filtering (owner/assignee narrowing) is out of scope here.
 vi.mock("@moix197/helpers", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@moix197/helpers")>()),
-    buildDataScopeFilter: vi.fn((_cfg: unknown, _ut: unknown, _tok: unknown, filter: unknown) => filter ?? {}),
+    buildDataScopeFilter: vi.fn((_category: string, _cfg: unknown, _ut: unknown, _tok: unknown, filter: unknown) => filter ?? {}),
 }));
 vi.mock("@moix197/web_auth", () => ({ authMiddleware: { name: "auth", before: vi.fn() } }));
 vi.mock("@/data/models/models", () => ({ basicModels: {} }));
@@ -29,7 +29,7 @@ vi.mock("../app/api/global/data/systemCategories", () => ({ fetchSystemCategory:
 
 import { setAuthConfig } from "@moix197/auth/config";
 import { getDataFromDb } from "@moix197/db/server";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 import { runBulkData } from "../app/api/getBulkData/route";
 import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
 
@@ -43,11 +43,11 @@ setAuthConfig({
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
 
-function makeUserTenant(role: string, industry = "weddings"): AuthenticatedUserTenant {
+function makeUserTenant(role: string, industry = "workshop"): AuthenticatedUserTenant {
     return { _id: "64b7f0c2a1b2c3d4e5f60730", userId: "64b7f0c2a1b2c3d4e5f60731", role, tenantId: { _id: TENANT, industry } };
 }
 
-async function bulkRead(role: string, categories: string[], industry = "weddings") {
+async function bulkRead(role: string, categories: string[], industry = "workshop") {
     const { result } = await runBulkData(
         { requests: categories.map((category) => ({ category })), activeTenantId: TENANT },
         { id: "u1", role: "user" },
@@ -64,37 +64,37 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("getBulkData per-category read permission", () => {
     it("denies categories the role holds no read grant for, without querying them", async () => {
-        const results = await bulkRead("videographer", ["plans", "addons", "deliverables", "tasks"]);
+        const results = await bulkRead("technician", ["plans", "addons", "inspections", "appointments"]);
 
-        for (const category of ["plans", "addons", "deliverables"]) {
+        for (const category of ["plans", "addons", "inspections"]) {
             expect(results[category]).toEqual({ value: [], allowed: false });
         }
-        expect(results.tasks).toEqual({ value: [{ _id: "tasks-1" }], allowed: true });
-        expect(queriedCategories()).toEqual(["tasks"]);
+        expect(results.appointments).toEqual({ value: [{ _id: "appointments-1" }], allowed: true });
+        expect(queriedCategories()).toEqual(["appointments"]);
     });
 
-    it.each(["projectDirector", "projectLead"])("denies the userTenants directory to %s", async (role) => {
-        const results = await bulkRead(role, ["userTenants"]);
+    it("denies the userTenants directory to a role without it (viewer)", async () => {
+        const results = await bulkRead("viewer", ["userTenants"]);
         expect(results.userTenants).toEqual({ value: [], allowed: false });
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 
-    it("still serves a role holding 'cat:*' (weddings admin, plans:*)", async () => {
-        const results = await bulkRead("admin", ["plans", "addons"]);
-        expect(results.plans.allowed).toBe(true);
-        expect(results.addons.allowed).toBe(true);
+    it("still serves a role holding 'cat:*' (workshop admin, plans:*)", async () => {
+        const results = await bulkRead("admin", ["plans", "contacts"]);
+        expect(results.plans!.allowed).toBe(true);
+        expect(results.contacts!.allowed).toBe(true);
     });
 
-    it("still serves a role holding '*' (gyms owner)", async () => {
-        const results = await bulkRead("owner", ["plans", "contacts"], "gyms");
-        expect(results.plans.allowed).toBe(true);
-        expect(results.contacts.allowed).toBe(true);
+    it("still serves a role holding '*' (kiosk owner)", async () => {
+        const results = await bulkRead("owner", ["plans", "contacts"], "kiosk");
+        expect(results.plans!.allowed).toBe(true);
+        expect(results.contacts!.allowed).toBe(true);
     });
 
-    it("still serves a fieldPermissions-only read (videographer projects)", async () => {
-        const results = await bulkRead("videographer", ["projects"]);
-        expect(results.projects.allowed).toBe(true);
-        const select = vi.mocked(getDataFromDb).mock.calls[0][0] as { select: string };
+    it("still serves a fieldPermissions-only read (technician repairs)", async () => {
+        const results = await bulkRead("technician", ["repairs"]);
+        expect(results.repairs!.allowed).toBe(true);
+        const select = vi.mocked(getDataFromDb).mock.calls[0]![0] as { select: string };
         expect(select.select.split(" ").sort()).toEqual(["_id", "seqId", "title"]);
     });
 });

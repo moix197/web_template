@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
-import type { HookRecipients, IdLike, MembershipModel } from "@moix197/helpers";
+import type { HookRecipients, IdLike, MembershipModel, MembershipStatus } from "@moix197/helpers";
 import { getByPathStrict } from "@moix197/helpers/src/utils";
+import { idToString, isObjectIdString } from "@moix197/helpers/src/objectId";
 import { readProperty, readPropertyStrict } from "@moix197/helpers/src/propertyAccess";
 import { getScopeMemberships } from "@moix197/helpers/src/membershipOperations";
 import type { HookModelRegistry } from "./src/hookEngineTypes";
@@ -40,6 +41,60 @@ function readMembershipsRegistry(models: HookModelRegistry | null | undefined): 
 	if (!MembershipModel) return {};
 	assertModelMethod<Pick<MembershipModel, "find">>(MembershipModel, "find", "MembershipModel");
 	return { memberships: MembershipModel };
+}
+
+/**
+ * Cast tenantId to ObjectId: worker/pipeline contexts often pass the string
+ * form, and Mongoose's implicit cast silently zero-matches when the schema
+ * field is ObjectId. Null when it isn't a valid id.
+ */
+function toTenantObjectId(tenantId: unknown): Types.ObjectId | null {
+	if (tenantId instanceof Types.ObjectId) return tenantId;
+	const asString = idToString(tenantId);
+	return isObjectIdString(asString) ? new Types.ObjectId(asString) : null;
+}
+
+/** Candidate userTenant ids read from item fields (wildcards yield arrays); non-ids dropped. */
+function readSpecificUserIds(fields: readonly string[], workingValues: Record<string, unknown>): string[] {
+	const ids: string[] = [];
+	for (const field of fields) {
+		const result = getByPathStrict(workingValues, field);
+		const values: unknown[] = Array.isArray(result) ? result : [result];
+		for (const value of values) {
+			const id = idToString(value);
+			if (isObjectIdString(id)) ids.push(id);
+		}
+	}
+	return ids;
+}
+
+/** Only active memberships receive notifications and emails (invited/paused/banned don't). */
+const RECIPIENT_MEMBERSHIP_STATUS: MembershipStatus = "active";
+
+/** The subset of `ids` that are active userTenants of `tenantId` (tenant-scoped lookup). */
+async function findTenantUserTenantIds(
+	ids: string[],
+	tenantId: unknown,
+	models: HookModelRegistry | null | undefined
+): Promise<IdLike[]> {
+	if (ids.length === 0) return [];
+	const tenantObjectId = toTenantObjectId(tenantId);
+	if (!tenantObjectId) {
+		console.warn("[resolveRecipients] Missing or invalid tenantId for specificUsers type");
+		return [];
+	}
+	const UserTenantModel = readPropertyStrict(models, "userTenants");
+	if (!UserTenantModel) {
+		console.error("[resolveRecipients] UserTenant model not found");
+		return [];
+	}
+	assertModelMethod<UserTenantFindModel>(UserTenantModel, "find", "UserTenantModel");
+	const userTenants = await UserTenantModel.find({
+		_id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+		tenantId: tenantObjectId,
+		status: RECIPIENT_MEMBERSHIP_STATUS,
+	});
+	return userTenants.map((ut) => ut._id);
 }
 
 /**
@@ -164,7 +219,8 @@ export async function resolveRecipients(
 		}
 
 		case "specificUsers": {
-			// Get user IDs from specific fields
+			// Ids come from item values (client-supplied, e.g. comment mentions):
+			// keep only memberships of this tenant.
 			try {
 				if (
 					!recipientsConfig.fields ||
@@ -175,18 +231,13 @@ export async function resolveRecipients(
 					);
 					break;
 				}
-
-				for (const field of recipientsConfig.fields) {
-					const result = getByPathStrict(workingValues, field);
-					if (result) {
-						// Handle both single values and arrays (from wildcard expansion)
-						if (Array.isArray(result)) {
-							recipients.push(...(result as Types.ObjectId[]));
-						} else {
-							recipients.push(result as Types.ObjectId);
-						}
-					}
-				}
+				recipients.push(
+					...(await findTenantUserTenantIds(
+						readSpecificUserIds(recipientsConfig.fields, workingValues),
+						workingValues.tenantId,
+						models
+					))
+				);
 			} catch (error) {
 				console.error(
 					"[resolveRecipients] Error fetching specific users:",
@@ -252,6 +303,7 @@ export async function resolveRecipients(
 			// Target the current user
 			const selfId = readProperty(readProperty(user, "userTenant"), "_id");
 			if (selfId) {
+				// Unchecked: the membership id (ObjectId, or string in job payloads) set by the server.
 				recipients.push(selfId as Types.ObjectId);
 			} else {
 				console.warn(

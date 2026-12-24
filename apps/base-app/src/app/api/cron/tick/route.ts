@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { timingSafeEqual } from "@moix197/helpers";
+import { readPropertyStrict, timingSafeEqual } from "@moix197/helpers";
 import { getInternalSecret } from "@moix197/helpers/src/server/appSecrets";
 import { QueueManager, isInlineQueueDriver } from "@moix197/queue/server";
 import { ensureWorkersReady } from "@/config/setupWorkers";
@@ -64,7 +64,7 @@ async function handleTick(req: Request) {
         await ensureSystemBootstrap();
     } catch (error) {
         return NextResponse.json(
-            { err: true, message: `System bootstrap failed: ${(error as Error).message}` },
+            { err: true, message: `System bootstrap failed: ${readPropertyStrict(error, "message")}` },
             { status: 500 }
         );
     }
@@ -74,7 +74,7 @@ async function handleTick(req: Request) {
     } catch (error) {
         console.error("[CronTick] Worker setup failed:", error);
         return NextResponse.json(
-            { err: true, message: `Worker setup failed: ${(error as Error).message}` },
+            { err: true, message: `Worker setup failed: ${readPropertyStrict(error, "message")}` },
             { status: 500 }
         );
     }

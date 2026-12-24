@@ -28,7 +28,7 @@ const APPS_BEHIND_ONE_NAT = 4;
 async function rateLimitOf(load: () => Promise<unknown>) {
     routeConfigs.length = 0;
     await load();
-    return routeConfigs[0].rateLimit;
+    return routeConfigs[0]!.rateLimit;
 }
 
 describe("PWA bridge read/poll routes: durable per-IP limits", () => {

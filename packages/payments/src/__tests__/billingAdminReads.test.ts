@@ -41,7 +41,7 @@ function makeTenant(overrides: Row = {}): Row {
         name: "Studio Azul",
         slug: "studio-azul",
         status: "paused",
-        industry: "weddings",
+        industry: "workshop",
         createdAt: CREATED,
         branding: { logoUrl: "x" },
         ...overrides,
@@ -64,6 +64,7 @@ function makeSubscription(overrides: Row = {}): Row {
         cancelAt: null,
         meta: { compedBy: { at: CREATED, until: new Date("2027-01-01T00:00:00Z"), auditLogId: "x" }, secret: "s" },
         billToDisplay: { email: "owner@x.com" },
+        providerSubscription: { provider: "paypal", id: "I-123", merchantAccountId: "x" },
         createdAt: CREATED,
         ...overrides,
     };
@@ -102,9 +103,6 @@ beforeEach(() => {
     store = {
         tenants: [makeTenant()],
         subscriptions: [makeSubscription()],
-        checkoutSessions: [
-            { targetId: SUB_ID, provider: "paypal", providerSessionId: "I-123", rawResponse: { token: "t" }, createdAt: CREATED },
-        ],
         invoices: [makeInvoice()],
         transactions: [{ invoiceId: INV_ID, status: "paid", createdAt: new Date("2026-11-02T00:00:00Z") }],
         auditLogs: [{ targetId: INV_ID, createdAt: new Date("2026-11-03T00:00:00Z") }],
@@ -136,7 +134,7 @@ describe("searchTenantsForOperator", () => {
                 name: "Studio Azul",
                 slug: "studio-azul",
                 status: "paused",
-                industry: "weddings",
+                industry: "workshop",
                 createdAt: CREATED.toISOString(),
             },
         ]);
@@ -162,10 +160,10 @@ describe("searchTenantsForOperator", () => {
 describe("buildTenantSearchFilter", () => {
     it("escapes regex metacharacters (no injection / ReDoS)", () => {
         const { $or } = buildTenantSearchFilter("a.*(b") as { $or: Row[] };
-        const name = $or[0].name as RegExp;
+        const name = $or[0]!.name as RegExp;
         expect(name.test("xa.*(by")).toBe(true);
         expect(name.test("aXXb")).toBe(false);
-        expect(($or[1].slug as RegExp).source).toBe("^a\\.\\*\\(b");
+        expect(($or[1]!.slug as RegExp).source).toBe("^a\\.\\*\\(b");
         expect($or).toHaveLength(2);
     });
 
@@ -189,21 +187,14 @@ describe("getTenantBillingOverview", () => {
 
     it("scopes every query to SYSTEM + the target tenant", async () => {
         await overview({ tenantId: TENANT });
-        expect(calls("tenants")[0].data).toEqual({ _id: TENANT });
-        expect(calls("subscriptions")[0].data).toEqual({ tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT });
+        expect(calls("tenants")[0]!.data).toEqual({ _id: TENANT });
+        expect(calls("subscriptions")[0]!.data).toEqual({ tenantId: SYSTEM, parentModel: "Tenant", parent_id: TENANT });
         expect(calls("invoices")[0]).toEqual(
             expect.objectContaining({
                 data: { tenantId: SYSTEM, payerCustomerId: TENANT },
                 sort: { createdAt: -1 },
                 limit: 21,
                 skip: 0,
-            }),
-        );
-        expect(calls("checkoutSessions")[0]).toEqual(
-            expect.objectContaining({
-                data: { tenantId: SYSTEM, targetModel: "Subscription", targetId: SUB_ID, status: "approved" },
-                sort: { createdAt: -1 },
-                limit: 1,
             }),
         );
         expect(calls("transactions")[0]).toEqual(
@@ -213,7 +204,7 @@ describe("getTenantBillingOverview", () => {
                 limit: 10,
             }),
         );
-        expect(calls("auditLogs")[0].data).toEqual({
+        expect(calls("auditLogs")[0]!.data).toEqual({
             tenantId: SYSTEM,
             action: "billing.invoice.refund",
             targetId: { $in: [INV_ID] },
@@ -238,7 +229,8 @@ describe("getTenantBillingOverview", () => {
             comp: { at: CREATED.toISOString(), until: "2027-01-01T00:00:00.000Z" },
             trialEndsAt: null,
             provider: "paypal",
-            providerSubscriptionId: "I-123",
+            providerIdState: "stored",
+            providerCancelFailing: false,
             createdAt: CREATED.toISOString(),
         });
         expect(result.invoices).toEqual({
@@ -263,25 +255,23 @@ describe("getTenantBillingOverview", () => {
             limit: 20,
             offset: 0,
         });
-        expect(JSON.stringify(result)).not.toMatch(/4111|owner@x\.com|token|secret/);
+        expect(JSON.stringify(result)).not.toMatch(/4111|owner@x\.com|token|secret|I-123/);
     });
 
-    // Regression: one shared `limit: ids * 5` (newest first) let a subscription
-    // with many sessions push the others' sessions out of the result.
-    it("looks up each subscription's provider session on its own", async () => {
-        store.subscriptions = [makeSubscription(), makeSubscription({ _id: SUB_2 })];
-        store.checkoutSessions = [
-            ...Array.from({ length: 12 }, (_, i) => ({
-                targetId: SUB_ID,
-                provider: "paypal",
-                providerSessionId: `I-${i}`,
-                createdAt: CREATED,
-            })),
-            { targetId: SUB_2, provider: "mercadopago", providerSessionId: "MP-2", createdAt: CREATED },
+    it("shows a lost provider id and a failing provider cancellation, never the id", async () => {
+        store.subscriptions = [
+            makeSubscription({ providerSubscription: undefined }),
+            makeSubscription({ _id: SUB_2, status: "cancelled", meta: { pendingProviderCancel: { attempts: 2 } } }),
+            makeSubscription({ _id: SUB_2, providerSubscription: undefined, price: 0 }),
+            makeSubscription({ _id: SUB_2, providerSubscription: undefined, paypalCancelledAt: CREATED }),
         ];
-        const result = await overview({ tenantId: TENANT });
-        expect(result.subscriptions.map((s) => s.providerSubscriptionId)).toEqual(["I-0", "MP-2"]);
-        expect(calls("checkoutSessions")).toHaveLength(2);
+        const { subscriptions } = await overview({ tenantId: TENANT });
+        expect(subscriptions.map((s) => [s.provider, s.providerIdState, s.providerCancelFailing])).toEqual([
+            [null, "missing", false],
+            ["paypal", "stored", true],
+            [null, "none", false],
+            [null, "none", false],
+        ]);
     });
 
     it("looks up each invoice's transactions on its own", async () => {
@@ -310,8 +300,8 @@ describe("getTenantBillingOverview", () => {
             },
         ];
         const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
-        expect(invoice.paidAt).toBe("2026-11-02T00:00:00.000Z");
-        expect(invoice.refundedAt).toBe("2026-11-04T00:00:00.000Z");
+        expect(invoice!.paidAt).toBe("2026-11-02T00:00:00.000Z");
+        expect(invoice!.refundedAt).toBe("2026-11-04T00:00:00.000Z");
     });
 
     it("falls back to the refunded invoice's updatedAt", async () => {
@@ -319,7 +309,7 @@ describe("getTenantBillingOverview", () => {
         store.transactions = [];
         store.invoices = [makeInvoice({ updatedAt: new Date("2026-11-06T00:00:00Z") })];
         const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
-        expect(invoice.refundedAt).toBe("2026-11-06T00:00:00.000Z");
+        expect(invoice!.refundedAt).toBe("2026-11-06T00:00:00.000Z");
     });
 
     it("prefers the operator refund's audit record", async () => {
@@ -328,7 +318,7 @@ describe("getTenantBillingOverview", () => {
         ];
         store.invoices = [makeInvoice({ updatedAt: new Date("2026-11-10T00:00:00Z") })];
         const [invoice] = (await overview({ tenantId: TENANT })).invoices.value;
-        expect(invoice.refundedAt).toBe("2026-11-03T00:00:00.000Z");
+        expect(invoice!.refundedAt).toBe("2026-11-03T00:00:00.000Z");
     });
 
     it("pages invoices with hasMore from one extra row", async () => {
@@ -344,7 +334,6 @@ describe("getTenantBillingOverview", () => {
         store.invoices = [];
         const result = await overview({ tenantId: TENANT });
         expect(result.subscriptions).toEqual([]);
-        expect(calls("checkoutSessions")).toHaveLength(0);
         expect(calls("transactions")).toHaveLength(0);
     });
 

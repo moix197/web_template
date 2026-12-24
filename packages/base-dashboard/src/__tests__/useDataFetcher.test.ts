@@ -37,8 +37,7 @@ function makeInflightStub(opts: {
 }
 
 // Realish inflight manager (the actual hook) so reqId/supersede semantics are
-// genuine: minting a SECOND request id for the same category bumps the counter
-// and makes the first one stale.
+// genuine: minting a SECOND request id for the same key makes the first one stale.
 function makeRealishInflight() {
     const { result } = renderHook(() => useInflightManager());
     return result.current;
@@ -109,7 +108,7 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
 
         const out = await fetchSystemCategory("plans", undefined, ctx);
 
-        expect(out).toEqual({ data: [], metadata: { allowed: false } });
+        expect(out).toBeUndefined();
         expect(ctx.setSystemCategoryData).not.toHaveBeenCalled();
         expect(dispatch).toHaveBeenNthCalledWith(
             1,
@@ -184,12 +183,12 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
             expect.objectContaining({ type: "FETCH_START", reqId: "1" }),
         );
         // A newer system request supersedes this one.
-        inflight.nextRequestId("plans", "system");
+        inflight.nextRequestId("system.plans", "system");
         // Now resolve the stale response.
         resolveCall({ result: { value: [{ _id: "stale" }] } });
         const out = await pending;
 
-        expect(out).toEqual({ data: [], metadata: { allowed: false } });
+        expect(out).toBeUndefined();
         // Cache write skipped; terminal ERROR dispatched; no SUCCESS.
         expect(ctx.setSystemCategoryData).not.toHaveBeenCalled();
         expect(dispatch).toHaveBeenNthCalledWith(
@@ -218,6 +217,6 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
             category: "plans",
             filters: JSON.stringify({ active: true }),
         });
-        expect(dispatch.mock.calls[0][0]).toBe("system.plans");
+        expect(dispatch.mock.calls[0]![0]).toBe("system.plans");
     });
 });

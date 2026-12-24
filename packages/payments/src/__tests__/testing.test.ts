@@ -202,8 +202,8 @@ describe("seedTenantWithActivePlan", () => {
     });
 
     it("accepts tenant overrides", () => {
-        const { tenant } = seedTenantWithActivePlan({ industry: "gyms" });
-        expect(tenant.industry).toBe("gyms");
+        const { tenant } = seedTenantWithActivePlan({ industry: "kiosk" });
+        expect(tenant.industry).toBe("kiosk");
     });
 });
 
@@ -219,8 +219,8 @@ describe("seedTenantWithPendingInvoice", () => {
 
     it("accepts tenant overrides", () => {
         const { tenant } = seedTenantWithPendingInvoice({
-            industry: "gyms",
+            industry: "kiosk",
         });
-        expect(tenant.industry).toBe("gyms");
+        expect(tenant.industry).toBe("kiosk");
     });
 });

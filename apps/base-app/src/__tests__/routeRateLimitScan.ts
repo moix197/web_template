@@ -53,8 +53,8 @@ function callArguments(source: string, start: number): CallArgument[] {
         if (i === end || (source[i] === "," && depth === 0)) {
             args.push({ text: source.slice(from, i).trim(), from, to: i });
             from = i + 1;
-        } else if ("([{".includes(source[i])) depth += 1;
-        else if (")]}".includes(source[i])) depth -= 1;
+        } else if ("([{".includes(source[i]!)) depth += 1;
+        else if (")]}".includes(source[i]!)) depth -= 1;
     }
     return args.filter((arg) => arg.text !== "");
 }
@@ -63,8 +63,8 @@ function callArguments(source: string, start: number): CallArgument[] {
 function hasTopLevelSpread(objectLiteral: string): boolean {
     let depth = 0;
     for (let i = 0; i < objectLiteral.length; i += 1) {
-        if ("([{".includes(objectLiteral[i])) depth += 1;
-        if (")]}".includes(objectLiteral[i])) depth -= 1;
+        if ("([{".includes(objectLiteral[i]!)) depth += 1;
+        if (")]}".includes(objectLiteral[i]!)) depth -= 1;
         if (depth === 1 && objectLiteral.startsWith("...", i)) return true;
     }
     return false;
@@ -79,10 +79,10 @@ function readPolicy(afterToken: string): { prefix: string } | { problem: string 
         const policy = value.slice(0, closingIndex(value, 0));
         if (hasTopLevelSpread(policy)) return { problem: "rateLimit policy spreads another object" };
         const match = policy.match(PREFIX_FIELD);
-        return match ? { prefix: match[1] ?? match[2] } : { problem: "rateLimit prefix is not a quoted string literal" };
+        return match ? { prefix: match[1] ?? match[2]! } : { problem: "rateLimit prefix is not a quoted string literal" };
     }
     const call = value.match(DURABLE_CALL);
-    if (call) return { prefix: call[1] ?? call[2] };
+    if (call) return { prefix: call[1] ?? call[2]! };
     return { problem: 'rateLimit value is neither an inline object nor durableIpRateLimit("literal", ...)' };
 }
 

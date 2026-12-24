@@ -21,6 +21,8 @@ interface RenameItemRequestBody {
 
 async function renameItem(): Promise<{ message: string }> {
 	const ctx = getRequestContext();
+	// Unchecked here: assertFileSystemRenameAccess takes `id` as unknown and
+	// rename() refuses an `id` or `newName` of the wrong type.
 	const body = ctx.body as RenameItemRequestBody;
 	const { id, newName } = body;
 	const userTenant = requireRouteUserTenant(ctx);

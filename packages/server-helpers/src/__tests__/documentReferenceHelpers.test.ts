@@ -107,19 +107,19 @@ describe("detachDocumentReference — Phase 1 no-op paths", () => {
         expect(result).toEqual({ detached: true, reason: "legacy-fallback" });
     });
 
-    it("calls getDataFromDb (heuristic fires) for timeline files (weddings industry pattern)", async () => {
+    it("calls getDataFromDb (heuristic fires) for timeline files (an industry's own folder)", async () => {
         const file = makeFileDoc({
-            path: "weddings/wedding-abc/timeline/schedule.pdf",
+            path: "repairs/repair-abc/timeline/schedule.pdf",
             rootName: "timeline",
-            tenantId: "tenant-weddings-001",
+            tenantId: "tenant-repairs-001",
             _id: "file-timeline-001",
             documentRef: undefined,
         });
 
         mockGetDataFromDb.mockResolvedValueOnce([
             makeParentDoc({
-                _id: "wedding-abc",
-                tenantId: "tenant-weddings-001",
+                _id: "repair-abc",
+                tenantId: "tenant-repairs-001",
                 documentReferences: { timeline: { fileId: "file-timeline-001" } },
             }),
         ]);

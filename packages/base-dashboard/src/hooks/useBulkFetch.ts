@@ -52,7 +52,7 @@ export type BulkFetchFn = (requests: BulkFetchRequest[]) => Promise<void>;
 
 // Invariant: every surviving planned request is registered in `inflightManager`
 // via `deduplicateOrRun` under the same cache key `useDataFetcher.getAllItems`
-// (or `getSystemItems`) would use. One master POST is fired; each per-planned
+// (or `getSystemItems`) would use. One master POST is fired (more only for several filters of one category); each per-planned
 // inflight-map entry is a promise view over that single master promise that
 // resolves with the per-category `FetchResult` after applying its slice. A
 // concurrent sibling `getAllItems(category)` for the same key therefore dedups
@@ -100,23 +100,21 @@ export function useBulkFetch(params: UseBulkFetchParams): BulkFetchFn {
             });
             if (payload.toFetch.length === 0) return;
 
-            const masterPromise = issueBulkRequest(
-                payload.toFetch,
-                activeTenantId,
-            );
-
-            const registered = payload.toFetch.map((planned) =>
-                inflightManager.deduplicateOrRun(
-                    planned.cacheKey,
-                    () =>
-                        processPlannedRequest(planned, masterPromise, {
-                            cacheManager,
-                            statusManager,
-                            inflightManager,
-                        }),
-                    planned.scope,
-                ),
-            );
+            const registered = splitByCategory(payload.toFetch).flatMap((batch) => {
+                const masterPromise = issueBulkRequest(batch, activeTenantId);
+                return batch.map((planned) =>
+                    inflightManager.deduplicateOrRun(
+                        planned.cacheKey,
+                        () =>
+                            processPlannedRequest(planned, masterPromise, {
+                                cacheManager,
+                                statusManager,
+                                inflightManager,
+                            }),
+                        planned.scope,
+                    ),
+                );
+            });
 
             await Promise.all(registered);
         },
@@ -143,15 +141,34 @@ function buildBulkPayload(
     },
 ): { toFetch: PlannedRequest[] } {
     const toFetch: PlannedRequest[] = [];
+    const plannedKeys = new Set<string>();
     for (const req of requests) {
-        const planned = planRequest(req, ctx);
-        if (planned) toFetch.push(planned);
+        const planned = planRequest(req, plannedKeys, ctx);
+        if (!planned) continue;
+        plannedKeys.add(planned.cacheKey);
+        toFetch.push(planned);
     }
     return { toFetch };
 }
 
+/**
+ * The bulk answer has one entry per category, so requests for the same
+ * category (other filters) go out in separate calls.
+ */
+function splitByCategory(toFetch: PlannedRequest[]): PlannedRequest[][] {
+    const batches: PlannedRequest[][] = [];
+    for (const planned of toFetch) {
+        const { category } = planned.original;
+        const batch = batches.find((b) => b.every((p) => p.original.category !== category));
+        if (batch) batch.push(planned);
+        else batches.push([planned]);
+    }
+    return batches;
+}
+
 function planRequest(
     req: BulkFetchRequest,
+    plannedKeys: ReadonlySet<string>,
     ctx: {
         cacheManager: CacheManager;
         statusManager: CategoryStatusManager;
@@ -171,9 +188,9 @@ function planRequest(
         ? `system.${fetchCategory}`
         : cacheManager.buildCacheKey(fetchCategory, filters);
 
-    if (inflightManager.isInflight(cacheKey, scope)) return null;
+    if (plannedKeys.has(cacheKey) || inflightManager.isInflight(cacheKey, scope)) return null;
 
-    const reqId = String(inflightManager.nextRequestId(fetchCategory, scope));
+    const reqId = String(inflightManager.nextRequestId(cacheKey, scope));
     statusManager.dispatch(cacheKey, { type: "FETCH_START", reqId });
 
     return {
@@ -228,9 +245,8 @@ async function issueBulkRequest(
 // Runs once per planned request; all N instances share a single master POST
 // promise. Handles: master rejection (network failure), top-level response
 // `err`, per-entry error, supersede (scope change mid-flight bumped the
-// reqId). On any failure path, dispatches `FETCH_ERROR` and returns an empty
-// `FetchResult` so siblings awaiting this inflight entry receive the same
-// shape as `runGetAllFetch` would return on error.
+// reqId). On any failure path, dispatches `FETCH_ERROR` and returns `undefined`
+// (no rows, which is not an empty list), as `runGetAllFetch` does.
 async function processPlannedRequest(
     planned: PlannedRequest,
     masterPromise: Promise<BulkFetchResponse>,
@@ -239,7 +255,7 @@ async function processPlannedRequest(
         statusManager: CategoryStatusManager;
         inflightManager: InflightManager;
     },
-): Promise<FetchResult> {
+): Promise<FetchResult | undefined> {
     let response: BulkFetchResponse;
     try {
         response = await masterPromise;
@@ -251,7 +267,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: message,
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     const message = readResponseError(response);
@@ -261,7 +277,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: message,
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     const entry = readProperty(
@@ -275,17 +291,15 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: entryError ? String(entryError) : "No result for category",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     // Defense-in-depth against a scope change (or any external force) that
-    // legitimately bumped the counter without going through the inflight map.
-    // The inflight-map registration above normally prevents sibling `getAllItems`
-    // from bumping the counter, but `useScopeManager` clears the inflight map
-    // and bumps reqIds on tenant switch — that path still needs this guard.
+    // abandoned the request: `useScopeManager` clears the inflight map and the
+    // current request ids on tenant switch.
     if (
         !ctx.inflightManager.isCurrentRequest(
-            planned.fetchCategory,
+            planned.cacheKey,
             Number(planned.reqId),
             planned.scope,
         )
@@ -295,7 +309,7 @@ async function processPlannedRequest(
             reqId: planned.reqId,
             error: "superseded",
         });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     // A denied parent-scoped entry (e.g. tasks -> comments) is not an empty
@@ -305,11 +319,12 @@ async function processPlannedRequest(
     const allowed = readProperty(entry, "allowed");
     if (allowed === false && isParentScoped(planned.original)) {
         ctx.statusManager.dispatch(planned.cacheKey, { type: "INVALIDATE" });
-        return { data: [], metadata: { allowed: false } };
+        return undefined;
     }
 
     const value = readRows(entry);
     writeResultToCache(planned, value, ctx.cacheManager);
+    if (planned.scope === "regular") indexItems(planned, value, ctx);
     ctx.statusManager.dispatch(planned.cacheKey, {
         type: "FETCH_SUCCESS",
         reqId: planned.reqId,
@@ -336,7 +351,19 @@ function writeResultToCache(
     } else {
         cacheManager.setCategoryData(planned.fetchCategory, value);
     }
-    if (Array.isArray(value)) {
-        cacheManager.putItems(planned.fetchCategory, value);
+}
+
+/** The item index is shared by all lists of the category: newest rows win. */
+function indexItems(
+    planned: PlannedRequest,
+    value: DashboardItem[],
+    ctx: { cacheManager: CacheManager; inflightManager: InflightManager },
+): void {
+    const isNewest = ctx.inflightManager.markAnswered(
+        planned.fetchCategory,
+        Number(planned.reqId),
+    );
+    if (isNewest && Array.isArray(value)) {
+        ctx.cacheManager.putItems(planned.fetchCategory, value);
     }
 }

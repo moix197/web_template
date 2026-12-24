@@ -10,7 +10,7 @@ import {
 import type { WebhookAuthority } from "../helpers/webhookAuthority";
 
 import type { CheckoutSessionDoc, InvoiceDoc, SubscriptionDoc, TenantDoc, TransactionDoc } from "../documents";
-import { businessCalls, categoryOf, type FixtureOverrides } from "./fakeDb";
+import { businessCalls, categoryOf, withoutStoredProviderIds, type FixtureOverrides } from "./fakeDb";
 import type { PaymentStatus } from "@moix197/helpers";
 
 // ==================== TEST CONSTANTS ====================
@@ -147,7 +147,7 @@ async function runWebhookHandler(
     });
 
     const deps: PaypalWebhookHandlerDeps = {
-        getDataFromDb: mocks.getDataFromDb,
+        getDataFromDb: withoutStoredProviderIds(mocks.getDataFromDb),
         addItemToDb: mocks.addItemToDb,
         updateItemFromDb: mocks.updateItemFromDb,
         secureBroadcast,
@@ -1278,7 +1278,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("processed");
+        expect(responses[0]!.status).toBe("processed");
     });
 
     it("BILLING.SUBSCRIPTION.CANCELLED — 5 replays produce consistent results, zero creates", async () => {
@@ -1306,7 +1306,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("processed");
+        expect(responses[0]!.status).toBe("processed");
     });
 
     it("BILLING.SUBSCRIPTION.SUSPENDED — 5 replays produce consistent results, zero creates", async () => {
@@ -1330,7 +1330,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("ignored"); // already suspended: no-op
+        expect(responses[0]!.status).toBe("ignored"); // already suspended: no-op
     });
 
     it("PAYMENT.SALE.COMPLETED — 5 replays with existing transaction, zero creates", async () => {
@@ -1363,7 +1363,7 @@ describe("Replay stress: subscription events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("processed");
+        expect(responses[0]!.status).toBe("processed");
     });
 });
 
@@ -1402,7 +1402,7 @@ describe("Replay stress: capture events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("processed");
+        expect(responses[0]!.status).toBe("processed");
     });
 
     it("PAYMENT.CAPTURE.DENIED — 5 replays with existing transaction, zero creates", async () => {
@@ -1434,7 +1434,7 @@ describe("Replay stress: capture events (5 runs each)", () => {
         for (const r of responses) {
             expect(r).toEqual(responses[0]);
         }
-        expect(responses[0].status).toBe("processed");
+        expect(responses[0]!.status).toBe("processed");
     });
 });
 

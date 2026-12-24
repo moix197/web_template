@@ -305,9 +305,12 @@ export function SelectionGridRelatedWrapper({
         item: GridItem | null,
         extra?: SelectionExtra | null,
     ) => {
+        // `item` is null only before a plan is picked; the grid sets it before it pays.
+        if (!item) {
+            throw new TypeError("Cannot read properties of null (reading '_id')");
+        }
         return {
-            // `item` is null only before a plan is picked; the grid sets it before it pays.
-            [componentProps.itemIdField || "itemId"]: item!._id,
+            [componentProps.itemIdField || "itemId"]: item._id,
             ...(extra
                 ? { [componentProps.extraIdField || "extraId"]: extra._id }
                 : {}),

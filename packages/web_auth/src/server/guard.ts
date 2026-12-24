@@ -1,6 +1,5 @@
 import {
   config,
-  getIndustryRoleRegistry,
   type CategoryConfigRegistry,
 } from "../../config";
 import { getVerifiedSessionUser } from "./sessionUser";
@@ -12,6 +11,7 @@ import {
   getFieldWhitelist,
   hasAll,
   hasAnyPerm,
+  isParentScopedGrant,
   pickAllowedRoles,
   roleAllowed,
   Roles,
@@ -44,6 +44,8 @@ export type RequireParams = {
   // OPTION B: config-driven (pass your per-category config and action)
   configsForCategory?: CategoryConfigRegistry; // e.g., activeTenantConfigs
   action?: Action; // "create" | "read" | "update" | "delete"
+  /** Of `requiredPermissions`: a grant of `action` limited to some parents is enough for these too. The caller must check the parent itself. */
+  scopedGrantCovers?: readonly string[];
 
   // membership lookup
   category: string; // typically "userTenants"
@@ -86,6 +88,7 @@ async function requireUserWithRole({
   requiredPermissions,
   configsForCategory = config.basicConfigs,
   action = "read",
+  scopedGrantCovers = [],
   category,
   models = config.basicModels,
   data,
@@ -112,6 +115,14 @@ async function requireUserWithRole({
       action,
     });
 
+  const checksTenant = tenAllowed.length > 0 || (requiredPermissions?.length ?? 0) > 0;
+  // A tenant id nobody checks reads like a membership check but is none.
+  if (!checksTenant && data?.tenantId != null) {
+    throw new Error(
+      "Server misconfiguration: requireUserWithRole got a tenantId but no tenant roles or permissions to check it with.",
+    );
+  }
+
   // -------- System role gate (if configured) --------
   if (sysAllowed.length > 0 && !roleAllowed(sysAllowed, systemRole)) {
     throw new ForbiddenError("You don't have the required system permissions.");
@@ -126,7 +137,7 @@ async function requireUserWithRole({
 
   // Any membership lookup must be pinned to an explicit tenant: without it the
   // query would match whichever membership the user has first.
-  if (tenAllowed.length > 0 || (requiredPermissions?.length ?? 0) > 0) {
+  if (checksTenant) {
     userTenant = await findMembershipForTenant({
       tenantId: data?.tenantId,
       userId: token?.id,
@@ -156,40 +167,12 @@ async function requireUserWithRole({
     const roleKey = userTenant?.role; // from your membership
     const permSet = expandPermissions(industry, roleKey);
 
-    if (!hasAll(permSet, requiredPermissions)) {
-      // Before throwing error, check if user has scope-based field permissions
-      // Extract category from permission (e.g., "comments:read" -> "comments")
-      const categoryMatch = requiredPermissions[0]?.match(/^([^:]+):/);
-      const category = categoryMatch?.[1];
-
-      if (category) {
-        const roleTemplate =
-          getIndustryRoleRegistry()[industry]?.[String(roleKey)];
-        const fieldPermsForCategory =
-          roleTemplate?.fieldPermissions?.[category]?.[action];
-
-        // If user has scope-based field permissions (object format), allow request to continue
-        // The actual field restrictions will be enforced by allowedFieldsForAction
-        if (
-          fieldPermsForCategory &&
-          typeof fieldPermsForCategory === "object" &&
-          !Array.isArray(fieldPermsForCategory)
-        ) {
-          // Scope-based permissions exist (e.g., { tasks: ["*"], projects: [] })
-          // Security is maintained by allowedFieldsForAction which checks actual scope access
-          return {
-            userToken: token,
-            userTenant,
-            roles: { systemRole, tenantRole },
-            enforced: {
-              system: sysAllowed,
-              tenant: tenAllowed,
-              action,
-            },
-          };
-        }
-      }
-
+    const missing = requiredPermissions.filter((permission) => !hasAll(permSet, [permission]));
+    // Security is maintained by allowedFieldsForAction, which checks the actual scope
+    const isExcused = (permission: string) =>
+      (permission.endsWith(`:${action}`) || scopedGrantCovers.includes(permission)) &&
+      isParentScopedGrant(industry, roleKey, permission.split(":")[0] ?? "", action);
+    if (!missing.every(isExcused)) {
       throw new ForbiddenError(
         "You don't have the required permissions to perform that action",
       );
@@ -289,14 +272,12 @@ function allowedFieldsForAction(
   const base = new Set<string>();
 
   for (const formValue of formValues) {
-    const fieldRoleList = formValue?.access?.[action] as string[] | undefined;
-    const explicitPerms = formValue?.access?.[`${action}Perms` as const] as
-      | string[]
-      | undefined;
+    const fieldRoleList = formValue?.access?.[action];
+    const explicitPerms = formValue?.access?.[`${action}Perms`];
 
     const cfgPass = fieldRoleList
       ? roleAllowed(fieldRoleList, roles.tenantRole)
-      : canDoCategory(configForCategory, action as "read" | "update", roles);
+      : canDoCategory(configForCategory, action, roles);
 
     const implicitPerms = [
       `${categoryName}.fields:${formValue.name}:${action}`,

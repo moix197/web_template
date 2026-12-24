@@ -34,18 +34,18 @@ async function sendWorkspaceInviteEmail({
     subject: subjectOverride,
     body: bodyOverride,
 }: InviteEmailParams) {
-    const { emailFrom } = getMailConfig();
+    const { emailFrom, accentColor } = getMailConfig();
 
     const from = emailFrom;
 
     const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.5">
-      <h2>You've been invited to join <span style="color:#3b82f6">${escapeHtml(
+      <h2>You've been invited to join <span style="color:${accentColor}">${escapeHtml(
           workspaceName
       )}</span></h2>
       <p>The workspace owner approved your request. Click the button below to join.</p>
       <p>
-        <a href="${escapeHtmlUrl(approveUrl)}" style="display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;background:#3b82f6;color:white">
+        <a href="${escapeHtmlUrl(approveUrl)}" style="display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;background:${accentColor};color:white">
           Join workspace
         </a>
       </p>
@@ -66,6 +66,8 @@ type VerificationEmailParams = {
     to: string;
     magicLink: string;
     otpCode?: string;
+    /** Real lifetime of the link and code (`resolveMagicLinkTtlMs`); without it the mail names none. */
+    expiresInMinutes?: number;
     appName?: string;
 };
 
@@ -73,9 +75,10 @@ async function sendVerificationEmail({
     to,
     magicLink,
     otpCode,
-    appName = "Timioo",
+    expiresInMinutes,
+    appName = getMailConfig().appName,
 }: VerificationEmailParams) {
-    const { emailFrom } = getMailConfig();
+    const { emailFrom, accentColor } = getMailConfig();
 
     const from = emailFrom;
 
@@ -88,12 +91,14 @@ async function sendVerificationEmail({
       `
         : "";
 
+    const lifetime = expiresInMinutes ? ` This link will expire in ${expiresInMinutes} minutes.` : "";
+
     const html = `
     <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;line-height:1.5">
-      <h2>Sign in to <span style="color:#3b82f6">${escapeHtml(appName)}</span></h2>
-      <p>Click the button below to sign in to your account. This link will expire in 24 hours.</p>
+      <h2>Sign in to <span style="color:${accentColor}">${escapeHtml(appName)}</span></h2>
+      <p>Click the button below to sign in to your account.${lifetime}</p>
       <p>
-        <a href="${escapeHtmlUrl(magicLink)}" style="display:inline-block;padding:12px 24px;border-radius:8px;text-decoration:none;background:#3b82f6;color:white;font-weight:600">
+        <a href="${escapeHtmlUrl(magicLink)}" style="display:inline-block;padding:12px 24px;border-radius:8px;text-decoration:none;background:${accentColor};color:white;font-weight:600">
           Sign in to ${escapeHtml(appName)}
         </a>
       </p>

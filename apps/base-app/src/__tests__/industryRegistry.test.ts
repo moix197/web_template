@@ -1,9 +1,9 @@
 /**
  * Industry registry (plans/in-progress/industry-registry.md, Phase 1).
  *
- * The derived-map pins import only `configs.ts`, so they pass against the
- * pre-registry `configs.ts` too. The registry modules are loaded dynamically
- * inside each test that needs them.
+ * The industries are the example app's (`exampleApp/`); this app's own entries
+ * are pinned in `product/industryRegistry.test.ts`. The registry modules are
+ * loaded dynamically inside each test that needs them.
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,17 +15,9 @@ import books from "@/data/config/books";
 import contacts from "@/data/config/contacts";
 import plans from "@/data/config/plans";
 import tasks from "@/data/config/tasks";
-import videography_projects from "@/data/config/videography_projects";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
-import weddings from "@/data/config/weddings";
-import interests from "@/data/config/interests";
-import deliverables from "@/data/config/deliverables";
-import applied_deliverables from "@/data/config/applied_deliverables";
-import shoot_sessions from "@/data/config/shoot_sessions";
-import homeWeddings from "@/data/config/home_weddings";
-import homeGyms from "@/data/config/home_gyms";
 import homeSystem from "@/data/config/home_system";
 import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
+import { appointments, inspections, kiosk, repairs, workshop, workshopHome } from "./exampleApp/settings";
 
 const loadCore = () => import("@/industries/_core/defineIndustry");
 const loadRegistry = () => import("@/industries/registry");
@@ -70,60 +62,7 @@ const COMMON_KEYS = [
     "userPreferences",
 ];
 
-/** `basicConfigs` keys today (the industry extras are empty for today's industries). */
-const BASIC_CONFIG_KEYS = [
-    "books",
-    "plans",
-    "merchantAccounts",
-    "payments",
-    "transactions",
-    "invoices",
-    "users",
-    "tenants",
-    "userTenants",
-    "subscriptions",
-    "invites",
-    "checkoutSessions",
-    "contacts",
-    "expenses",
-    "expensesModels",
-    "videography_projects",
-    "wedding_videography_tasks",
-    "weddings",
-    "tasks",
-    "comments",
-    "interests",
-    "memberships",
-    "notifications",
-    "addons",
-    "applied_addons",
-    "applied_expenses",
-    "applied_plans",
-    "deliverables",
-    "applied_deliverables",
-    "filterPresets",
-    "fileSystem",
-    "relationships",
-    "emailIntegrations",
-    "incomingEmails",
-    "aiEmailDrafts",
-    "aiContexts",
-    "discardedEmails",
-    "shoot_sessions",
-    "queueJobHistory",
-    "userActivity",
-    "userPreferences",
-];
-
-const WEDDINGS_CATEGORIES = {
-    projects: videography_projects,
-    tasks: wedding_videography_tasks,
-    weddings,
-    interests,
-    deliverables,
-    applied_deliverables,
-    shoot_sessions,
-};
+const WORKSHOP_CATEGORIES = { repairs, appointments, inspections };
 
 function expectCommonValues(map: ReturnType<typeof getConfigByCategory>, except: readonly string[] = []) {
     for (const key of COMMON_KEYS) {
@@ -131,25 +70,16 @@ function expectCommonValues(map: ReturnType<typeof getConfigByCategory>, except:
     }
 }
 
-describe("derived config map (pins: identical before and after the registry)", () => {
-    it("weddings: common keys in order, then its own; tasks is the wedding overlay", () => {
-        const map = getConfigByCategory("weddings");
-        expect(Object.keys(map)).toEqual([
-            ...COMMON_KEYS,
-            "projects",
-            "weddings",
-            "interests",
-            "deliverables",
-            "applied_deliverables",
-            "shoot_sessions",
-        ]);
-        expect(map.tasks).toBe(wedding_videography_tasks);
-        for (const [key, config] of Object.entries(WEDDINGS_CATEGORIES)) expect(map[key], key).toBe(config);
-        expectCommonValues(map, ["tasks"]);
+describe("derived config map", () => {
+    it("an industry with categories: common keys in order, then its own", () => {
+        const map = getConfigByCategory("workshop");
+        expect(Object.keys(map)).toEqual([...COMMON_KEYS, "repairs", "appointments", "inspections"]);
+        for (const [key, config] of Object.entries(WORKSHOP_CATEGORIES)) expect(map[key], key).toBe(config);
+        expectCommonValues(map);
     });
 
-    it("gyms: exactly the common keys", () => {
-        const map = getConfigByCategory("gyms");
+    it("an industry without categories: exactly the common keys", () => {
+        const map = getConfigByCategory("kiosk");
         expect(Object.keys(map)).toEqual(COMMON_KEYS);
         expectCommonValues(map);
         expect(map.tasks).toBe(tasks);
@@ -181,15 +111,17 @@ describe("derived config map (pins: identical before and after the registry)", (
         );
     });
 
-    it("basicConfigs keeps every key (no industry extras today)", () => {
-        expect(Object.keys(basicConfigs)).toEqual(BASIC_CONFIG_KEYS);
-        expect(basicConfigs.wedding_videography_tasks).toBe(wedding_videography_tasks);
+    it("basicConfigs holds every common key, books and each industry category once, each under one key", () => {
+        const keys = Object.keys(basicConfigs);
+        expect(keys).toEqual(expect.arrayContaining([...COMMON_KEYS, "books"]));
+        for (const [key, config] of Object.entries(WORKSHOP_CATEGORIES)) expect(basicConfigs[key], key).toBe(config);
+        expect(new Set(Object.values(basicConfigs)).size).toBe(keys.length);
         expect(basicConfigs.tasks).toBe(tasks);
     });
 
     it("getHomeConfig: per industry, null for legacy / unknown values", () => {
-        expect(getHomeConfig("weddings")).toBe(homeWeddings);
-        expect(getHomeConfig("gyms")).toBe(homeGyms);
+        expect(getHomeConfig("workshop")).toBe(workshopHome);
+        expect(getHomeConfig("kiosk")).toBeNull();
         expect(getHomeConfig("system")).toBe(homeSystem);
         for (const industry of ["lovebooks", "custom", "wedding", "", undefined]) {
             expect(getHomeConfig(industry), String(industry)).toBeNull();
@@ -198,44 +130,35 @@ describe("derived config map (pins: identical before and after the registry)", (
 });
 
 describe("industryRegistry (the real registration list)", () => {
-    it("declares weddings, gyms and system once, in order", async () => {
+    it("declares core's entries first, then the product's, each once and in order", async () => {
         const { industryRegistry, LEGACY_INDUSTRY_KEYS } = await loadRegistry();
-        expect(industryRegistry.keys).toEqual(["weddings", "gyms", "system"]);
-        expect(industryRegistry.list.map((entry) => entry.key)).toEqual(["weddings", "gyms", "system"]);
+        expect(industryRegistry.keys).toContain("system");
+        expect(industryRegistry.keys.slice(-2)).toEqual(["workshop", "kiosk"]);
+        expect(new Set(industryRegistry.keys).size).toBe(industryRegistry.keys.length);
+        expect(industryRegistry.list.map((entry) => entry.key)).toEqual(industryRegistry.keys);
         expect(LEGACY_INDUSTRY_KEYS).toEqual(["lovebooks", "custom"]);
     });
 
     it("entries carry the planned fields", async () => {
         const { industryRegistry } = await loadRegistry();
-        const { weddings: w, gyms: g, system: s } = industryRegistry.byKey;
-        expect(w).toEqual(
-            expect.objectContaining({
-                label: { en: "Weddings", es: "Bodas" },
-                visibility: "public",
-                roles: "custom",
-                navCategories: [
-                    "projects",
-                    "weddings",
-                    "addons",
-                    "applied_addons",
-                    "tasks",
-                    "interests",
-                    "deliverables",
-                    "applied_deliverables",
-                    "shoot_sessions",
-                ],
-            }),
-        );
-        expect(g).toEqual(
-            expect.objectContaining({
-                label: { en: "Gyms", es: "Gimnasios" },
-                visibility: "public",
-                roles: "custom",
-                categories: {},
-                navCategories: [],
-            }),
-        );
-        expect(s).toEqual(
+        for (const entry of industryRegistry.list) {
+            expect(entry, entry.key).toEqual(
+                expect.objectContaining({
+                    label: { en: expect.stringMatching(/\S/), es: expect.stringMatching(/\S/) },
+                    visibility: expect.stringMatching(/^(public|internal)$/),
+                    roles: expect.stringMatching(/^(custom|standard)$/),
+                    categories: expect.any(Object),
+                }),
+            );
+        }
+        expect(industryRegistry.byKey.workshop).toEqual({
+            ...workshop,
+            visibility: "public",
+            roles: "standard",
+            generatedModels: ["repairs", "appointments", "inspections"],
+        });
+        expect(industryRegistry.byKey.kiosk).toEqual({ ...kiosk, visibility: "public", roles: "standard", generatedModels: [] });
+        expect(industryRegistry.byKey.system).toEqual(
             expect.objectContaining({
                 label: { en: "System", es: "Sistema" },
                 visibility: "internal",
@@ -245,19 +168,20 @@ describe("industryRegistry (the real registration list)", () => {
         );
     });
 
-    it("categoriesByIndustry and homeByIndustry hold the same objects as before", async () => {
+    it("categoriesByIndustry and homeByIndustry hold the entries' own objects", async () => {
         const { industryRegistry } = await loadRegistry();
         const { categoriesByIndustry, homeByIndustry } = industryRegistry;
-        expect(Object.keys(categoriesByIndustry)).toEqual(["weddings", "gyms", "system"]);
-        expect(Object.keys(categoriesByIndustry.weddings)).toEqual(Object.keys(WEDDINGS_CATEGORIES));
-        for (const [key, config] of Object.entries(WEDDINGS_CATEGORIES)) {
-            expect(categoriesByIndustry.weddings[key], key).toBe(config);
+        expect(Object.keys(categoriesByIndustry)).toEqual(industryRegistry.keys);
+        expect(Object.keys(categoriesByIndustry.workshop!)).toEqual(Object.keys(WORKSHOP_CATEGORIES));
+        for (const [key, config] of Object.entries(WORKSHOP_CATEGORIES)) {
+            expect(categoriesByIndustry.workshop![key], key).toBe(config);
         }
-        expect(categoriesByIndustry.gyms).toEqual({});
-        expect(Object.keys(categoriesByIndustry.system)).toEqual(["books"]);
-        expect(categoriesByIndustry.system.books).toBe(books);
-        expect(homeByIndustry).toEqual({ weddings: homeWeddings, gyms: homeGyms, system: homeSystem });
-        expect(homeByIndustry.gyms).toBe(homeGyms);
+        expect(categoriesByIndustry.kiosk).toEqual({});
+        expect(Object.keys(categoriesByIndustry.system!)).toEqual(["books"]);
+        expect(categoriesByIndustry.system!.books).toBe(books);
+        expect(homeByIndustry.workshop).toBe(workshopHome);
+        expect(homeByIndustry.system).toBe(homeSystem);
+        expect(homeByIndustry).not.toHaveProperty("kiosk");
     });
 
     it("the real registry passes the category-key rules", async () => {
@@ -330,9 +254,11 @@ describe("buildIndustryRegistry: rejections", () => {
 
 describe("assertCategoryKeysUnique: category-key rules", () => {
     const common = { contacts, tasks };
-    const basic = { contacts, tasks, wedding_videography_tasks, books, plans };
+    /** A second version of a common category, listed in `basicConfigs` under its own name. */
+    const shop_tasks = { ...tasks };
+    const basic = { contacts, tasks, shop_tasks, books, plans };
 
-    async function check(...entries: Array<{ key: string; categories: Record<string, typeof books | typeof plans | typeof contacts | typeof wedding_videography_tasks> }>) {
+    async function check(...entries: Array<{ key: string; categories: Record<string, typeof books | typeof plans | typeof contacts | typeof shop_tasks> }>) {
         const { assertCategoryKeysUnique, buildIndustryRegistry, defineIndustry } = await loadCore();
         const registry = buildIndustryRegistry(
             entries.map(({ key, categories }) =>
@@ -348,8 +274,8 @@ describe("assertCategoryKeysUnique: category-key rules", () => {
         return () => assertCategoryKeysUnique({ common, basicConfigs: basic, registry });
     }
 
-    it("(a) accepts the weddings `tasks` overlay (a basicConfigs value on a common key)", async () => {
-        expect(await check({ key: "weddings", categories: { tasks: wedding_videography_tasks } })).not.toThrow();
+    it("(a) accepts a `tasks` overlay (a basicConfigs value on a common key)", async () => {
+        expect(await check({ key: "demo", categories: { tasks: shop_tasks } })).not.toThrow();
     });
 
     it("(a) rejects a common key holding a config that is not a basicConfigs value", async () => {
@@ -404,10 +330,12 @@ describe("collectExtraIndustryConfigs", () => {
         expect(extras.notes).toBe(notes);
     });
 
-    it("is empty for the real registry", async () => {
+    it("is empty for the real registry: `basicConfigs` already holds every industry's configs", async () => {
         const { collectExtraIndustryConfigs } = await loadCore();
         const { industryRegistry } = await loadRegistry();
         expect(collectExtraIndustryConfigs(basicConfigs, industryRegistry)).toEqual({});
+        const withoutRepairs = Object.fromEntries(Object.entries(basicConfigs).filter(([key]) => key !== "repairs"));
+        expect(collectExtraIndustryConfigs(withoutRepairs, industryRegistry)).toEqual({ repairs });
     });
 });
 
@@ -507,11 +435,10 @@ describe("import-graph guard (client safety of the registry)", () => {
         expect(reached).toEqual(
             expect.arrayContaining([
                 "@/industries/_core/defineIndustry",
-                "@/industries/weddings/industry",
-                "@/industries/gyms/industry",
+                "@/industries/_core/productIndustries",
                 "@/industries/system/industry",
-                "@/data/config/weddings",
-                "@/data/config/home_weddings",
+                "@/data/config/books",
+                "@/data/config/home_system",
             ]),
         );
     });
@@ -537,6 +464,6 @@ describe("import-graph guard (client safety of the registry)", () => {
             const local = resolveLocal(spec, fromEntry);
             expect(local && isForbidden(aliasOf(local)), spec).toBe(true);
         }
-        expect(isForbidden(aliasOf(resolveLocal("../../data/config/weddings", fromEntry) ?? ""))).toBe(false);
+        expect(isForbidden(aliasOf(resolveLocal("../../data/config/books", fromEntry) ?? ""))).toBe(false);
     });
 });

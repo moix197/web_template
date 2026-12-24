@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type {
     DashboardContextValue,
     DashboardProps,
     ResolvedClientConfigMap,
 } from "../types/dashboard.types";
+import { readProperty } from "@moix197/helpers";
 import { DashboardDataContext } from "./dashboardDataContext";
+import { DashboardSeedContext, findSeededUserTenant, seededListsFor } from "./dashboardSeed";
+import { buildCacheKey } from "../utils/cacheKeys";
 import { useCacheManager } from "../hooks/useCacheManager";
 import { useInflightManager } from "../hooks/useInflightManager";
 import { useCategoryStatusManager } from "../hooks/useCategoryStatus";
@@ -34,18 +37,28 @@ function DashboardDataContainer({
     onTenantsReady,
     preloadSystemCategories = DEFAULT_SYSTEM_PRELOAD,
 }: DashboardProps) {
-    const cacheManager = useCacheManager(config.categories, activeTenantId);
+    // Initial state only: once mounted, the cache lives on its own.
+    const seed = useContext(DashboardSeedContext);
+    const [seededLists] = useState(() => seededListsFor(seed, userId, activeTenantId));
+
+    const cacheManager = useCacheManager(config.categories, activeTenantId, seededLists);
     const inflightManager = useInflightManager();
-    const statusManager = useCategoryStatusManager();
+    const statusManager = useCategoryStatusManager(
+        seededLists.map(({ category, filters }) =>
+            buildCacheKey(category, activeTenantId, filters),
+        ),
+    );
 
     const categoryNames = useMemo(
         () => config.categories.map((c) => c.name),
         [config],
     );
 
+    const activeSlug = readProperty(activeTenant, "slug");
     const { activeUserTenant } = useScopeManager({
         scopeKey,
         activeTenantId,
+        activeTenantSlug: typeof activeSlug === "string" ? activeSlug : undefined,
         userId,
         categoryNames,
         preserveCategories,
@@ -53,6 +66,7 @@ function DashboardDataContainer({
         statusManager,
         inflightManager,
         onTenantsReady,
+        initialUserTenant: findSeededUserTenant(seededLists, userId),
     });
 
     const { getAllItems, getSystemItems, getAssignedItems } = useDataFetcher({
@@ -80,20 +94,20 @@ function DashboardDataContainer({
     // Cancel pending optimistic-update debounce timers on unmount
     useEffect(() => () => cancelPendingTimers(), [cancelPendingTimers]);
 
-    // Wraps cache-manager's clearCategoryCache to also evict matching in-
-    // flight entries, preserving the pre-extraction "immediate refetch after
-    // clear" behavior (otherwise a re-issued fetch would dedup against the
-    // stale in-flight promise).
+    // Wraps cache-manager's clearCategoryCache to also abandon the category's
+    // requests under way: a re-issued fetch must not dedup against them, and
+    // their older rows must not fill the cache again.
     const { clearCategoryCache: clearCategoryCacheBase } = cacheManager;
-    const { clearInflightKey } = inflightManager;
+    const { supersedeCategory } = inflightManager;
+    const { dispatch: dispatchStatus } = statusManager;
     const clearCategoryCache = useCallback(
         (category: string) => {
-            const clearedKeys = clearCategoryCacheBase(category);
-            for (const key of clearedKeys) {
-                clearInflightKey(key);
+            clearCategoryCacheBase(category);
+            for (const key of supersedeCategory(category)) {
+                dispatchStatus(key, { type: "INVALIDATE" });
             }
         },
-        [clearCategoryCacheBase, clearInflightKey],
+        [clearCategoryCacheBase, supersedeCategory, dispatchStatus],
     );
 
     // `isLoading` must be derived as a boolean primitive *before* the
@@ -103,6 +117,8 @@ function DashboardDataContainer({
     // setVersion bump inside `dispatch` forces the parent re-render that
     // triggers this recompute.
     const isLoading = statusManager.isAnyLoading();
+    // Same reason: consumers must also hear of a failure while other requests are under way.
+    const failureVersion = statusManager.failureVersion();
 
     // Normalize the optional prop to `null` so the context value's
     // `activeTenantId` is always a defined field (string | null). Consumer
@@ -121,6 +137,8 @@ function DashboardDataContainer({
             config: cacheManager.configObject as ResolvedClientConfigMap,
             isLoading,
             cacheVersion: cacheManager.cacheVersion,
+            // Every list on screen reads again; only the failed ones aren't in the cache.
+            retryFailedLists: cacheManager.incrementCacheVersion,
             activeTenantId: activeTenantIdNormalized,
             activeUserTenant,
             activeTenant,
@@ -142,6 +160,8 @@ function DashboardDataContainer({
             cacheManager.systemDataByCategory,
             cacheManager.configObject,
             cacheManager.cacheVersion,
+            cacheManager.incrementCacheVersion,
+            failureVersion,
             cacheManager.getCachedData,
             cacheManager.getItem,
             cacheManager.updateFrontData,
@@ -169,6 +189,8 @@ function DashboardDataContainer({
 }
 
 export { DashboardDataContext, DashboardDataContainer };
+export { DashboardSeedContext } from "./dashboardSeed";
+export type { DashboardSeed, SeededList } from "./dashboardSeed";
 export type {
     CacheKey,
     DashboardCategoryEntry,

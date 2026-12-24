@@ -32,7 +32,7 @@ function makeContext(overrides: Partial<VisibilityContext> = {}): VisibilityCont
         tenantId: TENANT,
         userRole: "member",
         isTenantOwner: false,
-        industry: "weddings",
+        industry: "workshop",
         ...overrides,
     };
 }

@@ -16,6 +16,7 @@
 import { logger } from "../logger";
 import { readCreateFormFields } from "@moix197/helpers/src/configHelpers/readFormFields";
 import type { ValidatedFieldDef } from "@moix197/helpers/src/types/config/configFieldTypes";
+import type { ActivityOutcome } from "@moix197/helpers/src/types/statusTypes";
 import type { ForwardedModels } from "@moix197/helpers/src/types/modelTypes";
 
 export interface WriteUserActivityParams {
@@ -27,6 +28,8 @@ export interface WriteUserActivityParams {
     action: string;
     source?: "server" | "client"; // defaults to "server" if not provided
     durationMs?: number;
+    /** Unset for client events: only the server knows how a write ended. */
+    outcome?: ActivityOutcome;
     metadata?: Record<string, unknown>;
 }
 
@@ -84,6 +87,16 @@ export async function writeUserActivity(
             return;
         }
 
+        // The record needs a tenant. Without one (creating a first workspace) the
+        // write could only fail, and enough failures open the shared breaker.
+        if (!params.tenantId) {
+            logger.debug("[UserActivity] No tenant, skipping write", {
+                category: params.category,
+                action: params.action,
+            });
+            return;
+        }
+
         // Idempotency: check for existing record with same requestId + category + action
         if (requestId) {
             const existing = await deps.getDataFromDb({
@@ -109,14 +122,16 @@ export async function writeUserActivity(
             }
         }
 
+        // Optional values are left out when unset: validation refuses a present `undefined`.
         const recordValues: Record<string, unknown> = {
             category: params.category,
             action: params.action,
             source: params.source ?? "server",
-            durationMs: params.durationMs,
-            metadata: params.metadata,
+            ...(params.durationMs !== undefined ? { durationMs: params.durationMs } : {}),
+            ...(params.outcome ? { outcome: params.outcome } : {}),
+            ...(params.metadata !== undefined ? { metadata: params.metadata } : {}),
             recordedAt: new Date(),
-            ...(params.tenantId ? { tenantId: params.tenantId } : {}),
+            tenantId: params.tenantId,
             ...(params.userTenantId
                 ? { userTenantId: params.userTenantId }
                 : {}),

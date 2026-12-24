@@ -178,7 +178,7 @@ describe("POST /api/webhooks/[provider]", () => {
             expect.objectContaining({ data: { _id: TENANT_A_ACCOUNT, provider: "mercadopago", status: "connected" } }),
         );
         expect(factory).toHaveBeenCalledWith({ merchantAccount: tenantAccount, tenantId: TENANT_A });
-        const deps = payments.dispatchWebhookEvent.mock.calls[0][1];
+        const deps = payments.dispatchWebhookEvent.mock.calls[0]![1];
         expect(deps.authority).toEqual(expect.objectContaining({ merchantAccountId: TENANT_A_ACCOUNT, ownerTenantId: TENANT_A }));
         expect(await deps.authority.canAffectTenant(SYSTEM_TENANT_ID)).toBe(false);
         expect(deps.retryWindowMs).toBe(2 * 60 * 60 * 1000);

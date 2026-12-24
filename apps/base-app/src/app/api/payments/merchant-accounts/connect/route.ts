@@ -4,8 +4,7 @@
  * Validates credentials for a disconnected merchant account against the payment
  * provider and marks it `"connected"` on success.
  *
- * Auth: inline `requireUserWithRole` scoped to system owner (merchantAccounts are
- * system-tenant data). The caller's `tenantId` is used only for the auth lookup;
+ * Auth: `requireSystemOwner` (merchantAccounts here are system-tenant data).
  * ALL DB queries use `systemTenantId`: the system tenant id (requireSystemTenantId).
  *
  * Mechanism: `useCustomActionHandler` `backendAction` branch issues a plain GET
@@ -13,15 +12,10 @@
  * mutation is a single `updateItemFromDb` after a successful provider validation.
  * The idempotency guard (already-connected → no-op return) prevents duplicate
  * provider calls on repeat GET requests.
- *
- * RBAC: `system.owner` has `merchantAccounts:*` with no `fieldPermissions` restriction
- * on `merchantAccounts` (verified via `get_rbac` in Phase 6). No registry change needed.
  */
-import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requireSystemOwner, requireSystemTenantId } from "@/lib/billingAdmin";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { basicModels } from "@/data/models/models";
-import { requireUserWithRole } from "@moix197/web_auth";
-import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import {
     validateMerchantAccountCredentials,
@@ -42,27 +36,13 @@ type ConnectMerchantAccountRow = MerchantAccountDoc & {
 async function connectMerchantAccount(req: Request): Promise<{ err: boolean; message: string }> {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
-    const callerTenantId = searchParams.get("tenantId");
 
     if (!id) throw new Error("id is required");
-    if (!callerTenantId) throw new Error("tenantId is required");
 
-    // systemTenantId — all merchantAccounts DB queries use this, NOT the caller's tenantId
     const systemTenantId = requireSystemTenantId();
 
-    // Auth: verify caller is a system owner. category MUST be "userTenants" (CLAUDE.md invariant).
-    // The caller's tenantId drives the userTenant lookup; systemTenantId drives DB queries below.
-    await requireUserWithRole({
-        req,
-        secret: getSessionSecret(),
-        populate: { path: "tenantId" },
-        requiredPermissions: ["merchantAccounts:update"],
-        allowedSystemRoles: ["owner"],
-        models: basicModels,
-        action: "update",
-        category: "userTenants",
-        data: { tenantId: callerTenantId },
-    });
+    // The accounts are system-tenant data: owning some other workspace is not enough.
+    await requireSystemOwner(req);
 
     // Fetch the merchant account — always scoped to systemTenantId
     const accounts = await getDataFromDb<ConnectMerchantAccountRow>({
@@ -72,11 +52,10 @@ async function connectMerchantAccount(req: Request): Promise<{ err: boolean; mes
         models: basicModels,
     });
 
-    if (!accounts || accounts.length === 0) {
+    const account = accounts?.[0];
+    if (!account) {
         throw new Error("Merchant account not found");
     }
-
-    const account = accounts[0];
 
     // Idempotency guard: already connected → return success without a provider call
     if (account.status === CONNECTED) {

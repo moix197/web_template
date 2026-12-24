@@ -34,7 +34,7 @@ import type {
 } from "../documents";
 
 /** The subscription fields payment verification reads. */
-type VerifiedSubscription = Pick<SubscriptionDoc, "_id" | "parent_id" | "billingAccountCustomerId" | "price" | "currency" | "meta">;
+type VerifiedSubscription = Pick<SubscriptionDoc, "_id" | "parent_id" | "billingAccountCustomerId" | "price" | "currency" | "meta" | "providerSubscription">;
 
 /** Invoice fields a verified transaction is matched against. */
 type VerifiedInvoice = Pick<InvoiceDoc, "_id" | "transactions" | "provider" | "amountDue" | "currency">;
@@ -93,12 +93,14 @@ function coversPeriodAfter(invoice: Pick<InvoiceDoc, "periodEnd">, after: Date |
 }
 
 /**
- * Whether the provider subscription itself was authorized: a SYSTEM checkout
- * session for this subscription is `approved` (set by the provider's
+ * Whether the provider subscription itself was authorized:
+ * `providerSubscription.authorizedAt` is set, or (older rows) a SYSTEM checkout
+ * session for this subscription is `approved` (both set by the provider's
  * `subscription.activated` webhook: PayPal ACTIVATED, MercadoPago PreApproval
  * `authorized`).
  */
 export async function isProviderSubscriptionAuthorized(params: VerifyPlatformPaymentParams): Promise<boolean> {
+    if (params.subscription.providerSubscription?.authorizedAt) return true;
     const sessions = await params.getDataFromDb<CheckoutSessionDoc>({
         category: "checkoutSessions",
         data: {
@@ -117,8 +119,8 @@ export async function isProviderSubscriptionAuthorized(params: VerifyPlatformPay
  * the provider subscription is authorized. PayPal charges the proration as
  * the first (trial) cycle of the approved subscription itself, so a PayPal
  * sale implies approval. A MercadoPago proration is a separate Checkout Pro
- * payment that says nothing about the PreApproval: it needs the approved
- * session. Manual payments never cover a proration.
+ * payment that says nothing about the PreApproval: it needs the recorded
+ * authorization. Manual payments never cover a proration.
  */
 async function canProrationActivate(
     transaction: VerifiedTransaction,

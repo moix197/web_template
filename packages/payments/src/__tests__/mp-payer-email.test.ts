@@ -143,7 +143,7 @@ describe("MercadoPagoProvider.createSubscription — no-plan inline auto_recurri
         await provider.createSubscription(makeParams({ plan: makePlan({ currency: undefined }) }));
 
         expect(mockPreApprovalCreate).toHaveBeenCalledOnce();
-        const body = mockPreApprovalCreate.mock.calls[0][0].body;
+        const body = mockPreApprovalCreate.mock.calls[0]![0].body;
         expect(body.auto_recurring).toHaveProperty("currency_id", undefined);
     });
 

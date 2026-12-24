@@ -81,7 +81,7 @@ describe("findDocuments — pagination chain shape", () => {
         expect(chain.limit).toHaveBeenCalledWith(10);
 
         const skipOrder = chain.skip.mock.invocationCallOrder[0];
-        const limitOrder = chain.limit.mock.invocationCallOrder[0];
+        const limitOrder = chain.limit.mock.invocationCallOrder[0]!;
         expect(skipOrder).toBeLessThan(limitOrder);
     });
 

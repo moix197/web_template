@@ -8,6 +8,7 @@ import { processInBatchesWithProgress } from "@moix197/helpers/src/batchProcessi
 import { getUserEmail } from "@moix197/server-helpers";
 import { queueEmail, queueCustomEmail, queueWorkspaceInviteEmail, queueVerificationEmail } from "./queueAdapter";
 import type { EmailJobData } from "./workers/emailWorker";
+import { getMailConfig } from "./config";
 import { buildBrandedEmail } from "./emailTemplates";
 import { getErrorMessage } from "./errorMessage";
 
@@ -187,7 +188,7 @@ export async function sendEmails(
 				: "";
 			const appName = templateData?.appName
 				? interpolateString(templateData.appName, itemData)
-				: "Timioo";
+				: getMailConfig().appName;
 
 			return {
 				jobType: "verification",
@@ -348,17 +349,18 @@ async function sendBatch(
 	);
 
 	// Filter out recipients without emails first
-	const validRecipients = recipients.filter((r) => {
-		if (!r.email) {
+	const validRecipients: Array<{ recipient: string; email: string }> = [];
+	for (const { recipient, email } of recipients) {
+		if (!email) {
 			result.failed++;
 			result.errors.push({
-				recipient: r.recipient,
+				recipient,
 				error: "No email address found",
 			});
-			return false;
+			continue;
 		}
-		return true;
-	});
+		validRecipients.push({ recipient, email });
+	}
 
 	if (validRecipients.length === 0) {
 		return result;
@@ -369,7 +371,7 @@ async function sendBatch(
 		validRecipients,
 		async ({ recipient, email }) => {
 			try {
-				const emailData = emailDataFactory(email!);
+				const emailData = emailDataFactory(email);
 				const sendResult = await queueEmail(emailData);
 
 				if (sendResult.success) {
@@ -378,7 +380,7 @@ async function sendBatch(
 				} else {
 					result.failed++;
 					result.errors.push({
-						recipient: email!,
+						recipient: email,
 						error: sendResult.error || "Unknown error",
 					});
 					return { success: false, recipient: email };
@@ -386,7 +388,7 @@ async function sendBatch(
 			} catch (error) {
 				result.failed++;
 				result.errors.push({
-					recipient: email!,
+					recipient: email,
 					error: getErrorMessage(error),
 				});
 				return { success: false, recipient: email };
@@ -419,7 +421,7 @@ async function sendQueue(
 	recipients: Array<{ recipient: string; email: string | null }>,
 	emailDataFactory: (email: string) => EmailJobData
 ): Promise<SendEmailsResult> {
-	const result: SendEmailsResult = {
+	const result: SendEmailsResult & { queued: number } = {
 		sent: 0,
 		failed: 0,
 		queued: 0,
@@ -447,7 +449,7 @@ async function sendQueue(
 			const queueResult = await queueEmail(emailData);
 
 			if (queueResult.success) {
-				result.queued!++;
+				result.queued++;
 				result.sent++; // Count as sent (even though it's queued)
 			} else {
 				result.failed++;

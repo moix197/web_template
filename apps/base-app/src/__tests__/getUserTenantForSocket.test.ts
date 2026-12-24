@@ -22,7 +22,18 @@ vi.mock("@moix197/next-server", () => ({
 }));
 
 import { GET } from "../app/api/getUserTenantForSocket/route";
-import { REALTIME_SYSTEM_ROLES, REALTIME_TENANT_ROLES } from "@moix197/web_auth/src/server/realtimeSessions";
+import { setAuthConfig } from "@moix197/auth/config";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
+import { buildStandardRoles } from "@/data/roles/standardRoles";
+import { REALTIME_SYSTEM_ROLES, realtimeTenantRoles } from "@moix197/web_auth/src/server/realtimeSessions";
+
+setAuthConfig({
+    checkIfItemExistsOnDb: null,
+    basicModels: null,
+    basicConfigs: null,
+    industryRoleRegistry: { ...industryRoleRegistry, poc: buildStandardRoles(["orders"]) },
+    secret: "",
+});
 
 const run = () => (GET as unknown as () => Promise<unknown>)();
 
@@ -35,7 +46,7 @@ function setContext(tenantId: unknown, { systemRole = "user", tenantRole = "owne
 }
 
 describe("/api/getUserTenantForSocket", () => {
-    beforeEach(() => setContext({ _id: TENANT, industry: "weddings" }));
+    beforeEach(() => setContext({ _id: TENANT, industry: "workshop" }));
 
     it("returns the socket identity for an active membership", async () => {
         await expect(run()).resolves.toEqual({ result: { userTenantId: MEMBER, userId: USER, tenantId: TENANT } });
@@ -48,21 +59,29 @@ describe("/api/getUserTenantForSocket", () => {
     });
 
     it("gates the handshake with the role lists the session re-check uses", () => {
-        expect(m.routeConfig).toEqual(
-            expect.objectContaining({
-                auth: expect.objectContaining({
-                    systemRoles: [...REALTIME_SYSTEM_ROLES],
-                    tenantRoles: [...REALTIME_TENANT_ROLES],
-                }),
-            }),
-        );
+        const { auth } = m.routeConfig as { auth: { systemRoles: string[]; tenantRolesFrom: () => string[] } };
+        expect(auth.systemRoles).toEqual([...REALTIME_SYSTEM_ROLES]);
+        expect(auth.tenantRolesFrom()).toEqual(realtimeTenantRoles());
+        expect(auth.tenantRolesFrom()).not.toHaveLength(0);
+    });
+
+    // Regression: only "owner" and "videographer" were admitted, so members and
+    // admins of every other industry got no live updates.
+    it.each([
+        ["workshop", "admin"], ["workshop", "powerAdmin"], ["workshop", "coordinator"], ["workshop", "technician"], ["workshop", "apprentice"],
+        ["kiosk", "owner"], ["kiosk", "member"], ["kiosk", "cashier"],
+        ["poc", "member"], ["poc", "viewer"],
+    ])("admits a %s %s", async (industry, tenantRole) => {
+        setContext({ _id: TENANT, industry }, { tenantRole });
+        await expect(run()).resolves.toEqual({ result: { userTenantId: MEMBER, userId: USER, tenantId: TENANT } });
     });
 
     it.each([
         ["tenant role", { tenantRole: "client" }],
+        ["tenant role without permissions", { tenantRole: "guest" }],
         ["system role", { systemRole: "banned" }],
     ])("refuses a membership whose %s the shared admission rule rejects", async (_label, roles) => {
-        setContext({ _id: TENANT, industry: "weddings" }, roles);
+        setContext({ _id: TENANT, industry: "workshop" }, roles);
         await expect(run()).rejects.toThrow("errors.forbidden");
     });
 });

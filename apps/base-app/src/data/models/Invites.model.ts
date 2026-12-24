@@ -1,5 +1,5 @@
 // models/invite.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { RequestStatusValues, RequestStatus } from "@moix197/helpers";
 
 export interface InviteDoc {
@@ -45,6 +45,7 @@ const InviteSchema = new Schema<InviteDoc>(
 InviteSchema.index({ tenantId: 1, account: 1, status: 1 });
 InviteSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-const Invite = models.Invite || model<InviteDoc>("Invite", InviteSchema);
+const Invite: Model<InviteDoc> =
+    models.Invite || model<InviteDoc>("Invite", InviteSchema);
 
 export default Invite;

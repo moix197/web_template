@@ -9,6 +9,9 @@ import mongoose, { type Model } from "mongoose";
 import { decryptCredentials, encryptCredentials, isEncrypted, isRecord } from "@moix197/helpers";
 import MerchantAccount from "@/data/models/MerchantAccounts.model";
 import EmailIntegration from "@/data/models/EmailIntegration.model";
+import merchantAccountConfig from "@/data/config/merchantAccount";
+import { isPublicHttpError } from "@moix197/next-server";
+import { listWriteOnlyFields } from "@moix197/helpers/src/writeOnlyFields";
 
 const KEY = "k".repeat(64);
 const SALT = "s".repeat(32);
@@ -27,11 +30,20 @@ async function runUpdateHooks(model: Model<unknown>, update: Record<string, unkn
     return query.getUpdate() as { $set?: Record<string, unknown> } & Record<string, unknown>;
 }
 
-/** The stored document the dotted-path hooks read (`findOne(...).select(...)`). */
+/**
+ * The stored row, stubbed at the driver so the model's own find hooks (which decrypt) run too.
+ * Honours the projection: a field the hook doesn't ask for is missing, as in MongoDB.
+ */
+function stubStoredRow(model: Model<unknown>, row: Record<string, unknown>) {
+    vi.spyOn(model.collection, "findOne").mockImplementation(async (_filter?: unknown, options?: unknown) => {
+        const projection = isRecord(options) && isRecord(options.projection) ? options.projection : undefined;
+        const fields = Object.entries(row).filter(([key]) => !projection || projection[key]);
+        return { _id: DOC_ID, ...Object.fromEntries(fields) };
+    });
+}
+
 function stubStoredDoc(model: Model<unknown>, credentials: unknown) {
-    const query = model.findOne();
-    vi.spyOn(query, "exec").mockResolvedValue(model.hydrate({ _id: DOC_ID, tenantId: TENANT, credentials }));
-    vi.spyOn(model, "findOne").mockReturnValue(query);
+    stubStoredRow(model, { tenantId: TENANT, credentials });
 }
 
 const decrypt = (value: unknown) => decryptCredentials(String(value), KEY, SALT, TENANT.toString());
@@ -160,5 +172,75 @@ describe.each(models)("%s credential encryption with only APP_SECRET set", (_nam
         expect(isEncrypted(update.$set?.credentials)).toBe(true);
         expect(decryptCredentials(String(update.$set?.credentials), DERIVED_KEY, DERIVED_SALT, TENANT.toString()))
             .toEqual({ secret: "plain" });
+    });
+});
+
+describe.each(models)("%s credentials stored under another key", (_name, model) => {
+    // Regression: the merge started from {} and overwrote the ciphertext, so
+    // typing one credential lost the others for good.
+    it("rejects a single-credential update instead of dropping the others", async () => {
+        const stored = encryptCredentials({ a: "1", b: "2" }, "x".repeat(64), SALT, TENANT.toString());
+        stubStoredDoc(model, stored);
+
+        const query = model.updateOne({ _id: DOC_ID }, { $set: { "credentials.a": "new" } });
+
+        const error: unknown = await query.exec().catch((e: unknown) => e);
+        expect(error).toMatchObject({
+            translationKey: expect.stringMatching(/^errors\.\w+CredentialsUnreadable$/),
+            statusCode: 409,
+        });
+        // Branded: mongoose may hold a model from another server bundle, whose error classes fail `instanceof`.
+        expect(isPublicHttpError(error)).toBe(true);
+    });
+
+    it("still lets the whole credentials object be replaced (connecting again)", async () => {
+        stubStoredDoc(model, encryptCredentials({ a: "1", b: "2" }, "x".repeat(64), SALT, TENANT.toString()));
+
+        const update = await runUpdateHooks(model, { $set: { credentials: { a: "new" } } });
+
+        expect(decrypt(update.$set?.credentials)).toEqual({ a: "new" });
+    });
+
+    it("looks the stored row up with cast ids, as the driver needs them", async () => {
+        stubStoredDoc(model, encryptCredentials({ a: "1" }, KEY, SALT, TENANT.toString()));
+
+        await model
+            .updateOne({ _id: DOC_ID.toString(), tenantId: TENANT.toString() }, { $set: { "credentials.a": "new" } })
+            .exec()
+            .catch(() => undefined);
+
+        expect(model.collection.findOne).toHaveBeenCalledWith({ _id: DOC_ID, tenantId: TENANT }, expect.anything());
+    });
+});
+
+describe("a merchant account stored under another key", () => {
+    const CREDENTIAL_KEYS = {
+        mercadopago: ["mp_user_id", "mp_access_token", "mp_webhook_secret"],
+        paypal: ["pp_client_id", "pp_client_secret", "pp_merchant_id"],
+    };
+    const formKeys = listWriteOnlyFields(merchantAccountConfig).flatMap((field) => field.subFields.map((sub) => sub.name));
+
+    function stubAccount(provider: string) {
+        const credentials = encryptCredentials({ old: "1" }, "x".repeat(64), SALT, TENANT.toString());
+        stubStoredRow(MerchantAccount as Model<unknown>, { tenantId: TENANT, provider, credentials });
+    }
+    const typed = (keys: string[]) => Object.fromEntries(keys.map((key) => [`credentials.${key}`, `new-${key}`]));
+
+    it("covers every credential the form offers", () => {
+        expect([...formKeys].sort()).toEqual(Object.values(CREDENTIAL_KEYS).flat().sort());
+    });
+
+    // Deleting and re-adding the account would orphan the subscriptions that name its id.
+    it.each(Object.entries(CREDENTIAL_KEYS))("is repaired in place by typing every %s credential", async (provider, keys) => {
+        stubAccount(provider);
+        const update = await runUpdateHooks(MerchantAccount, { $set: typed(keys) });
+        expect(decrypt(update.$set?.credentials)).toEqual(Object.fromEntries(keys.map((key) => [key, `new-${key}`])));
+    });
+
+    it.each(Object.entries(CREDENTIAL_KEYS))("still refuses when one %s credential is missing", async (provider, keys) => {
+        stubAccount(provider);
+        await expect(MerchantAccount.updateOne({ _id: DOC_ID }, { $set: typed(keys.slice(1)) }).exec()).rejects.toMatchObject({
+            translationKey: "errors.merchantCredentialsUnreadable",
+        });
     });
 });

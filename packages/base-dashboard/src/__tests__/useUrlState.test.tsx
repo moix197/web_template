@@ -265,7 +265,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        expect(mockReplace.mock.calls[0][0]).toContain("_sort=createdAt");
+        expect(mockReplace.mock.calls[0]![0]).toContain("_sort=createdAt");
     });
 
     it("set('_offset', 20) twice with same value results in exactly ONE router.replace call (dedup)", () => {
@@ -304,7 +304,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("status=active");
         // resetOnChange: _offset should be 0 (removed or set to 0)
         // Default for _offset is 0, so it may be absent (0 is the default and falsy path removes it)
@@ -331,7 +331,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("status=inactive");
         // "inactive" is the correct value; the earlier "active" value was discarded
         const qs = new URLSearchParams(url.split("?")[1] ?? "");
@@ -349,7 +349,7 @@ describe("useUrlState — write path", () => {
 
         // Immediate — no need to advance timers
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).not.toContain("status=");
         // view, dateFilter, sort are NOT part of the record — they stay
         expect(url).toContain("view=list");
@@ -370,7 +370,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("status=active");
         expect(url).toContain("_sort=title");
         expect(url).toContain("_order=desc");
@@ -389,7 +389,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         // _offset cascade: default is 0 — since 0 matches min/default it gets removed
         // from the URL (empty-value write). Verify _offset=20 is NOT preserved.
         expect(url).not.toContain("_offset=20");
@@ -415,7 +415,7 @@ describe("useUrlState — write path", () => {
 
         // applyBulk fires immediately
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("status=bulk-value");
         expect(url).toContain("_sort=createdAt");
         expect(url).not.toContain("status=active");
@@ -444,7 +444,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).not.toContain("pending-value");
         expect(url).not.toContain("status=");
 
@@ -468,7 +468,7 @@ describe("useUrlState — write path", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         // status key must be absent from the querystring
         const qs = new URLSearchParams(url.split("?")[1] ?? "");
         expect(qs.has("status")).toBe(false);
@@ -493,7 +493,7 @@ describe("useUrlState — resetOnChange cascade", () => {
             vi.advanceTimersByTime(500);
         });
 
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).not.toContain("_offset=20");
     });
 
@@ -506,7 +506,7 @@ describe("useUrlState — resetOnChange cascade", () => {
             result.current.set("sort", "createdAt");
         });
 
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("_sort=createdAt");
         expect(url).not.toContain("_offset=20");
     });
@@ -520,7 +520,7 @@ describe("useUrlState — resetOnChange cascade", () => {
             result.current.set("order", "desc");
         });
 
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("_order=desc");
         expect(url).not.toContain("_offset=20");
     });
@@ -534,7 +534,7 @@ describe("useUrlState — resetOnChange cascade", () => {
             result.current.set("dateFilter", "week");
         });
 
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("dateFilter=week");
         expect(url).not.toContain("_offset=20");
     });
@@ -548,7 +548,7 @@ describe("useUrlState — resetOnChange cascade", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("_offset=10");
     });
 
@@ -561,7 +561,7 @@ describe("useUrlState — resetOnChange cascade", () => {
             result.current.set("view", "list");
         });
 
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("view=list");
         expect(url).toContain("_offset=20"); // preserved — view has no resetOnChange
     });
@@ -587,7 +587,7 @@ describe("useUrlState — localStorage hydration", () => {
         });
 
         expect(mockReplace).toHaveBeenCalledTimes(1);
-        const url = mockReplace.mock.calls[0][0] as string;
+        const url = mockReplace.mock.calls[0]![0] as string;
         expect(url).toContain("status=active");
         expect(url).toContain("view=list");
     });

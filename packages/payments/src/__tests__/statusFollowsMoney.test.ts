@@ -182,7 +182,7 @@ async function run(state: StartState, events: EventName[], provider: Provider) {
 async function assertInvariant(db: ReturnType<typeof createMemoryDb>, state: StartState) {
     const sub = db.find("subscriptions", SUB)! as unknown as SubscriptionDoc;
     const covered = await coversCurrentPeriod(sub, SYSTEM, { getDataFromDb: db.getDataFromDb, models: {} });
-    const othersActive = db.tables.subscriptions.some((row) => row._id !== SUB && row.status === "active");
+    const othersActive = db.tables.subscriptions!.some((row) => row._id !== SUB && row.status === "active");
     if (sub.status === "active") {
         const periodEnd = new Date(String(sub.currentPeriodEnd)).getTime();
         const inGrace = periodEnd <= Date.now() && periodEnd > Date.now() - DEFAULT_UNPAID_GRACE_DAYS * DAY;
@@ -300,7 +300,7 @@ describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified m
     it("a duplicate payment event records one invoice", async () => {
         const { db } = await run("ACTIVE_DUE", ["full", "full"], provider);
         // ACTIVE_DUE starts with the previous period's paid invoice: one more.
-        expect(db.tables.invoices.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(2);
+        expect(db.tables.invoices!.filter((invoice) => invoice.subscriptionId === SUB)).toHaveLength(2);
     });
 
     it("an activation never supersedes a newer active subscription", async () => {
@@ -313,7 +313,7 @@ describe.each(["mercadopago", "paypal"] as const)("%s: status follows verified m
 // ==================== activate-paid cron uses the same rule ====================
 
 describe("activate-paid cron", () => {
-    it("never activates a paid pending row over a NEWER active subscription; audits it once", async () => {
+    it("never activates a paid pending row over a NEWER active subscription: audits it once, ends it and queues its provider cancellation", async () => {
         const tables = startTables("NEW", "paypal");
         tables.subscriptions = [otherActive(0), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(-3) })];
         const db = createMemoryDb(tables);
@@ -325,10 +325,75 @@ describe("activate-paid cron", () => {
         await activatePaidSubscriptions(deps);
         await activatePaidSubscriptions(deps);
 
-        expect(db.find("subscriptions", SUB)!.status).toBe("pending_activation");
+        expect(db.find("subscriptions", SUB)!.status).toBe("cancelled");
         expect(db.find("subscriptions", OTHER)!.status).toBe("active");
-        expect(db.find("subscriptions", SUB)!.meta).toEqual(expect.objectContaining({ activationRefused: expect.objectContaining({ reason: expect.stringMatching(/newer/) }) }));
+        expect(db.find("subscriptions", SUB)!.meta).toMatchObject({
+            activationRefused: { reason: expect.stringMatching(/newer/) },
+            pendingProviderCancel: { reason: "newer_subscription_active", supersededBy: OTHER },
+        });
         expect((db.tables.auditLogs ?? []).filter((log) => log.action === "billing.subscription.paid_activation_refused")).toHaveLength(1);
+    });
+
+    it.each([
+        ["a NEWER plan is active: ended, its provider cancellation queued", 0, "cancelled"],
+        ["only an OLDER plan is active: keeps waiting for its payment", 60, "pending_activation"],
+    ])("an authorized row without a verified payment, %s", async (_label, otherAgeDays, expected) => {
+        const tables = startTables("NEW", "paypal");
+        const providerSubscription = { provider: "paypal", id: "I-1", merchantAccountId: null, authorizedAt: new Date() };
+        tables.subscriptions = [otherActive(otherAgeDays), makeSub({ status: "pending_activation", createdAt: daysFromNow(-3), providerSubscription })];
+        const db = createMemoryDb(tables);
+        await activatePaidSubscriptions({
+            getDataFromDb: db.getDataFromDb, addItemToDb: db.addItemToDb, updateItemFromDb: db.updateItemFromDb, secureBroadcast: vi.fn(),
+            models: {}, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM,
+        });
+        const row = db.find("subscriptions", SUB)!;
+        expect(row.status).toBe(expected);
+        expect(!!(row.meta as { pendingProviderCancel?: unknown }).pendingProviderCancel).toBe(expected === "cancelled");
+        expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+        // Nothing valid was paid, so the operator is not told to refund it.
+        const actions = (db.tables.auditLogs ?? []).map((log) => log.action);
+        expect(actions).toEqual(expected === "cancelled" ? ["billing.subscription.unpaid_activation_refused"] : []);
+    });
+
+    describe.each(["mercadopago", "paypal"] as const)("%s: an authorized upgrade whose proration never arrived", (provider) => {
+        async function authorizeThenRunJob(otherAgeDays: number) {
+            const tables = startTables("UPGRADE", provider);
+            tables.subscriptions![0] = otherActive(60);
+            const db = createMemoryDb(tables);
+            const deps = racingDeps(db);
+            await dispatchWebhookEvent(buildEvent("auth", provider), deps, provider);
+            expect(db.find("subscriptions", SUB)!.status).toBe("payment_session_pending");
+            // The customer then checks out another plan, which becomes active.
+            db.find("subscriptions", OTHER)!.createdAt = daysFromNow(-otherAgeDays);
+            const job = { ...deps, initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM };
+            await activatePaidSubscriptions(job);
+            await activatePaidSubscriptions(job);
+            return db;
+        }
+
+        it("ends once a newer plan is active, so the provider never bills both", async () => {
+            const db = await authorizeThenRunJob(-1);
+            expect(db.find("subscriptions", SUB)).toMatchObject({
+                status: "cancelled",
+                meta: { pendingProviderCancel: { reason: "newer_subscription_active", supersededBy: OTHER } },
+            });
+            expect(db.find("subscriptions", OTHER)!.status).toBe("active");
+            expect((db.tables.auditLogs ?? []).map((log) => log.action)).toEqual(["billing.subscription.unpaid_activation_refused"]);
+        });
+
+        it("keeps waiting while only the older plan is active", async () => {
+            const db = await authorizeThenRunJob(60);
+            expect(db.find("subscriptions", SUB)!.status).toBe("payment_session_pending");
+            expect(db.tables.auditLogs ?? []).toEqual([]);
+        });
+    });
+
+    it("leaves a checkout nobody approved alone", async () => {
+        const tables = startTables("NEW", "paypal");
+        tables.subscriptions = [otherActive(0), makeSub({ status: "payment_session_pending", createdAt: daysFromNow(-3) })];
+        const db = createMemoryDb(tables);
+        await activatePaidSubscriptions({ ...racingDeps(db), initializePaymentProvider: vi.fn(), sendEmails: vi.fn(), systemTenantId: SYSTEM });
+        expect(db.find("subscriptions", SUB)!.status).toBe("payment_session_pending");
     });
 
     it("still activates a paid pending row that replaces an OLDER plan", async () => {
@@ -352,7 +417,7 @@ describe("activation is a compare-and-set on the status read", () => {
         // Simulate a concurrent writer: the row is cancelled right after the activation read it.
         const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
             const rows = await db.getDataFromDb(query);
-            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+            if (query.category === "subscriptions" && (rows as Row[]).some((row) => row._id === SUB) && ++reads === 1) {
                 db.find("subscriptions", SUB)!.status = "cancelled";
             }
             return rows;
@@ -411,14 +476,14 @@ describe("a failure racing a payment never leaves a paid row suspended", () => {
             if (!raced && $set?.status === "suspended") {
                 raced = true;
                 await dispatchWebhookEvent(buildEvent("full", "paypal"), { ...deps, updateItemFromDb: db.updateItemFromDb }, "paypal");
-                db.tables.subscriptions.push(otherActive(0)); // e.g. a new checkout activated meanwhile
+                db.tables.subscriptions!.push(otherActive(0)); // e.g. a new checkout activated meanwhile
             }
             return db.updateItemFromDb(query);
         }) as unknown as typeof db.updateItemFromDb;
         await dispatchWebhookEvent(buildEvent("fail", "paypal"), deps, "paypal");
         expect(raced).toBe(true);
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
-        expect(db.tables.subscriptions.filter((row) => row.status === "active")).toHaveLength(1);
+        expect(db.tables.subscriptions!.filter((row) => row.status === "active")).toHaveLength(1);
         expect(db.find("tenants", TENANT)!.status).toBe("active");
     });
 
@@ -444,7 +509,7 @@ describe("a failure racing a payment never leaves a paid row suspended", () => {
 describe("a running comp outweighs a failure", () => {
     it("ACTIVE_DUE with compedBy.until in the future stays active on payment_failed", async () => {
         const tables = startTables("ACTIVE_DUE", "mercadopago");
-        tables.subscriptions[0].meta = { compedBy: { until: daysFromNow(10), by: "owner" } };
+        tables.subscriptions![0]!.meta = { compedBy: { until: daysFromNow(10), by: "owner" } };
         const db = createMemoryDb(tables);
         await dispatchWebhookEvent(buildEvent("fail", "mercadopago"), racingDeps(db), "mercadopago");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
@@ -452,7 +517,7 @@ describe("a running comp outweighs a failure", () => {
 
     it("an expired comp does not", async () => {
         const tables = startTables("ACTIVE_DUE", "mercadopago");
-        tables.subscriptions[0].meta = { compedBy: { until: daysFromNow(-1), by: "owner" } };
+        tables.subscriptions![0]!.meta = { compedBy: { until: daysFromNow(-1), by: "owner" } };
         const db = createMemoryDb(tables);
         await dispatchWebhookEvent(buildEvent("fail", "mercadopago"), racingDeps(db), "mercadopago");
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
@@ -466,7 +531,7 @@ describe("refund replay", () => {
         await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
         expect(db.find("subscriptions", SUB)!.status).toBe("active");
         // An earlier delivery refunded the money, then crashed before its suspend step.
-        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        const tx = db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!;
         tx.status = "refunded";
         db.find("invoices", String(tx.invoiceId))!.status = "refunded";
         const result = await dispatchWebhookEvent(buildEvent("refundFull", "paypal"), deps, "paypal");
@@ -498,7 +563,7 @@ describe("partial refunds", () => {
         await dispatchWebhookEvent(buildEvent("full2", provider), deps, provider);
         const result = await dispatchWebhookEvent(refund(provider, 3), deps, provider);
         expect(result.status).toBe("processed");
-        const tx = db.tables.transactions.find((row) => row.transactionId === `${provider}-full-2`)!;
+        const tx = db.tables.transactions!.find((row) => row.transactionId === `${provider}-full-2`)!;
         expect(tx.status).toBe("paid");
         expect(db.find("invoices", String(tx.invoiceId))!.status).toBe("paid");
         expect((tx.meta as Row).partialRefunds).toEqual([expect.objectContaining({ amount: 3, refundedTotal: 3 })]);
@@ -511,7 +576,7 @@ describe("partial refunds", () => {
         await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
         await dispatchWebhookEvent(refund("paypal", 4), deps, "paypal");
         await dispatchWebhookEvent(refund("paypal", 6), deps, "paypal"); // no cumulative field: summed
-        const tx = db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+        const tx = db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!;
         expect(tx.status).toBe("refunded");
         expect(db.find("subscriptions", SUB)!.status).toBe("suspended");
     });
@@ -519,7 +584,7 @@ describe("partial refunds", () => {
     function refundOf(refundId: string, amount: number, refundedTotal?: number): CanonicalPaymentEvent {
         return { ...refund("paypal", amount, refundedTotal), refundId };
     }
-    const fullTwo = (db: ReturnType<typeof createMemoryDb>) => db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!;
+    const fullTwo = (db: ReturnType<typeof createMemoryDb>) => db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!;
 
     async function paidRenewal() {
         const db = createMemoryDb(startTables("ACTIVE_DUE", "paypal"));
@@ -586,7 +651,7 @@ describe("partial refunds", () => {
         const deps = racingDeps(db);
         await dispatchWebhookEvent(buildEvent("full2", "paypal"), deps, "paypal");
         await dispatchWebhookEvent(refund("paypal", 2, PRICE), deps, "paypal"); // earlier partials never delivered
-        expect(db.tables.transactions.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
+        expect(db.tables.transactions!.find((row) => row.transactionId === "paypal-full-2")!.status).toBe("refunded");
     });
 });
 
@@ -602,7 +667,7 @@ describe("an activation that loses its compare-and-set restores the plan it supe
         let reads = 0;
         const getDataFromDb = vi.fn(async (query: Parameters<typeof db.getDataFromDb>[0]) => {
             const rows = await db.getDataFromDb(query);
-            if (query.category === "subscriptions" && (query.data as Row)._id === SUB && ++reads === 1) {
+            if (query.category === "subscriptions" && (rows as Row[]).some((row) => row._id === SUB) && ++reads === 1) {
                 db.find("subscriptions", SUB)!.status = "cancelled";
             }
             return rows;

@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import { MailboxStatusValues, EmailIngestionStatusValues, AiDraftStatusValues } from "@moix197/helpers";
 
 const IncomingEmailSchema = new Schema(
@@ -84,7 +84,7 @@ IncomingEmailSchema.index({ tenantId: 1, mailboxFolder: 1, receivedAt: -1 });
 IncomingEmailSchema.index({ tenantId: 1, integrationId: 1, receivedAt: -1 });
 IncomingEmailSchema.index({ tenantId: 1, mailboxFolder: 1, aiDraftStatus: 1, receivedAt: -1 });
 
-const IncomingEmailModel =
+const IncomingEmailModel: Model<InferSchemaType<typeof IncomingEmailSchema>> =
     models.IncomingEmail || model("IncomingEmail", IncomingEmailSchema);
 
 export default IncomingEmailModel;

@@ -3,7 +3,6 @@ import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import http from "http";
 import { Server as IOServer } from "socket.io";
-import * as cookie from "cookie";
 import {
     isObjectIdString,
     isOriginAllowed,
@@ -15,6 +14,7 @@ import {
 import { createHttpApp, type RealtimeServer } from "./httpApp.js";
 import { resolveWsSecret } from "./appSecret.js";
 import { readField } from "./readField.js";
+import { getSessionTokenFromCookieHeader } from "./sessionCookie.js";
 import {
     createAppSessionChecker,
     createSessionRechecker,
@@ -31,7 +31,7 @@ const NODE_ENV = process.env.NODE_ENV || 'development';
 
 if (NODE_ENV === 'development' || NODE_ENV === 'local') {
     // Local dev: load from base-app .env.local
-    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local") });
+    config({ path: resolve(__dirname, "../../../apps/base-app/.env.local"), quiet: true });
     console.log('[WS] Loading env from apps/base-app/.env.local');
 } else {
     // Staging/Production: Docker/PM2 provides env vars via process.env
@@ -51,7 +51,7 @@ try {
     ALLOWED_ORIGINS = resolveAllowedOrigins(process.env);
     RECHECK_INTERVAL_MS = parseRecheckIntervalMs(process.env.REALTIME_SESSION_RECHECK_MS);
 } catch (e) {
-    console.error("[WS] Refusing to start:", (e as Error).message);
+    console.error("[WS] Refusing to start:", e instanceof Error ? e.message : String(e));
     process.exit(1);
 }
 if (ALLOWED_ORIGINS === null) {
@@ -88,17 +88,8 @@ io.use(async (socket, next) => {
             return next(new Error("No cookies provided"));
         }
 
-        // Parse cookies
-        const cookies = cookie.parse(cookieHeader);
-
-        // Auth.js v5 session token (HTTP + HTTPS names).
-        // v4 names kept as fallback so in-flight sessions from before the
-        // v5 migration don't get disconnected; remove after one deploy cycle.
-        const sessionToken =
-            cookies["authjs.session-token"] ||                 // v5 HTTP (dev)
-            cookies["__Secure-authjs.session-token"] ||        // v5 HTTPS (prod)
-            cookies["next-auth.session-token"] ||              // v4 fallback
-            cookies["__Secure-next-auth.session-token"];       // v4 HTTPS fallback
+        // Auth.js session token (v5 names, v4 fallback; remove v4 after one deploy cycle).
+        const sessionToken = getSessionTokenFromCookieHeader(cookieHeader);
 
         if (!sessionToken) {
             return next(new Error("No session token found"));

@@ -31,13 +31,34 @@ export function __resetLoggerCache(): void {
 // absent. Runtime behavior is identical — the try/catch handles failure.
 const OBSERVABILITY_PKG = "@moix197/observability";
 
+/** The slice of `@moix197/observability` used here (see `isObservabilityShape`). */
+interface ObservabilityShape {
+  logger: { warn: (msg: string, meta?: Record<string, unknown>) => void };
+  getRequestContext?: () => { requestId?: unknown } | undefined;
+}
+
+/**
+ * Checks `logger.warn`. `getRequestContext` is not verified here: it is
+ * type-checked for being a function at the call site, and its result shape is
+ * the observability package's own contract.
+ */
+function isObservabilityShape(mod: unknown): mod is ObservabilityShape {
+  if ((typeof mod !== "object" && typeof mod !== "function") || mod === null) return false;
+  if (!("logger" in mod)) return false;
+  const modLogger: unknown = mod.logger;
+  if ((typeof modLogger !== "object" && typeof modLogger !== "function") || modLogger === null) {
+    return false;
+  }
+  return "warn" in modLogger && typeof modLogger.warn === "function";
+}
+
 async function resolveLogger(): Promise<RateLimitLogger> {
   try {
     // Dynamic import is the soft dependency contract: this succeeds when
     // @moix197/observability is installed, and throws otherwise.
-    const obs = await import(/* @vite-ignore */ OBSERVABILITY_PKG);
+    const obs: unknown = await import(/* @vite-ignore */ OBSERVABILITY_PKG);
 
-    if (typeof obs?.logger?.warn !== "function") {
+    if (!isObservabilityShape(obs)) {
       // Package present but shape unexpected — fall through to stderr.
       return stderrLogger;
     }

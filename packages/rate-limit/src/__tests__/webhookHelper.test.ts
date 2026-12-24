@@ -104,7 +104,7 @@ describe("rateLimitWebhook", () => {
     await rateLimitWebhook(req, { source: "paypal" });
 
     expect(mockRateLimit).toHaveBeenCalledOnce();
-    const [, policy] = mockRateLimit.mock.calls[0];
+    const [, policy] = mockRateLimit.mock.calls[0]!;
     expect(policy.key).toBe("txn-xyz");
   });
 
@@ -112,7 +112,7 @@ describe("rateLimitWebhook", () => {
     const req = makeReq({ "paypal-transmission-id": "txn-789" });
     await rateLimitWebhook(req, { source: "paypal", policy: { limit: 5 } });
 
-    const [, policy] = mockRateLimit.mock.calls[0];
+    const [, policy] = mockRateLimit.mock.calls[0]!;
     expect(policy.limit).toBe(5);
     // strategy inherited from default
     expect(policy.strategy).toBe("fixed-window");
@@ -122,7 +122,7 @@ describe("rateLimitWebhook", () => {
     const req = makeReq({}, "1.1.1.1");
     await rateLimitWebhook(req, { source: "mercadopago", policy: { windowMs: 30_000 } });
 
-    const [, policy] = mockRateLimit.mock.calls[0];
+    const [, policy] = mockRateLimit.mock.calls[0]!;
     expect(policy.windowMs).toBe(30_000);
     expect(policy.limit).toBe(200); // from default
   });
@@ -131,7 +131,7 @@ describe("rateLimitWebhook", () => {
     const req = makeReq({});
     await rateLimitWebhook(req, { source: "gmail" });
 
-    const [, policy] = mockRateLimit.mock.calls[0];
+    const [, policy] = mockRateLimit.mock.calls[0]!;
     expect(policy.key).toBe("gmail-push");
   });
 
@@ -142,7 +142,7 @@ describe("rateLimitWebhook", () => {
     const req = makeReq({});
     await rateLimitWebhook(req, { source: "generic", deps: fakeDeps });
 
-    const [, , deps] = mockRateLimit.mock.calls[0];
+    const [, , deps] = mockRateLimit.mock.calls[0]!;
     expect(deps).toBe(fakeDeps);
   });
 

@@ -95,7 +95,7 @@ vi.mock("@moix197/validation", () => ({
         ),
 }));
 vi.mock("@moix197/helpers/src/roleHelpers", () => ({
-    roleHasAnyGlobalVisibility: (role: string) => role === "owner",
+    roleHasGlobalVisibilityForCategory: (role: string) => role === "owner",
 }));
 vi.mock("@moix197/helpers", async (importOriginal) => ({
     // The original module first: the write guard loads the industry registry (configs).
@@ -142,7 +142,7 @@ function makeUserTenant(overrides: Partial<AuthenticatedUserTenant> = {}): Authe
         _id: ME,
         userId: "64b0000000000000000000ff",
         role: "user",
-        tenantId: { _id: TENANT, industry: "weddings", status: "active" },
+        tenantId: { _id: TENANT, industry: "workshop", status: "active" },
         ...overrides,
     };
 }
@@ -394,10 +394,10 @@ describe("/api/update parent references", () => {
     const PROJECT = "64b0000000000000000000c1";
 
     beforeEach(() => {
-        // weddings-like: scopeId → projects, and an afterUpdate hook that writes projects by scopeId.
+        // A child item: scopeId → projects, and an afterUpdate hook that writes projects by scopeId.
         m.configs = {
-            weddings: makeCategoryConfig({
-                data: { model: "weddings", scope: "all" },
+            appointments: makeCategoryConfig({
+                data: { model: "appointments", scope: "all" },
                 forms: {
                     update: {
                         values: [{ name: "title" }, { name: "scopeId" }],
@@ -412,7 +412,7 @@ describe("/api/update parent references", () => {
 
     it("rejects pointing an item at a project the caller can't read, without writing", async () => {
         m.getDataFromDb.mockResolvedValue([]);
-        setRequest({ category: "weddings", id: ITEM_A, data: { scopeId: PROJECT } });
+        setRequest({ category: "appointments", id: ITEM_A, data: { scopeId: PROJECT } });
 
         await expect(run(updatePost)).rejects.toThrow(/Parent item not found/);
         expect(m.getDataFromDb).toHaveBeenCalledWith(
@@ -427,7 +427,7 @@ describe("/api/update parent references", () => {
 
     it("allows a readable project", async () => {
         m.getDataFromDb.mockResolvedValue([{ _id: PROJECT }]);
-        setRequest({ category: "weddings", id: ITEM_A, data: { scopeId: PROJECT } });
+        setRequest({ category: "appointments", id: ITEM_A, data: { scopeId: PROJECT } });
 
         await run(updatePost);
         expect(m.updateItemFromDb).toHaveBeenCalled();
@@ -447,12 +447,12 @@ describe("/api/update default (user-scoped) category", () => {
 
     beforeEach(() => {
         // No data.scope: secure-by-default user scoping on userTenantId.
-        m.configs = { interests: makeCategoryConfig({ data: { model: "interests" } }) };
+        m.configs = { leads: makeCategoryConfig({ data: { model: "leads" } }) };
     });
 
     it("returns not found for another member's item to a non-global role, without writing", async () => {
         storeItemOwnedBy(OTHER_MEMBER);
-        setRequest({ category: "interests", id: ITEM_A, data: { title: "x" } });
+        setRequest({ category: "leads", id: ITEM_A, data: { title: "x" } });
 
         await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
         expect(m.checkIfItemExistsOnDb).toHaveBeenCalledWith(
@@ -463,7 +463,7 @@ describe("/api/update default (user-scoped) category", () => {
 
     it("lets a global-visibility role update another member's item", async () => {
         storeItemOwnedBy(OTHER_MEMBER);
-        setRequest({ category: "interests", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
+        setRequest({ category: "leads", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
 
         await run(updatePost);
 
@@ -481,7 +481,7 @@ describe("/api/update on userTenants reaches the membership guard", () => {
             basicModels: null,
             basicConfigs: null,
             industryRoleRegistry: {
-                weddings: {
+                workshop: {
                     owner: { key: "owner", rank: 100, permissions: [] },
                     admin: { key: "admin", rank: 80, permissions: [] },
                 },
@@ -526,13 +526,71 @@ describe("/api/update on userTenants reaches the membership guard", () => {
     });
 });
 
+describe("/api/delete preventDelete", () => {
+    // Regression: the invoices config said "No deletion", but only
+    // `invoices:delete` was checked, which every owner holds.
+    it.each(["user", "owner"])("keeps invoices, also for a system %s who owns the workspace", async (systemRole) => {
+        const invoices = (await import("@/data/config/invoices")).default;
+        m.configs = { invoices };
+        setRequest({ category: "invoices", id: ITEM_A }, makeUserTenant({ role: "owner" }));
+        m.ctx!.userToken = { id: "u1", role: systemRole };
+
+        await expect(run(deletePost)).rejects.toThrow("errors.deleteNotAllowed");
+        expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/update write-once records", () => {
+    it.each(["userActivity", "queueJobHistory"])("refuses %s with a clear 403, single and bulk path alike", async (category) => {
+        m.configs = { [category]: makeCategoryConfig({ data: { model: category, scope: "all" } }) };
+        setRequest({ category, id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "owner" }));
+
+        await expect(run(updatePost)).rejects.toMatchObject({
+            statusCode: 403,
+            translationKey: "errors.recordChangeNotAllowed",
+        });
+        await expect(updateAsCaller()).rejects.toMatchObject({ statusCode: 403 });
+        expect(m.updateItemFromDb).not.toHaveBeenCalled();
+    });
+});
+
+describe("/api/delete records to keep", () => {
+    const CATEGORIES = ["transactions", "userActivity", "queueJobHistory", "invoices"];
+
+    // An industry without the payments feature has no `transactions` config at all.
+    it.each(CATEGORIES)("refuses %s for a system owner, also when the industry lacks its config", async (category) => {
+        m.configs = {};
+        setRequest({ category, id: ITEM_A }, makeUserTenant({ role: "owner" }));
+        m.ctx!.userToken = { id: "u1", role: "owner" };
+
+        await expect(run(deletePost)).rejects.toMatchObject({ statusCode: 403, translationKey: "errors.deleteNotAllowed" });
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { category: "transactions" },
+        { category: "tasks", modelKey: "userActivity" },
+    ])("refuses a cascade delete into %o without deleting the parent", async (target) => {
+        m.configs = {
+            notifications: makeCategoryConfig({
+                afterDelete: [{ type: "deleteItem", ...target, filter: { invoiceId: "_id" } }],
+            }),
+        };
+        setRequest({ category: "notifications", id: ITEM_A });
+
+        await expect(run(deletePost)).rejects.toMatchObject({ statusCode: 403 });
+        expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
+    });
+});
+
 describe("/api/delete data scope", () => {
     it("deletes with the scoped filter", async () => {
         setRequest({ category: "notifications", id: ITEM_A });
 
         await run(deletePost);
 
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0]!;
         expect(readProperty(operations[0], "filter")).toEqual({ _id: ITEM_A, tenantId: TENANT, recipientId: ME });
     });
 
@@ -546,7 +604,7 @@ describe("/api/delete data scope", () => {
             expect.objectContaining({ item: expect.objectContaining({ _id: ITEM_A }) }),
         );
         expect(m.session.commitTransaction.mock.invocationCallOrder[0]).toBeLessThan(
-            m.runAfterDeleteHooks.mock.invocationCallOrder[0],
+            m.runAfterDeleteHooks.mock.invocationCallOrder[0]!,
         );
     });
 
@@ -572,7 +630,7 @@ describe("/api/delete data scope", () => {
     it("rejects a paused (read-only) tenant with the frozen error without deleting", async () => {
         setRequest(
             { category: "notifications", id: ITEM_A },
-            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "workshop", status: "paused" } }),
         );
 
         await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
@@ -584,7 +642,7 @@ describe("/api/delete data scope", () => {
 // coalescing (id || _id || itemId), its id check and its check order.
 describe("/api/delete body", () => {
     function deletedFilter() {
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0]!;
         return readProperty(operations[0], "filter");
     }
 
@@ -622,7 +680,7 @@ describe("/api/delete body", () => {
     it("characterization: a paused tenant gets the frozen error before the id check", async () => {
         setRequest(
             { category: "notifications", id: { $ne: null } },
-            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "workshop", status: "paused" } }),
         );
 
         await expect(run(deletePost)).rejects.toThrow(/currently frozen/);
@@ -693,7 +751,7 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
 
         await run(bulkUpdatePost);
 
-        const [{ data }] = m.updateItemFromDb.mock.calls[0];
+        const [{ data }] = m.updateItemFromDb.mock.calls[0]!;
         expect(data).toEqual(expect.objectContaining({ read: true }));
         expect(data).not.toHaveProperty("title");
     });
@@ -715,7 +773,7 @@ describe("/api/bulkUpdate uses the /update per-item path", () => {
     it("rejects frozen tenants without writing", async () => {
         setRequest(
             { category: "notifications", ids: [ITEM_A], data: { read: true } },
-            makeUserTenant({ tenantId: { _id: TENANT, industry: "weddings", status: "paused" } }),
+            makeUserTenant({ tenantId: { _id: TENANT, industry: "workshop", status: "paused" } }),
         );
 
         await expect(run(bulkUpdatePost)).rejects.toThrow(/frozen/);
@@ -768,7 +826,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: a scoped role gets 404 for a project getData hides, without writing", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(NOTHING);
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         await expect(run(updatePost)).rejects.toThrow("errors.itemNotFound");
         expect(m.buildReadVisibilityFilter).toHaveBeenCalledWith(
@@ -780,7 +838,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: a scoped role with membership writes with the visibility clause in the filter", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         await run(updatePost);
 
@@ -797,7 +855,7 @@ describe("writes by id require read visibility", () => {
         m.buildReadVisibilityFilter
             .mockResolvedValueOnce(READABLE) // pre-write check
             .mockResolvedValueOnce(NOTHING); // rebuilt after the write: membership gone
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         const result = await updateAsCaller();
 
@@ -806,13 +864,13 @@ describe("writes by id require read visibility", () => {
         expect(result).not.toHaveProperty("scope");
         expect(m.buildReadVisibilityFilter).toHaveBeenCalledTimes(2);
         expect(m.runAccessMirroringHook.mock.invocationCallOrder[0]).toBeLessThan(
-            m.buildReadVisibilityFilter.mock.invocationCallOrder[1],
+            m.buildReadVisibilityFilter.mock.invocationCallOrder[1]!,
         );
     });
 
     it("update: returns the document when the caller can still read it after the write", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         const result = await updateAsCaller();
 
@@ -823,7 +881,7 @@ describe("writes by id require read visibility", () => {
         m.buildReadVisibilityFilter
             .mockResolvedValueOnce(READABLE)
             .mockRejectedValueOnce(new Error("db down"));
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         const result = await updateAsCaller();
         expect(result).toEqual(expect.objectContaining({ title: "x", _id: ITEM_A }));
@@ -843,7 +901,7 @@ describe("writes by id require read visibility", () => {
 
     it("update: fails closed when the visibility builder throws", async () => {
         m.buildReadVisibilityFilter.mockRejectedValue(new Error("We couldn't get the data, please try again later"));
-        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "projectDirector" }));
+        setRequest({ category: "projects", id: ITEM_A, data: { title: "x" } }, makeUserTenant({ role: "technician" }));
 
         await expect(run(updatePost)).rejects.toThrow("We couldn't get the data");
         expect(m.checkIfItemExistsOnDb).not.toHaveBeenCalled();
@@ -852,7 +910,7 @@ describe("writes by id require read visibility", () => {
 
     it("delete: 404 for a comment whose parent the caller can't read, without deleting", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(NOTHING);
-        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "videographer" }));
+        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "technician" }));
 
         await expect(run(deletePost)).rejects.toThrow("errors.itemNotFound");
         expect(m.addItemsWithTransaction).not.toHaveBeenCalled();
@@ -860,11 +918,11 @@ describe("writes by id require read visibility", () => {
 
     it("delete: a comment on a readable parent is deleted with the visibility clause", async () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
-        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "videographer" }));
+        setRequest({ category: "comments", id: ITEM_A }, makeUserTenant({ role: "technician" }));
 
         await run(deletePost);
 
-        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0];
+        const [{ operations }] = m.addItemsWithTransaction.mock.calls[0]!;
         expect(readProperty(operations[0], "filter")).toEqual({ _id: ITEM_A, tenantId: TENANT, $and: [READABLE] });
     });
 
@@ -872,7 +930,7 @@ describe("writes by id require read visibility", () => {
         m.buildReadVisibilityFilter.mockResolvedValue(READABLE);
         setRequest(
             { category: "projects", ids: [ITEM_A, ITEM_B], data: { title: "x" } },
-            makeUserTenant({ role: "projectDirector" }),
+            makeUserTenant({ role: "technician" }),
         );
 
         await expect(run(bulkUpdatePost)).rejects.toThrow("errors.itemNotFound");

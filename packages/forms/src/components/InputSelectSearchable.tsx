@@ -36,7 +36,7 @@ import type {
 } from "../types";
 import { callFormSetter, valueIncludes } from "../utils";
 import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
-import FormModal from "./FormModal";
+import LazyFormModal from "./LazyFormModal";
 
 /** A combobox entry that keeps the option it was built from. */
 interface SearchableOption extends ComboboxOption {
@@ -298,7 +298,7 @@ function InputSelectSearchable({
 
             {/* Modal rendered outside dropdown to prevent conflicts */}
             {allowAddNew && categoryConfig && (
-                <FormModal
+                <LazyFormModal
                     show={showCreateModal}
                     onClose={() => setShowCreateModal(false)}
                     hideHeader={true}

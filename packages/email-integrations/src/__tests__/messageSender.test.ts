@@ -1,17 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock googleapis and client before imports
+// Mock the Gmail API and client before imports
 const mockSend = vi.fn();
-vi.mock("googleapis", () => ({
-    google: {
-        gmail: vi.fn(() => ({
-            users: {
-                messages: {
-                    send: mockSend,
-                },
+vi.mock("../providers/gmail/gmailApi", () => ({
+    gmail: vi.fn(() => ({
+        users: {
+            messages: {
+                send: mockSend,
             },
-        })),
-    },
+        },
+    })),
 }));
 
 const mockSetCredentials = vi.fn();
@@ -30,7 +28,7 @@ function makeParams(overrides: Partial<SendGmailReplyParams> = {}): SendGmailRep
     return {
         tokens: { accessToken: "acc_token", refreshToken: "ref_token", tokenExpiry: Date.now() + 3600_000 },
         to: "client@example.com",
-        subject: "Wedding inquiry",
+        subject: "Repair inquiry",
         body: "Thank you for your inquiry.",
         inReplyTo: "<msg-001@gmail.com>",
         references: "<msg-001@gmail.com>",
@@ -86,7 +84,7 @@ describe("sendGmailReply", () => {
     it("produces RFC 2822 message with In-Reply-To and References headers", async () => {
         await sendGmailReply(makeParams());
 
-        const rawEncoded = mockSend.mock.calls[0][0].requestBody.raw;
+        const rawEncoded = mockSend.mock.calls[0]![0].requestBody.raw;
         const rawDecoded = Buffer.from(rawEncoded, "base64").toString("utf-8");
 
         expect(rawDecoded).toContain("In-Reply-To: <msg-001@gmail.com>");
@@ -98,31 +96,31 @@ describe("sendGmailReply", () => {
     it("includes To header in RFC 2822 message", async () => {
         await sendGmailReply(makeParams({ to: "someone@test.com" }));
 
-        const rawDecoded = Buffer.from(mockSend.mock.calls[0][0].requestBody.raw, "base64").toString("utf-8");
+        const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
         expect(rawDecoded).toContain("To: someone@test.com");
     });
 
     it("includes body in RFC 2822 message", async () => {
         await sendGmailReply(makeParams({ body: "Hello, this is the reply body." }));
 
-        const rawDecoded = Buffer.from(mockSend.mock.calls[0][0].requestBody.raw, "base64").toString("utf-8");
+        const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
         expect(rawDecoded).toContain("Hello, this is the reply body.");
     });
 
     // ─── Re: prefix ──────────────────────────────────────────────────────────
 
     it("prepends Re: to subject when not already present", async () => {
-        await sendGmailReply(makeParams({ subject: "Wedding inquiry" }));
+        await sendGmailReply(makeParams({ subject: "Repair inquiry" }));
 
-        const rawDecoded = Buffer.from(mockSend.mock.calls[0][0].requestBody.raw, "base64").toString("utf-8");
-        expect(rawDecoded).toContain("Subject: Re: Wedding inquiry");
+        const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
+        expect(rawDecoded).toContain("Subject: Re: Repair inquiry");
     });
 
     it("does NOT double-prepend Re: when subject already starts with Re:", async () => {
-        await sendGmailReply(makeParams({ subject: "Re: Wedding inquiry" }));
+        await sendGmailReply(makeParams({ subject: "Re: Repair inquiry" }));
 
-        const rawDecoded = Buffer.from(mockSend.mock.calls[0][0].requestBody.raw, "base64").toString("utf-8");
-        expect(rawDecoded).toContain("Subject: Re: Wedding inquiry");
+        const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
+        expect(rawDecoded).toContain("Subject: Re: Repair inquiry");
         expect(rawDecoded).not.toContain("Subject: Re: Re:");
     });
 
@@ -131,7 +129,7 @@ describe("sendGmailReply", () => {
     it("base64url-encodes the raw message (no +, /, or trailing =)", async () => {
         await sendGmailReply(makeParams());
 
-        const rawEncoded: string = mockSend.mock.calls[0][0].requestBody.raw;
+        const rawEncoded: string = mockSend.mock.calls[0]![0].requestBody.raw;
         expect(rawEncoded).not.toMatch(/[+/=]/);
     });
 
@@ -182,8 +180,8 @@ describe("sendGmailReply", () => {
             }),
         );
 
-        const rawDecoded = Buffer.from(mockSend.mock.calls[0][0].requestBody.raw, "base64").toString("utf-8");
-        const headerLines = rawDecoded.split("\r\n\r\n")[0].split("\r\n");
+        const rawDecoded = Buffer.from(mockSend.mock.calls[0]![0].requestBody.raw, "base64").toString("utf-8");
+        const headerLines = rawDecoded.split("\r\n\r\n")[0]!.split("\r\n");
         expect(headerLines.some((l) => /^Bcc:/i.test(l))).toBe(false);
         expect(headerLines.some((l) => /^X-Evil:/i.test(l))).toBe(false);
         expect(headerLines).toContain("Subject: Re: Hi Bcc: attacker@evil.com");
@@ -191,6 +189,6 @@ describe("sendGmailReply", () => {
 
     it("bounds the Gmail send call with a request timeout", async () => {
         await sendGmailReply(makeParams());
-        expect(mockSend.mock.calls[0][1]).toEqual({ timeout: 30_000 });
+        expect(mockSend.mock.calls[0]![1]).toEqual({ timeout: 30_000 });
     });
 });

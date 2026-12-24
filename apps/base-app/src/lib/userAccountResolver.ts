@@ -9,13 +9,11 @@
  * the normalised value (best effort); several → refuse (never guess which
  * identity to sign into); none → create with the normalised email.
  *
- * An exact hit is also checked for case-insensitive duplicates (a legacy
- * `Bob@X.com` beside a `bob@x.com`), else sign-in would silently land on
- * the lowercase row. That costs one regex query per sign-in (the `jwt`
- * callback's lookup right after `signIn` skips it), so it can be
- * switched off with `AUTH_LEGACY_ACCOUNT_CHECK=off` once
- * `scripts/normalize-user-accounts.ts` reports no collisions and no
- * rewrites: new rows are always stored normalised, so none can appear later.
+ * New rows are always stored normalised, so an exact hit is final. Only a
+ * database with users from before that can also hold a legacy `Bob@X.com`
+ * beside a `bob@x.com`; `AUTH_LEGACY_ACCOUNT_CHECK=on` checks exact hits for
+ * such twins, at the cost of one regex scan of `users` per sign-in, until
+ * `scripts/normalize-user-accounts.ts` reports no collisions and no rewrites.
  *
  * All DB access is injected (`UserAccountDeps`), so this is unit-testable.
  */
@@ -45,13 +43,13 @@ export interface UserAccountDeps {
     createUser: (values: Record<string, unknown>) => Promise<UserAccountRecord>;
     setUserAccount: (userId: string, account: string) => Promise<void>;
     logError?: (message: string, meta?: Record<string, unknown>) => void;
-    /** Whether an exact hit is checked for case-insensitive duplicates (default: yes). */
+    /** Whether an exact hit is checked for case-insensitive duplicates (absent = yes; the app wires `AUTH_LEGACY_ACCOUNT_CHECK`). */
     checkExactMatchDuplicates?: () => boolean;
 }
 
-/** `AUTH_LEGACY_ACCOUNT_CHECK`: anything but `off` keeps the exact-hit duplicate check (safe default). */
+/** `AUTH_LEGACY_ACCOUNT_CHECK=on` turns the exact-hit duplicate check on; off by default (new projects have no legacy rows). */
 export function isLegacyAccountCheckEnabled(value: string | undefined = process.env.AUTH_LEGACY_ACCOUNT_CHECK): boolean {
-    return value?.trim().toLowerCase() !== "off";
+    return value?.trim().toLowerCase() === "on";
 }
 
 export interface FindUserByEmailOptions {
@@ -159,9 +157,10 @@ export async function findUserByEmail(
     if (exact) return confirmExactMatch(exact, normalized, deps, checkDuplicates);
 
     const legacy = await findLegacyMatches(normalized, deps);
-    if (legacy.length === 0) return null;
+    const [match] = legacy;
+    if (!match) return null;
     if (legacy.length > 1) refuseAmbiguous(legacy, deps);
-    return adoptLegacyUser(legacy[0], normalized, deps);
+    return adoptLegacyUser(match, normalized, deps);
 }
 
 /**

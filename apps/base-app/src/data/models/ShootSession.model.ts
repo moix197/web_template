@@ -1,4 +1,4 @@
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type Model } from "mongoose";
 import { basicModels } from "./models";
 import { getNextSeqId } from "@moix197/db";
 import { computeShootSessionAggregates } from "@moix197/server-helpers";
@@ -195,7 +195,7 @@ ShootSessionSchema.pre("validate", function () {
     this.totalHours = aggregates.totalHours;
 });
 
-const ShootSessionModel =
+const ShootSessionModel: Model<ShootSessionDoc> =
     models.ShootSession ||
     model<ShootSessionDoc>("ShootSession", ShootSessionSchema);
 

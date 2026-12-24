@@ -12,20 +12,25 @@ import { registerSearchTools } from "./tools/searchTools.js";
 import { registerExplainTools } from "./tools/explainTools.js";
 import { registerPackageTools } from "./tools/packageTools.js";
 
-export const server = new McpServer({
-    name: "timioo",
-    version: "1.1.0",
-});
+/** One instance serves one transport: stdio creates one, http one per request. */
+export function createServer(): McpServer {
+    const server = new McpServer({
+        name: "timioo",
+        version: "1.1.0",
+    });
 
-registerConfigResources(server);
-registerRbacResources(server);
-registerSchemaResources(server);
-registerPackageResources(server);
-registerTenantResources(server);
-registerEnvResources(server);
-registerConfigTools(server);
-registerRbacTools(server);
-registerSchemaTools(server);
-registerSearchTools(server);
-registerExplainTools(server);
-registerPackageTools(server);
+    registerConfigResources(server);
+    registerRbacResources(server);
+    registerSchemaResources(server);
+    registerPackageResources(server);
+    registerTenantResources(server);
+    registerEnvResources(server);
+    registerConfigTools(server);
+    registerRbacTools(server);
+    registerSchemaTools(server);
+    registerSearchTools(server);
+    registerExplainTools(server);
+    registerPackageTools(server);
+
+    return server;
+}

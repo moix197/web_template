@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { makeForwardedModel } from "./forwardedModelFake";
 import {
+    ACTIVITY_OUTCOME_STATE_KEY,
     createObservabilityMiddleware,
     type ObservabilityMiddlewareDeps,
     type RequestContext,
@@ -88,12 +89,12 @@ describe("observabilityMiddleware", () => {
         it("resolves 'body.category' from ctx.body", () => {
             const deps = makeDeps();
             const middleware = createObservabilityMiddleware(deps);
-            const ctx = makeCtx({ body: { category: "weddings" } });
+            const ctx = makeCtx({ body: { category: "repairs" } });
             const cfg = makeCfg({ category: "body.category" });
 
             middleware.before(ctx, cfg);
 
-            expect(ctx.state.get("observability.category")).toBe("weddings");
+            expect(ctx.state.get("observability.category")).toBe("repairs");
         });
 
         it("falls back to 'unknown' when body.category is missing", () => {
@@ -122,7 +123,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values).toEqual(
                 expect.objectContaining({
                     requestId: "req-123",
@@ -138,6 +139,29 @@ describe("observabilityMiddleware", () => {
             expect(typeof validateCall.values.durationMs).toBe("number");
         });
 
+        // Regression: the API handler turns errors into responses, so refused
+        // and failed writes were recorded exactly like successful ones.
+        it.each([
+            ["a plain result", {}, undefined, "success"],
+            ["200", new Response(null, { status: 200 }), undefined, "success"],
+            ["403", new Response(null, { status: 403 }), undefined, "refused"],
+            ["404", new Response(null, { status: 404 }), undefined, "refused"],
+            ["500", new Response(null, { status: 500 }), undefined, "failed"],
+            ["200 with failed items", new Response(null, { status: 200 }), "partial", "partial"],
+            ["200 with a bogus route value", new Response(null, { status: 200 }), "bogus", "success"],
+            ["500 even if the route reported partial", new Response(null, { status: 500 }), "partial", "failed"],
+        ])("records the outcome of %s", async (_label, result, reported, outcome) => {
+            const deps = makeDeps();
+            const ctx = makeCtx();
+            if (reported) ctx.state.set(ACTIVITY_OUTCOME_STATE_KEY, reported);
+
+            createObservabilityMiddleware(deps).after(ctx, result, makeCfg());
+
+            await vi.waitFor(() => expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled());
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
+            expect(validateCall.values.outcome).toBe(outcome);
+        });
+
         it("resolves 'body.category' in after hook", async () => {
             const deps = makeDeps();
             const middleware = createObservabilityMiddleware(deps);
@@ -150,7 +174,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.category).toBe("tasks");
         });
     });
@@ -169,7 +193,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.category).toBe("contacts");
             expect(validateCall.values.action).toBe("delete");
             expect(validateCall.values.metadata).toEqual(
@@ -180,6 +204,19 @@ describe("observabilityMiddleware", () => {
                     }),
                 }),
             );
+        });
+
+        it.each([
+            [Object.assign(new Error("slow down"), { statusCode: 429 }), "refused"],
+            [new Error("boom"), "failed"],
+            ["string error", "failed"],
+        ])("records the outcome of a thrown error", async (err, outcome) => {
+            const deps = makeDeps();
+            createObservabilityMiddleware(deps).error(makeCtx(), err, makeCfg());
+
+            await vi.waitFor(() => expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled());
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
+            expect(validateCall.values.outcome).toBe(outcome);
         });
 
         it("handles non-Error objects in error hook", async () => {
@@ -194,7 +231,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.metadata).toEqual(
                 expect.objectContaining({
                     error: expect.objectContaining({
@@ -230,7 +267,7 @@ describe("observabilityMiddleware", () => {
                 expect(deps.writeActivityDeps.addItemToDb).toHaveBeenCalled();
             });
 
-            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0][0];
+            const validateCall = vi.mocked(deps.writeActivityDeps.validateValues).mock.calls[0]![0];
             expect(validateCall.values.metadata).toEqual(
                 expect.objectContaining({
                     routeId: "custom-route",

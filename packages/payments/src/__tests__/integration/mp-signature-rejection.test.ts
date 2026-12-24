@@ -159,7 +159,7 @@ async function handleMercadoPagoWebhook(
     }
 
     const provider = providerRegistry.resolve(providerName)({
-        merchantAccount: merchantAccounts[0],
+        merchantAccount: merchantAccounts[0]!,
         tenantId: SYSTEM_TENANT_ID!,
     });
 
@@ -279,7 +279,7 @@ describe("MercadoPago webhook signature gate (route-equivalent)", () => {
         // A verified event reaches the dispatcher and is deduped/recorded.
         const events = await WebhookEventModel.find({});
         expect(events).toHaveLength(1);
-        expect(events[0].provider).toBe("mercadopago");
-        expect(events[0].providerEventId).toBe(dataId);
+        expect(events[0]!.provider).toBe("mercadopago");
+        expect(events[0]!.providerEventId).toBe(dataId);
     });
 });

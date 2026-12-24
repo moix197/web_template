@@ -56,7 +56,7 @@ describe("getLogger — observability present", () => {
     logger.warn("rate limit exceeded", { key: "rl:v1:fixed-window:default:route" });
 
     expect(mockWarn).toHaveBeenCalledOnce();
-    const [msg, meta] = mockWarn.mock.calls[0];
+    const [msg, meta] = mockWarn.mock.calls[0]!;
     expect(msg).toBe("rate limit exceeded");
     // requestId should be injected from getRequestContext() since caller did
     // not provide one in meta.
@@ -75,7 +75,7 @@ describe("getLogger — observability present", () => {
 
     logger.warn("rate limit exceeded", { requestId: "caller-req-id", key: "bucket" });
 
-    const [, meta] = mockWarn.mock.calls[0];
+    const [, meta] = mockWarn.mock.calls[0]!;
     // Caller's requestId must survive untouched.
     expect(meta.requestId).toBe("caller-req-id");
   });
@@ -95,7 +95,7 @@ describe("getLogger — observability present", () => {
     logger.warn("msg", { key: "k" });
 
     expect(mockWarn).toHaveBeenCalledOnce();
-    const [, meta] = mockWarn.mock.calls[0];
+    const [, meta] = mockWarn.mock.calls[0]!;
     // No requestId injected when context helper is absent.
     expect(meta).not.toHaveProperty("requestId");
   });
@@ -114,7 +114,7 @@ describe("getLogger — observability present", () => {
     logger.warn("msg", { key: "k" });
 
     expect(stderrSpy).toHaveBeenCalledOnce();
-    const output = String(stderrSpy.mock.calls[0][0]);
+    const output = String(stderrSpy.mock.calls[0]![0]);
     expect(() => JSON.parse(output)).not.toThrow();
     const parsed = JSON.parse(output);
     expect(parsed).toMatchObject({ level: "warn", msg: "msg" });
@@ -153,7 +153,7 @@ describe("getLogger — observability absent", () => {
 
     logger.warn("msg", { key: "k", limit: 10, remaining: 0 });
 
-    const rawOutput = String(stderrSpy.mock.calls[0][0]);
+    const rawOutput = String(stderrSpy.mock.calls[0]![0]);
     // Must end with newline.
     expect(rawOutput).toMatch(/\n$/);
     // Must parse as JSON.
@@ -174,7 +174,7 @@ describe("getLogger — observability absent", () => {
     // requestId is undefined — JSON.stringify should omit it entirely.
     logger.warn("msg", { key: "k", requestId: undefined });
 
-    const rawOutput = String(stderrSpy.mock.calls[0][0]);
+    const rawOutput = String(stderrSpy.mock.calls[0]![0]);
     const parsed = JSON.parse(rawOutput.trim());
     // requestId must be absent from the output (not serialized as null).
     expect(parsed).not.toHaveProperty("requestId");

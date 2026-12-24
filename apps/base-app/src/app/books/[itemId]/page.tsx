@@ -2,11 +2,14 @@
 
 import { FlipSection, findBookInUserTenants } from "@moix197/book";
 import { getCall, SectionLayout } from "@moix197/base-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useParams } from "next/navigation";
+import { readProperty } from "@moix197/helpers";
+
+type BookPages = ComponentProps<typeof FlipSection>["pages"];
 
 export default function Home() {
-	const [pagesContent, setPagesContent] = useState([]);
+	const [pagesContent, setPagesContent] = useState<BookPages>([]);
 	const { itemId } = useParams() as {
 		itemId: string;
 	};
@@ -17,20 +20,28 @@ export default function Home() {
 			const tenantsResponse = await getCall("/api/getData", {
 				category: "tenants",
 			});
+			const tenants = readProperty(
+				readProperty(tenantsResponse, "result"),
+				"value",
+			);
 			const book = await findBookInUserTenants({
-				tenants: tenantsResponse?.result?.value || [],
+				tenants: Array.isArray(tenants) ? tenants : [],
 				fetchBook: async (activeTenantId) => {
 					const response = await getCall("/api/getData", {
 						category: "books",
 						activeTenantId,
 						data: JSON.stringify({ _id: itemId }),
 					});
-					return response?.result?.value?.[0];
+					return readProperty(
+						readProperty(readProperty(response, "result"), "value"),
+						"0",
+					);
 				},
 			});
 
-			if (!cancelled && book?.pages) {
-				setPagesContent(book.pages);
+			const pages = readProperty(book, "pages");
+			if (!cancelled && Array.isArray(pages)) {
+				setPagesContent(pages);
 			}
 		}
 

@@ -460,10 +460,10 @@ describe("MercadoPago subscription lifecycle (integration)", () => {
                 kind: "recurring",
             }).lean();
             expect(invoices).toHaveLength(1);
-            expect(invoices[0].status).toBe("paid");
-            expect(invoices[0].amountDue).toBe(AMOUNT);
-            expect(invoices[0].currency).toBe("ARS");
-            expect(invoices[0].subscriptionId!.toString()).toBe(
+            expect(invoices[0]!.status).toBe("paid");
+            expect(invoices[0]!.amountDue).toBe(AMOUNT);
+            expect(invoices[0]!.currency).toBe("ARS");
+            expect(invoices[0]!.subscriptionId!.toString()).toBe(
                 seed.subscription._id.toString()
             );
 

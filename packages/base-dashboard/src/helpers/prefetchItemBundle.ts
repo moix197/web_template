@@ -113,9 +113,11 @@ function buildRelatedRequests(
 ): BulkFetchRequest[] {
     const related = config?.[category]?.forms?.update?.related;
     if (!Array.isArray(related)) return [];
+    // Array.isArray narrows to any[]; restore the declared element type.
+    const relatedEntries: readonly PrefetchRelatedEntry[] = related;
 
     const requests: BulkFetchRequest[] = [];
-    for (const r of related) {
+    for (const r of relatedEntries) {
         if (!r?.showAtMain && !r?.showAtMainTop) continue;
 
         let filterValue: unknown;

@@ -37,6 +37,7 @@ export * from "./src/helpers/webhookDispatcher";
 export * from "./src/helpers/webhookAuthority";
 export * from "./src/helpers/transactionLookup";
 export { assertWriteMatched } from "./src/helpers/assertWriteMatched";
+export * from "./src/helpers/paymentIndexGate";
 
 // Queue name constant
 export { SUBSCRIPTION_QUEUE } from "./src/constants";

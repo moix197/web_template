@@ -33,7 +33,9 @@ export function CommandPalette({
     const [isMobile, setIsMobile] = useState(false);
     const params = useParams();
     const router = useRouter();
-    const tenantSlug = (params?.tenantSlug as string) || "";
+    const slugParam = params?.tenantSlug;
+    const tenantSlug =
+        (Array.isArray(slugParam) ? slugParam.join(",") : slugParam) || "";
     const { locale } = useLocale();
 
     // Detect mobile screen size
@@ -141,7 +143,7 @@ export function CommandPalette({
                                 <div className="mb-4 pl-2">
                                     <div className="px-3 mb-2 text-xs font-medium text-gray-400 dark:text-gray-500 flex items-center gap-2">
                                         <FaArrowDown className="text-xs" />
-                                        {uiStrings.nav.parentOf[locale]} {parentItems[0].category}
+                                        {uiStrings.nav.parentOf[locale]} {parentItems[0]?.category}
                                     </div>
                                     <div className="ml-0">
                                         {parentItems.map((item) => (

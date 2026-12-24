@@ -34,7 +34,7 @@ describe("InlineQueueDriver.addJob", () => {
         await driver.addJob("emails", "send-custom", makeJobData(), { jobId: "job_1" });
 
         expect(processor).toHaveBeenCalledTimes(1);
-        const job = processor.mock.calls[0][0];
+        const job = processor.mock.calls[0]![0];
         expect(job).toEqual(
             expect.objectContaining({
                 id: "job_1",
@@ -130,7 +130,7 @@ describe("InlineQueueDriver.addJob", () => {
         await driver.addJob("emails", "send", makeJobData());
         expect(processor).not.toHaveBeenCalled();
 
-        await tasks[0]();
+        await tasks[0]!();
         expect(processor).toHaveBeenCalledTimes(1);
     });
 
@@ -201,7 +201,7 @@ describe("InlineQueueDriver.runDueRecurringJobs", () => {
         const results = await driver.runDueRecurringJobs(at("12:15:20"), 5);
 
         expect(subscriptions).toHaveBeenCalledTimes(1);
-        expect(subscriptions.mock.calls[0][0]).toEqual(
+        expect(subscriptions.mock.calls[0]![0]).toEqual(
             expect.objectContaining({ name: "cancel-expired", data: expect.objectContaining({ jobType: "cancel-expired" }) })
         );
         expect(aiPipeline).not.toHaveBeenCalled();
@@ -217,7 +217,7 @@ describe("InlineQueueDriver.runDueRecurringJobs", () => {
         const results = await driver.runDueRecurringJobs(at("12:04:59.900"), 5);
 
         expect(subscriptions).toHaveBeenCalledTimes(1);
-        expect(results[0].occurrence).toBe(at("12:05:00").toISOString());
+        expect(results[0]!.occurrence).toBe(at("12:05:00").toISOString());
     });
 
     it("a late tick still picks up an occurrence just before the nominal window", async () => {
@@ -236,7 +236,7 @@ describe("InlineQueueDriver.runDueRecurringJobs", () => {
         const results = await driver.runDueRecurringJobs(at("04:00:00"), 1440);
 
         expect(subscriptions).toHaveBeenCalledTimes(1);
-        expect(results[0].occurrence).toBe(at("04:00:00").toISOString());
+        expect(results[0]!.occurrence).toBe(at("04:00:00").toISOString());
     });
 
     it("with a claim fn, overlapping ticks run each occurrence at most once", async () => {

@@ -27,7 +27,7 @@ export function getMaxQueryLimit(): number {
 export function resolveQueryLimit(
     limit: number | undefined,
     unbounded = false,
-): { limit: number | undefined; capped: boolean } {
+): { limit: number; capped: true } | { limit: number | undefined; capped: false } {
     if (unbounded) return { limit, capped: false };
     const max = getMaxQueryLimit();
     if (limit !== undefined && limit > 0 && limit <= max) {

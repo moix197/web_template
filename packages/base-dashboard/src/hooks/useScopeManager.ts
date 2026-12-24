@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCall } from "@moix197/base-ui";
 import type { CacheManager } from "./useCacheManager";
 import type { InflightManager } from "./useInflightManager";
@@ -10,6 +10,8 @@ import type { UserTenantRow } from "../types/dashboard.types";
 export type UseScopeManagerParams = {
     scopeKey: string | undefined;
     activeTenantId: string | undefined;
+    /** Slug of the workspace `activeTenantId` belongs to. */
+    activeTenantSlug?: string;
     userId: string | undefined;
     categoryNames: string[];
     preserveCategories: readonly string[];
@@ -17,6 +19,8 @@ export type UseScopeManagerParams = {
     statusManager: CategoryStatusManager;
     inflightManager: InflightManager;
     onTenantsReady?: (tenants: unknown, scopeKey?: string) => void;
+    /** The membership of `userId` in `activeTenantId`, when already read at mount. */
+    initialUserTenant?: UserTenantRow | null;
 };
 
 // Owns scope-change cleanup and the `activeUserTenant` side-effect.
@@ -35,8 +39,17 @@ export type UseScopeManagerParams = {
 // firing `clearInflight()` on mount would wipe entries that sibling child
 // effects (notably consumer `useEffect([ctx.bulkFetch])` pre-warms)
 // legitimately registered earlier in the same commit (child effects fire
-// before parent effects). Cleanup only runs when `scopeKey` transitions
-// from one defined value to another.
+// before parent effects). Cleanup only runs when `scopeKey` or
+// `activeTenantId` transitions from one defined value to another. Both count:
+// the app changes the slug first and resolves its tenant id a render later, and
+// what mounted lists request in between still belongs to the old tenant.
+//
+// It is a layout effect so that it precedes every child's passive effects:
+// the requests they make for the new scope must not be abandoned with the old.
+//
+// A slug can also come back to the workspace whose id never left: a link to an
+// unknown workspace is redirected to the last one. No id change follows then to
+// make the lists on screen and the membership read again, so the cleanup does.
 //
 // Phase 4 accepted deviation carried forward: `statusManager.resetAll()` is
 // used in place of per-category `SCOPE_RESET` dispatches. It wipes the
@@ -48,6 +61,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
     const {
         scopeKey,
         activeTenantId,
+        activeTenantSlug,
         userId,
         categoryNames,
         preserveCategories,
@@ -55,13 +69,18 @@ export function useScopeManager(params: UseScopeManagerParams): {
         statusManager,
         inflightManager,
         onTenantsReady,
+        initialUserTenant = null,
     } = params;
 
     const [activeUserTenant, setActiveUserTenant] =
-        useState<UserTenantRow | null>(null);
-    const activeUserTenantFetchedRef = useRef<string | null>(null);
+        useState<UserTenantRow | null>(initialUserTenant);
+    const activeUserTenantFetchedRef = useRef<string | null>(
+        initialUserTenant ? `${userId}::${activeTenantId}` : null,
+    );
+    const [membershipReads, setMembershipReads] = useState(0);
     const emittedTenantsForKeyRef = useRef<string | null>(null);
     const prevScopeKeyRef = useRef<string | undefined>(undefined);
+    const prevTenantIdRef = useRef<string | undefined>(undefined);
 
     const preserveKey = useMemo(
         () => [...preserveCategories].sort().join("|"),
@@ -72,7 +91,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
         [categoryNames],
     );
 
-    const { resetOnScopeChange, dataByCategory } = cacheManager;
+    const { resetOnScopeChange, dataByCategory, incrementCacheVersion } = cacheManager;
     const { clearInflight } = inflightManager;
     const { resetAll: resetStatus } = statusManager;
 
@@ -82,29 +101,36 @@ export function useScopeManager(params: UseScopeManagerParams): {
     // but content-equal arrays (ESLint ignored accordingly).
     //
     // First-mount + same-scope guard: only run cleanup on a real transition
-    // between two defined scopes. On first mount (`prev === undefined`) the
-    // inflight map is empty by construction, so wiping it would only destroy
-    // entries registered by sibling child effects in the same commit (e.g.
-    // consumer `useEffect([ctx.bulkFetch])` pre-warms). On a same-scope
-    // re-render (`prev === scopeKey`) there is nothing to abandon either.
-    useEffect(() => {
+    // between two defined scopes. On first mount, and once the first tenant id
+    // is known, there is nothing of another scope to abandon.
+    useLayoutEffect(() => {
         if (!scopeKey) return;
-        const prev = prevScopeKeyRef.current;
+        const prevScopeKey = prevScopeKeyRef.current;
+        const prevTenantId = prevTenantIdRef.current;
         prevScopeKeyRef.current = scopeKey;
-        if (prev === undefined || prev === scopeKey) return;
+        prevTenantIdRef.current = activeTenantId || prevTenantId;
+        const scopeChanged = prevScopeKey !== undefined && prevScopeKey !== scopeKey;
+        const tenantChanged = prevTenantId !== undefined && prevTenantId !== prevTenantIdRef.current;
+        if (!scopeChanged && !tenantChanged) return;
         clearInflight();
         resetOnScopeChange(preserveCategories);
         setActiveUserTenant(null);
         activeUserTenantFetchedRef.current = null;
         resetStatus();
+        if (!tenantChanged && activeTenantId && activeTenantSlug === scopeKey) {
+            incrementCacheVersion();
+            setMembershipReads((count) => count + 1);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         scopeKey,
+        activeTenantId,
         catKey,
         preserveKey,
         clearInflight,
         resetOnScopeChange,
         resetStatus,
+        incrementCacheVersion,
     ]);
 
     const tenantsData = dataByCategory?.tenants;
@@ -125,7 +151,9 @@ export function useScopeManager(params: UseScopeManagerParams): {
         const fetchKey = `${userId}::${activeTenantId}`;
         if (activeUserTenantFetchedRef.current === fetchKey) return;
 
+        let cancelled = false;
         fetchActiveUserTenant(userId, activeTenantId).then((tenant) => {
+            if (cancelled) return;
             if (tenant) {
                 setActiveUserTenant(tenant);
                 activeUserTenantFetchedRef.current = fetchKey;
@@ -133,10 +161,13 @@ export function useScopeManager(params: UseScopeManagerParams): {
                 setActiveUserTenant(null);
             }
         });
+        return () => {
+            cancelled = true;
+        };
         // setState setters and the module-scope helper are stable; deps
         // intentionally limited to the fetch inputs.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userId, activeTenantId]);
+    }, [userId, activeTenantId, membershipReads]);
 
     return { activeUserTenant };
 }
@@ -157,7 +188,7 @@ async function fetchActiveUserTenant(
             return null;
         }
         const result = readListValue<UserTenantRow>(response);
-        return Array.isArray(result) && result.length > 0 ? result[0] : null;
+        return Array.isArray(result) && result.length > 0 ? (result[0] ?? null) : null;
     } catch (error) {
         console.error("Failed to fetch activeUserTenant:", error);
         return null;

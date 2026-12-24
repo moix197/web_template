@@ -46,11 +46,12 @@ export async function findOrCreatePaymentContact(
             models,
         });
 
-        if (!contacts || contacts.length === 0) {
+        const contact = contacts?.[0];
+        if (!contact) {
             throw new Error("Specified contact not found or not accessible");
         }
 
-        return contacts[0];
+        return contact;
     }
 
     // B2C Flow: Find existing contact linked to user's account
@@ -64,8 +65,9 @@ export async function findOrCreatePaymentContact(
             models,
         });
 
-        if (existingContacts && existingContacts.length > 0) {
-            return existingContacts[0];
+        const existingContact = existingContacts?.[0];
+        if (existingContact) {
+            return existingContact;
         }
     }
 

@@ -19,6 +19,7 @@ import { buildIndustryRegistry, defineIndustry } from "@/industries/_core/define
 import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
 import { industryRegistry } from "@/industries/registry";
 import tasks from "@/data/config/tasks";
+import { exampleIndustries } from "./exampleApp/registry";
 
 setAuthConfig({
     checkIfItemExistsOnDb: null,
@@ -43,8 +44,8 @@ function makeEntry(overrides: Partial<TestEntryInput> & Pick<TestEntryInput, "ke
     });
 }
 
-const WEDDINGS_OPTION = { value: "weddings", name: { en: "Weddings", es: "Bodas" } };
-const GYMS_OPTION = { value: "gyms", name: { en: "Gyms", es: "Gimnasios" } };
+const WORKSHOP_OPTION = { value: "workshop", name: { en: "Workshop", es: "Taller" } };
+const KIOSK_OPTION = { value: "kiosk", name: { en: "Kiosk", es: "Quiosco" } };
 
 function industryField() {
     return tenants.forms.create.values.find((field) => field.name === "industry");
@@ -53,20 +54,22 @@ function industryField() {
 describe("tenants industry select", () => {
     it("offers the public registry industries in order, defaulting to the first", () => {
         const field = industryField();
-        expect(field?.options).toEqual([WEDDINGS_OPTION, GYMS_OPTION]);
-        expect(field?.defaultValue).toBe("weddings");
+        const publicEntries = industryRegistry.list.filter((entry) => entry.visibility === "public");
+        expect(field?.options).toEqual(publicEntries.map(({ key, label }) => ({ value: key, name: label })));
+        expect(field?.options).toEqual(expect.arrayContaining([WORKSHOP_OPTION, KIOSK_OPTION]));
+        expect(field?.defaultValue).toBe(publicEntries[0]!.key);
     });
 
     it("appends a public entry last and leaves internal entries out", async () => {
         const { buildIndustrySelect } = await loadTenantsConfig();
         const registry = buildIndustryRegistry([
-            ...industryRegistry.list,
+            ...exampleIndustries(industryRegistry.list),
             makeEntry({ key: "demo" }),
             makeEntry({ key: "backoffice", visibility: "internal" }),
         ]);
         expect(buildIndustrySelect(registry)).toEqual({
-            defaultValue: "weddings",
-            options: [WEDDINGS_OPTION, GYMS_OPTION, { value: "demo", name: { en: "demo", es: "demo" } }],
+            defaultValue: "workshop",
+            options: [WORKSHOP_OPTION, KIOSK_OPTION, { value: "demo", name: { en: "demo", es: "demo" } }],
         });
     });
 
@@ -85,12 +88,10 @@ function enumValuesOf(path: SchemaType): unknown {
 }
 
 describe("Tenant industry enum", () => {
-    const LEGAL = ["weddings", "gyms", "system", "lovebooks", "custom"];
-
     it("is the registry keys plus the legacy keys", async () => {
         const { LEGACY_INDUSTRY_KEYS } = await import("@/industries/registry");
         const enumValues = enumValuesOf(Tenant.schema.path("industry"));
-        expect(enumValues).toEqual(LEGAL);
+        expect(enumValues).toEqual(expect.arrayContaining(["system", "workshop", "kiosk", "lovebooks", "custom"]));
         expect(enumValues).toEqual([...industryRegistry.keys, ...LEGACY_INDUSTRY_KEYS]);
     });
 
@@ -98,7 +99,7 @@ describe("Tenant industry enum", () => {
         return new Tenant({ name: "Studio", slug: "studio", industry }).validateSync()?.errors.industry;
     }
 
-    it.each(["weddings", "system", "lovebooks", "custom"])("accepts stored value %s", (industry) => {
+    it.each(["workshop", "system", "lovebooks", "custom"])("accepts stored value %s", (industry) => {
         expect(industryError(industry)).toBeUndefined();
     });
 
@@ -108,7 +109,7 @@ describe("Tenant industry enum", () => {
 });
 
 describe("legacy and unknown industry resolution (fail-closed)", () => {
-    const commonKeys = Object.keys(getConfigByCategory("gyms"));
+    const commonKeys = Object.keys(getConfigByCategory("kiosk"));
 
     it.each(["lovebooks", "custom", "no_such_industry"])("%s resolves to common only, no roles, no home", (industry) => {
         // No features (industry-features C01): the common keys minus every feature category.
@@ -120,8 +121,10 @@ describe("legacy and unknown industry resolution (fail-closed)", () => {
         expect(getHomeConfig(industry)).toBeNull();
     });
 
-    it("keeps the custom role sets in their order", () => {
-        expect(Object.keys(industryRoleRegistry)).toEqual(["system", "weddings", "gyms"]);
+    it("has a role set for every registered industry and no other, core's custom ones first", () => {
+        expect(Object.keys(industryRoleRegistry).sort()).toEqual([...industryRegistry.keys].sort());
+        expect(Object.keys(industryRoleRegistry)[0]).toBe("system");
+        expect(Object.keys(industryRoleRegistry).slice(-2)).toEqual(["workshop", "kiosk"]);
     });
 });
 

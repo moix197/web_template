@@ -15,7 +15,7 @@
 // Load environment variables FIRST, before any other imports
 import * as dotenv from "dotenv";
 import * as path from "path";
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { format } from "node:util";
 import { addItemToDb, connectToDatabase, disconnectDatabase, getDataFromDb, setDatabaseConfig } from "@moix197/db/server";
@@ -48,16 +48,17 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
     let tenantSlug: string | undefined;
     let dryRun = false;
     let yes = false;
-    for (let i = 0; i < argv.length; i++) {
-        const arg = argv[i];
-        if (arg === "--tenant") tenantSlug = argv[++i];
+    const args = argv.values();
+    for (const arg of args) {
+        if (arg === "--tenant") tenantSlug = args.next().value;
         else if (arg === "--dry-run") dryRun = true;
         else if (arg === "--yes") yes = true;
         else if (arg.startsWith("--")) throw new Error(`Unknown option ${arg}. ${USAGE}`);
         else positional.push(arg);
     }
-    if (positional.length !== 1 || !tenantSlug) throw new Error(USAGE);
-    return { industry: positional[0], tenantSlug, dryRun, yes };
+    const [industry] = positional;
+    if (industry === undefined || positional.length !== 1 || !tenantSlug) throw new Error(USAGE);
+    return { industry, tenantSlug, dryRun, yes };
 }
 
 function readRequiredEnv(name: "DB_CONN_STRING" | "DB_NAME"): string {

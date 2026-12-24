@@ -60,7 +60,7 @@ const GOOGLE_ACCOUNT = { provider: "google", type: "oidc" };
 describe("magic link sign-in", () => {
     it("signs a legacy mixed-case row in to the SAME user (jwt carries its id)", async () => {
         const auth = makeAuth([{ account: "Bob@X.com" }]);
-        const legacyId = auth.users[0]._id;
+        const legacyId = auth.users[0]!._id;
         const user = await magicLinkUser("Bob@X.com");
 
         await expect(auth.signIn({ user, account: EMAIL_ACCOUNT })).resolves.toBe(true);
@@ -103,7 +103,7 @@ describe("legacy duplicate check cost", () => {
         await expect(auth.signIn({ user, account: EMAIL_ACCOUNT })).resolves.toBe(true);
         const token = (await auth.jwt({ token: {}, user })) as { id?: string };
 
-        expect(token.id).toBe(auth.users[0]._id);
+        expect(token.id).toBe(auth.users[0]!._id);
         expect(regexLookups(auth)).toBe(1);
     });
 
@@ -127,7 +127,7 @@ describe("Google sign-in", () => {
 
     it("signs a legacy mixed-case row in to the SAME user", async () => {
         const auth = makeAuth([{ account: "Bob.Smith@Gmail.com" }]);
-        const legacyId = auth.users[0]._id;
+        const legacyId = auth.users[0]!._id;
         const user = { email: "Bob.Smith@gmail.com", name: "Bob" };
 
         await expect(
@@ -137,7 +137,7 @@ describe("Google sign-in", () => {
 
         expect(token.id).toBe(legacyId);
         expect(auth.deps.createUser).not.toHaveBeenCalled();
-        expect(auth.users[0].account).toBe("bob.smith@gmail.com");
+        expect(auth.users[0]!.account).toBe("bob.smith@gmail.com");
     });
 
     it("refuses sign-in on a case-insensitive collision", async () => {

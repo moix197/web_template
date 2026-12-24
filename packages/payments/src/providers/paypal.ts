@@ -1,7 +1,7 @@
 /// <reference path="../types/paypal-checkout-server-sdk.d.ts" />
 // PayPal provider — implements the PaymentProvider interface (Phase 2).
 import paypal from "@paypal/checkout-server-sdk";
-import type { PaymentStatus } from "@moix197/helpers";
+import { readProperty, type PaymentStatus } from "@moix197/helpers";
 import type {
     PaymentProvider,
     CaptureResponse,
@@ -25,8 +25,6 @@ import type {
     PayPalCredentials,
     CreateCheckoutSessionParams,
     CheckoutSessionResponse,
-    PayPalOrderResponse,
-    PayPalCaptureResponse,
 } from "../types";
 
 /** Upper bound for every outbound PayPal REST call (serverless-safe). */
@@ -55,11 +53,13 @@ export function hasPlausiblePayPalTransmission(
         "paypal-transmission-sig",
         "paypal-transmission-time",
     ];
-    if (required.some((h) => !headers?.[h])) return false;
+    const certUrlHeader = headers?.["paypal-cert-url"];
+    const sentAtHeader = headers?.["paypal-transmission-time"];
+    if (!certUrlHeader || !sentAtHeader || required.some((h) => !headers[h])) return false;
 
     let certHost = "";
     try {
-        const certUrl = new URL(headers["paypal-cert-url"]!);
+        const certUrl = new URL(certUrlHeader);
         if (certUrl.protocol !== "https:") return false;
         certHost = certUrl.hostname;
     } catch {
@@ -67,7 +67,7 @@ export function hasPlausiblePayPalTransmission(
     }
     if (certHost !== "paypal.com" && !certHost.endsWith(".paypal.com")) return false;
 
-    const sentAt = Date.parse(headers["paypal-transmission-time"]!);
+    const sentAt = Date.parse(sentAtHeader);
     return Number.isFinite(sentAt) && Math.abs(now - sentAt) <= PAYPAL_WEBHOOK_MAX_AGE_MS;
 }
 
@@ -112,6 +112,41 @@ function readRefundId(resource: PayPalWebhookPayload["resource"], captureId: str
 function readPayPalId(json: unknown): string | undefined {
     const id = readJsonProperty(json, "id");
     return typeof id === "string" ? id : undefined;
+}
+
+/**
+ * A PayPal order / capture leaf as text: undefined when null or absent. Every
+ * leaf read here is documented as a string; any other JSON value is stringified.
+ */
+function readPayPalText(value: unknown): string | undefined {
+    return value === null || value === undefined ? undefined : String(value);
+}
+
+/** `purchase_units[0].payments.captures[0]` of an order response, undefined when any step is absent. */
+function readFirstCapture(order: unknown): unknown {
+    const firstUnit = readProperty(readJsonProperty(order, "purchase_units"), "0");
+    return readProperty(readProperty(readProperty(firstUnit, "payments"), "captures"), "0");
+}
+
+/**
+ * The `approve` link of a create-order / create-subscription response ("" when
+ * there is none). A response without a `links` array throws the error the
+ * direct `<source>.links.find(...)` call raised.
+ */
+function readApprovalUrl(response: unknown, source: "order" | "result"): string {
+    const links = readJsonProperty(response, "links");
+    if (!Array.isArray(links)) {
+        throw new TypeError(
+            links === null || links === undefined
+                ? `Cannot read properties of ${links} (reading 'find')`
+                : `${source}.links.find is not a function`
+        );
+    }
+    const approvalLink: unknown = links.find(
+        (link: unknown) => readJsonProperty(link, "rel") === "approve"
+    );
+    const href = approvalLink === undefined ? undefined : readJsonProperty(approvalLink, "href");
+    return typeof href === "string" ? href : "";
 }
 
 export class PayPalProvider implements PaymentProvider {
@@ -224,16 +259,14 @@ export class PayPalProvider implements PaymentProvider {
             });
 
             const response = await this.client.execute(request);
-            const order = response.result as PayPalOrderResponse;
-
-            // Find approval URL
-            const approvalUrl =
-                order.links.find((link) => link.rel === "approve")?.href || "";
+            const order = response.result;
+            const approvalUrl = readApprovalUrl(order, "order");
+            const orderId = readPayPalText(readJsonProperty(order, "id"));
 
             return {
-                sessionId: order.id,
+                sessionId: orderId,
                 approvalUrl,
-                providerSessionId: order.id,
+                providerSessionId: orderId,
             };
         } catch (error) {
             console.error("PayPal createOneTimePayment error:", error);
@@ -247,11 +280,14 @@ export class PayPalProvider implements PaymentProvider {
      */
     async capturePayment(orderId: string): Promise<CaptureResponse> {
         const raw = await this.captureOrder(orderId);
-        const capture = raw.purchase_units?.[0]?.payments?.captures?.[0];
-        const captureId = capture?.id ?? raw.id ?? orderId;
-        const rawStatus = capture?.status ?? raw.status ?? "UNKNOWN";
-        const amount = parseFloat(capture?.amount?.value ?? "0");
-        const currency = capture?.amount?.currency_code ?? "USD";
+        const capture = readFirstCapture(raw);
+        const captureAmount = readProperty(capture, "amount");
+        const captureId =
+            readPayPalText(readProperty(capture, "id")) ?? readPayPalText(readProperty(raw, "id")) ?? orderId;
+        const rawStatus =
+            readPayPalText(readProperty(capture, "status")) ?? readPayPalText(readProperty(raw, "status")) ?? "UNKNOWN";
+        const amount = parseFloat(readPayPalText(readProperty(captureAmount, "value")) ?? "0");
+        const currency = readPayPalText(readProperty(captureAmount, "currency_code")) ?? "USD";
 
         return {
             captureId,
@@ -266,12 +302,12 @@ export class PayPalProvider implements PaymentProvider {
      */
     async getPaymentDetails(paymentId: string): Promise<PaymentDetails> {
         const order = await this.getOrderDetails(paymentId);
-        // PayPalOrderResponse.purchase_units items don't include captures;
+        // An uncaptured order's purchase_units don't include captures;
         // use the top-level order status directly.
-        const rawStatus = order.status ?? "UNKNOWN";
+        const rawStatus = readPayPalText(readJsonProperty(order, "status")) ?? "UNKNOWN";
 
         return {
-            paymentId: order.id ?? paymentId,
+            paymentId: readPayPalText(readProperty(order, "id")) ?? paymentId,
             status: this.mapPaymentStatus(rawStatus),
         };
     }
@@ -456,23 +492,7 @@ export class PayPalProvider implements PaymentProvider {
             }
 
             const result: unknown = await response.json();
-            const links = readJsonProperty(result, "links");
-            if (!Array.isArray(links)) {
-                // The same failure the untyped `result.links.find(...)` call raised.
-                throw new TypeError(
-                    links === null || links === undefined
-                        ? `Cannot read properties of ${links} (reading 'find')`
-                        : "result.links.find is not a function"
-                );
-            }
-
-            // Find approval URL
-            const approvalLink: unknown = links.find(
-                (link: unknown) => readJsonProperty(link, "rel") === "approve"
-            );
-            const approvalHref =
-                approvalLink === undefined ? undefined : readJsonProperty(approvalLink, "href");
-            const approvalUrl = typeof approvalHref === "string" ? approvalHref || "" : "";
+            const approvalUrl = readApprovalUrl(result, "result");
 
             // `subscriptionId` is typed `string` by the PaymentProvider contract
             // and the subscription route; a response without one cannot satisfy it.
@@ -827,15 +847,15 @@ export class PayPalProvider implements PaymentProvider {
     // =========================================================================
 
     /**
-     * Capture a PayPal order and return the RAW PayPal response.
-     * Used internally by `capturePayment` (which normalizes the result).
+     * Capture a PayPal order and return the RAW, unchecked PayPal response.
+     * Used internally by `capturePayment` (which reads and normalizes the result).
      */
-    async captureOrder(orderId: string): Promise<PayPalCaptureResponse> {
+    async captureOrder(orderId: string): Promise<unknown> {
         try {
             const request = new paypal.orders.OrdersCaptureRequest(orderId);
             request.requestBody({});
             const response = await this.client.execute(request);
-            return response.result as PayPalCaptureResponse;
+            return response.result;
         } catch (error) {
             console.error("PayPal captureOrder error:", error);
             throw new Error(`Failed to capture PayPal order: ${error}`);
@@ -843,14 +863,14 @@ export class PayPalProvider implements PaymentProvider {
     }
 
     /**
-     * Fetch a PayPal order and return the RAW PayPal response.
-     * Used internally by `getPaymentDetails` (which normalizes the result).
+     * Fetch a PayPal order and return the RAW, unchecked PayPal response.
+     * Used internally by `getPaymentDetails` (which reads and normalizes the result).
      */
-    async getOrderDetails(orderId: string): Promise<PayPalOrderResponse> {
+    async getOrderDetails(orderId: string): Promise<unknown> {
         try {
             const request = new paypal.orders.OrdersGetRequest(orderId);
             const response = await this.client.execute(request);
-            return response.result as PayPalOrderResponse;
+            return response.result;
         } catch (error) {
             console.error("PayPal getOrderDetails error:", error);
             throw new Error(`Failed to get PayPal order details: ${error}`);

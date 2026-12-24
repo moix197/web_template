@@ -25,6 +25,8 @@ export function useRelatedItems(
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
+        // A replaced load answers with old rows, or none: only the latest one counts.
+        let cancelled = false;
         async function fetchRelatedItems() {
             if (
                 !currentItem ||
@@ -195,19 +197,23 @@ export function useRelatedItems(
                     });
                 }
 
-                setRelatedItems(items);
+                if (!cancelled) setRelatedItems(items);
             } catch (error) {
+                if (cancelled) return;
                 console.error(
                     "[useRelatedItems] Error fetching related items:",
                     error
                 );
                 setRelatedItems([]);
             } finally {
-                setIsLoading(false);
+                if (!cancelled) setIsLoading(false);
             }
         }
 
         fetchRelatedItems();
+        return () => {
+            cancelled = true;
+        };
     }, [currentCategory, currentItem?._id, tenantSlug, context]);
 
     return { items: relatedItems, isLoading };

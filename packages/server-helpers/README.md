@@ -228,8 +228,8 @@ Routes create the session, start a transaction, and commit/abort at the boundary
 | Function | Purpose |
 |---|---|
 | `getRelationships({ tenantId, entityKind, entityId, direction?, relType?, targetKind?, models })` | Query relationships for an entity. `direction`: `"from"`, `"to"`, or `"both"`. |
-| `getRelatedItems({ tenantId, entityKind, entityId, relType?, targetKind?, targetModel?, models })` | Get the actual related documents (resolves relationship → target item). |
-| `getRelatedItemsGrouped({ tenantId, entityKind, entityId, models })` | Get related items grouped by relationship type. |
+| `getRelatedItems({ tenantId, entityKind, entityId, relType?, targetKind?, targetModel?, models })` | Get the actual related documents of the workspace (resolves relationship → target item). |
+| `getRelatedItemsGrouped({ tenantId, entityKind, entityId, models })` | Get the workspace's related items grouped by relationship type. |
 | `relationshipExists({ tenantId, fromKind, fromId, toKind, toId, relType?, models })` | Check if a specific relationship exists. |
 
 ---
@@ -261,7 +261,7 @@ The shared "build notification records" pipeline. Both the `sendNotification` co
 - **System vs user senders**: when `sender` is omitted, `senderId` and `senderDisplay` are explicitly set to `null` (not `undefined`). This distinguishes system-generated notifications (pipeline / background jobs) from buggy missing values — UIs should handle the null case gracefully (e.g., render "System").
 - **Interpolation fallback**: unresolved `{placeholder}` values are replaced with empty strings, not left literal. Callers that need a hard fallback (e.g., `"(no subject)"`) should pre-populate `itemValues` before calling.
 - **Parallel display fetch**: `getUserDisplay` is called via `Promise.all` across all recipients — avoids N sequential DB round-trips for large recipient sets.
-- **`deduplicationKey`**: when provided, it is attached to every built record. Pair with the sparse unique compound index `(recipientId, deduplicationKey)` on the `notifications` collection for idempotency (see the notification worker section below).
+- **`deduplicationKey`**: when provided, it is attached to every built record. Pair with the partial unique compound index `(recipientId, deduplicationKey)` on the `notifications` collection for idempotency (see the notification worker section below).
 
 ---
 
@@ -556,7 +556,7 @@ BullMQ-based worker that processes `SEND_NOTIFICATION` jobs. The `sendNotificati
 | `NOTIFICATION_QUEUE` | Queue name constant: `"notifications"`. |
 
 **Idempotency contract:**
-- The `notifications` collection has a sparse unique compound index on `(recipientId, deduplicationKey)`. Sparse means records without a key are unaffected.
+- The `notifications` collection has a partial unique compound index on `(recipientId, deduplicationKey)`. It covers only records with a string key, so records without one are unaffected.
 - When a job carries `deduplicationKey`, the worker passes it through to `buildNotifications`, which attaches it to every built record.
 - On insert, a duplicate-key error (MongoDB code `11000`) is silently logged and skipped — this is the idempotency guarantee. Callers that re-enqueue the same logical event (stall recovery, job retry, worker crash) will not double-deliver.
 - Non-11000 errors are logged per-recipient without blocking subsequent inserts.

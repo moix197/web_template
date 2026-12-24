@@ -4,6 +4,8 @@ export {
 	NotificationStateContext,
 	NotificationActionsContext,
 } from "./src/providers/NotificationContextProvider";
+export { notificationFromResponse } from "./src/utils/notificationFromResponse";
+export type { NotificationInput } from "./src/providers/NotificationContextProvider";
 export {
 	useNotifications,
 	useNotificationState,

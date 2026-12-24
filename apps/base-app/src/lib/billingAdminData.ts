@@ -8,6 +8,7 @@ import type {
     TenantBillingOverview,
     TenantSummary,
 } from "@moix197/payments/src/helpers/billingAdminReads";
+import { readProperty } from "@moix197/helpers";
 import type { BillingActionTarget, BillingTargetRef } from "./billingActionForms";
 
 export type TenantRow = TenantSummary;
@@ -40,33 +41,33 @@ export function normalizeTenantQuery(value: string): string | null {
     return q.length >= TENANT_QUERY_MIN_LENGTH && q.length <= TENANT_QUERY_MAX_LENGTH ? q : null;
 }
 
-type Envelope = { err?: boolean; result?: unknown } | null;
-
 /** `{ result: { value: TenantRow[] } }` of the tenant search route; null on error. */
 export function parseTenantSearchResponse(res: unknown): TenantRow[] | null {
-    const body = res as Envelope;
-    const value = (body?.result as { value?: unknown } | undefined)?.value;
-    return body && !body.err && Array.isArray(value) ? (value as TenantRow[]) : null;
+    const value = readProperty(readProperty(res, "result"), "value");
+    // Rows are the route's whitelisted summaries; only the list itself is checked.
+    return res && !readProperty(res, "err") && Array.isArray(value) ? value : null;
 }
 
 /** `{ result: TenantOverview }` of the overview route; null on error. */
 export function parseOverviewResponse(res: unknown): TenantOverview | null {
-    const body = res as Envelope;
-    const result = body?.result as Partial<TenantOverview> | undefined;
+    const result = readProperty(res, "result");
     const ok =
-        !!body &&
-        !body.err &&
-        !!result?.tenant &&
-        Array.isArray(result.subscriptions) &&
-        Array.isArray(result.invoices?.value);
+        !!res &&
+        !readProperty(res, "err") &&
+        !!readProperty(result, "tenant") &&
+        Array.isArray(readProperty(result, "subscriptions")) &&
+        Array.isArray(readProperty(readProperty(result, "invoices"), "value"));
+    // Unchecked beyond the three fields above: the route returns its own whitelisted overview.
     return ok ? (result as TenantOverview) : null;
 }
 
 /** Reads `{ result: { value, hasMore } }` of the audit-log route; null on error. */
 export function parseAuditLogResponse(res: unknown): { rows: AuditLogRow[]; hasMore: boolean } | null {
-    const body = res as { err?: boolean; result?: { value?: unknown; hasMore?: unknown } } | null;
-    if (!body || body.err || !Array.isArray(body.result?.value)) return null;
-    return { rows: body.result.value as AuditLogRow[], hasMore: body.result.hasMore === true };
+    const result = readProperty(res, "result");
+    const rows = readProperty(result, "value");
+    if (!res || readProperty(res, "err") || !Array.isArray(rows)) return null;
+    // Rows are the audit-log route's rows; only the list itself is checked.
+    return { rows, hasMore: readProperty(result, "hasMore") === true };
 }
 
 /** The loaded subscription an invoice is linked to (refund + end subscription). */

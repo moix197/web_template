@@ -9,6 +9,9 @@ export * from "./src/components/widgets/UpcomingItemsWidget";
 export * from "./src/providers/DashboardDataContextProvider";
 export { DashboardDataContext } from "./src/providers/dashboardDataContext";
 export * from "./src/hooks/useDashboardData";
+export * from "./src/hooks/useAssignedItems";
+export * from "./src/hooks/useCategoryList";
+export * from "./src/components/ListLoadError";
 export * from "./src/hooks/useWidgetData";
 export * from "./src/hooks/useRelatedItemsData";
 export * from "./src/hooks/useBulkFetch";
@@ -16,6 +19,7 @@ export { useCategoryStatus } from "./src/hooks/useCategoryStatus";
 export { prefetchItemBundle } from "./src/helpers/prefetchItemBundle";
 export * from "./src/components/widgets/WidgetSkeleton";
 export * from "./src/types/updateCb";
+export { toAutoSaveResult } from "./src/utils/apiResponse";
 export type {
     DataSourceMap,
     DashboardItem,

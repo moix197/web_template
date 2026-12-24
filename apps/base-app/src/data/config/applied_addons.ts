@@ -201,7 +201,7 @@ const applied_addons = defineCategoryConfig({
                     placeholder: { en: "Enter quantity", es: "Ingresa la cantidad" },
                     type: "number",
                     defaultValue: 1,
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "notes",
@@ -257,7 +257,7 @@ const applied_addons = defineCategoryConfig({
                     label: { en: "Quantity", es: "Cantidad" },
                     placeholder: { en: "Enter quantity", es: "Ingresa la cantidad" },
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "priceSnapshot",
@@ -271,14 +271,14 @@ const applied_addons = defineCategoryConfig({
                     label: { en: "Tax %", es: "Impuesto %" },
                     placeholder: { en: "Enter the plan tax here", es: "Ingresa el impuesto del plan aquí" },
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "discountSnapshot",
                     label: { en: "Discount %", es: "Descuento %" },
                     placeholder: { en: "Enter the plan discount here", es: "Ingresa el descuento del plan aquí" },
                     type: "number",
-                    validation: "number",
+                    validation: "price",
                 },
                 {
                     name: "totalPrice",

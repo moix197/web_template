@@ -11,11 +11,12 @@ type SelectOption = { value: string; name?: string } | string;
 
 function resolveOptionValue(opt: SelectOption): string {
     return typeof opt === "object" && opt !== null
-        ? (opt as { value: string }).value
+        ? opt.value
         : String(opt);
 }
 
 function getOptionValues(field: DataModelField): string[] {
+    // Unchecked: option entries come from developer config; only the array-ness is verified.
     const opts = field.options as SelectOption[] | undefined;
     if (!Array.isArray(opts) || opts.length === 0) return [];
     return opts.map(resolveOptionValue);
@@ -101,8 +102,7 @@ export function generateJsonSkeleton(fields: readonly DataModelField[]): string 
     const lines: string[] = ["[", "  {"];
     const lastIdx = userFields.length - 1;
 
-    for (let i = 0; i < userFields.length; i++) {
-        const field = userFields[i];
+    for (const [i, field] of userFields.entries()) {
         const comma = i < lastIdx ? "," : "";
         const values = getOptionValues(field);
         const isMulti = MULTI_TYPES.has(field.type ?? "");

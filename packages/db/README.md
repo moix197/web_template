@@ -10,7 +10,7 @@ workers, and scripts. The root export (`@moix197/db`) is safe for
 client code but only exposes utilities (sequence IDs) and types.
 
 **Mongoose 9 / MongoDB driver 7.9.** One copy of each in the repo (root
-`overrides` pin `mongoose ^9.13.4` and `mongodb ~7.9.0`, so `bson` is shared
+`overrides` pin `mongoose ^9.13.6` and `mongodb ~7.9.0`, so `bson` is shared
 and `ObjectId` from `mongodb` is `instanceof mongoose.Types.ObjectId`).
 `findOneAndUpdate` call sites use `returnDocument: "after"` / `"before"`
 (the old `new` option is deprecated). Hooks take no `next` callback. Pipeline
@@ -165,6 +165,7 @@ The `limit` and `skip` parameters are appended to the Mongoose chain in the cano
 | `resetSeqIdCounter`  | function | Reset the sequence counter (testing only). |
 | `CounterModel`, `DbModel`, `Filter`, `Models`, `GetDataFromDbProps` | types | Type-only; `CounterModel` is the model shape `getNextSeqId` takes. |
 | `isUnconstrainedFilter` | function | True when a filter would match the whole collection (see "Empty-filter guard"). Pure. |
+| `addFieldsToModel(model, category, fields)` | function | The same collection's model with extra simple fields; refuses a field it already has. For the product folder's `categoryChanges`. |
 | `buildGeneratedModels`, `buildGeneratedCategorySchema`, `GeneratedModelSpec` | function / type | Tenant-scoped models generated from simple category configs. Imports mongoose: server model registry only (see below). |
 
 ### Generated category models (`@moix197/db`, `utils/generatedModel.ts`)
@@ -177,7 +178,7 @@ Hand-written models stay supported; nothing is converted.
 | --- | --- | --- |
 | `buildGeneratedModels({ specs, existingModels, counterModel })` | function | Returns `{ [category]: Model }` for every `GeneratedModelSpec` (`{ category, config, industry? }`). Checks every spec before registering any model, so one refused spec registers nothing. `counterModel` is injected (the app's `Counter`). |
 | `buildGeneratedCategorySchema(category, config)` | function | The schema alone (no seqId hook): validates the config and returns the tenant-scoped schema. |
-| `GeneratedModelSpec` | type | `{ category, config: CategoryConfig, industry? }`. |
+| `GeneratedModelSpec` | type | `{ category, config: CategoryConfig, industry?, model? }`. `model: { fields, indexes? }` gives the stored fields by hand when the forms cannot; the system fields are still added, and an index that does not start with `tenantId` is refused. |
 
 **Fields.** The union by `name` of `forms.create.values` and `forms.update.values`:
 

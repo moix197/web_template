@@ -9,6 +9,8 @@ const invoices = defineCategoryConfig({
         icon: FaFileInvoiceDollar,
         hideFromNav: true,
     },
+    // An issued invoice is kept: void it instead.
+    preventDelete: true,
     access: {
         tenant: {
             create: [], // System-only creation

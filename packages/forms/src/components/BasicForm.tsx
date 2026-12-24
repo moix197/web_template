@@ -10,7 +10,7 @@ import { TitleXl } from "@moix197/base-ui";
 import InputText from "./InputText";
 import RadioButton from "./RadioButon";
 import Toggle from "./Toggle";
-import { validateFormAndLaunchActions } from "@moix197/validation";
+import { isValueEmpty, validateFormAndLaunchActions } from "@moix197/validation";
 import InputMultiValue from "./InputMultiValue";
 import InputSelect from "./InputSelect";
 import InputSelectSearchable from "./InputSelectSearchable";
@@ -33,6 +33,7 @@ import {
   isRecord,
   type DataRecord,
 } from "@moix197/helpers";
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 import type { ValidationRules } from "@moix197/validation";
 import type {
   AutoSaveCallback,
@@ -43,6 +44,7 @@ import type {
 } from "../types";
 import { CalculatedNumberInput } from "@moix197/base-ui";
 import { DocumentFileInput } from "./DocumentFileInput";
+import { callFormSetter, getFormSetter } from "../utils";
 import type { ExtractionResult } from "@moix197/base-ui";
 
 const ModalFileExplorer = dynamic(
@@ -99,6 +101,22 @@ function readPathNumber(source: DataRecord, path: string): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
+/** Rules of the fields a save would leave empty. Automatic fields are the server's to check. */
+function readEmptiedRules(
+  fields: readonly ResolvedFieldDef[],
+  rules: ValidationRules,
+  data: DataRecord,
+): ValidationRules {
+  const emptied: ValidationRules = {};
+  for (const { name, type, validation } of fields) {
+    const rule = rules[name];
+    const value = getNestedValue(data, name);
+    if (!rule || !validation || type === "hidden" || type === "calculated") continue;
+    if (value !== undefined && isValueEmpty(value)) emptied[name] = rule;
+  }
+  return emptied;
+}
+
 /** An `<input value>`: strings and numbers as-is, anything else stringified (as React does). */
 function toInputValue(value: unknown): string | number {
   return typeof value === "string" || typeof value === "number"
@@ -123,6 +141,7 @@ function BasicForm({
   const [validationValues, setValidationValues] = useState<ValidationRules>({});
   const [formFields, setFormFields] = useState(formValues || []);
   const { showNotification } = useNotificationActions();
+  const { locale } = useLocale();
 
   // Track if data has been loaded in update mode
   // In create mode, no data to wait for, so default to true
@@ -212,7 +231,7 @@ function BasicForm({
       if (item.defaultValue) {
         const currentValue = getNestedValue(stateRef.current, item.name);
         if (currentValue === undefined || currentValue === "" || currentValue === null) {
-          setters[item.name](item.defaultValue);
+          callFormSetter(setters, item.name, item.defaultValue);
         }
       }
       // Build validation map in new format with required flag
@@ -222,10 +241,13 @@ function BasicForm({
         required: item.required !== false, // Default to true if undefined
         options: "options" in item ? item.options : undefined,
         type: item.type,
+        emptyMessage: item.label
+          ? interpolate(uiStrings.forms.fieldRequired[locale], { field: item.label })
+          : undefined,
       };
     });
     setValidationValues(newTempObj);
-  }, [formFields, setters]);
+  }, [formFields, setters, locale]);
 
   useEffect(() => {
     // Mark data as received when existingValues has content in update mode
@@ -268,6 +290,20 @@ function BasicForm({
     prevExistingValuesRef.current = existingValues;
   }, [existingValues, setters, formFields, operationType, hasReceivedData]);
 
+  function showValidationError(errorObj: { err: boolean; message: string }) {
+    showNotification({ ...errorObj, title: uiStrings.forms.validationError[locale] });
+  }
+
+  /** Auto-save of an edited field: refuses an emptied needed field as a submit does. */
+  const saveEdit: AutoSaveCallback | undefined = cb && ((data) =>
+    validateFormAndLaunchActions({
+      state: data,
+      validationValues: readEmptiedRules(formFields, validationValues, data),
+      successCb: cb,
+      errorCb: showValidationError,
+    }));
+  const inputCb = operationType === "update" ? saveEdit : cb;
+
   async function submitForm() {
     if (isLoading) return;
     setIsLoading(true);
@@ -275,7 +311,7 @@ function BasicForm({
       state,
       validationValues,
       successCb: cb,
-      errorCb: (errorObj) => showNotification(errorObj),
+      errorCb: showValidationError,
     });
 
     setIsLoading(false);
@@ -321,14 +357,14 @@ function BasicForm({
                 <InputText
                   value={getNestedValue(state, item.name)}
                   name={item.name}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   placeholder={item.placeholder}
                   validation={item.validation}
                   type={item.type}
                   disable={item.disabled}
                   operationType={operationType}
-                  cb={cb}
+                  cb={inputCb}
                   calculatedFieldDependencies={
                     calculatedFieldDependencies[item.name]
                   }
@@ -342,7 +378,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <RadioButton
                   value={readPathDisplayText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   name={item.name}
                   options={item.options}
@@ -353,7 +389,7 @@ function BasicForm({
                   state={state}
                   existingValues={existingValues}
                   hasReceivedData={hasReceivedData}
-                  cb={cb}
+                  cb={inputCb}
                 ></RadioButton>
               </SingleInputParent>
             );
@@ -366,7 +402,7 @@ function BasicForm({
                 <SimpleToggle
                   label={item.statusLabels}
                   value={state[item.name]}
-                  cb={cb}
+                  cb={inputCb}
                   keyToToggle={item.name}
                 ></SimpleToggle>
               </SingleInputParent>
@@ -376,13 +412,13 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <InputSelect
                   value={readPathDisplayText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
                   disable={disabled || item.disabled}
-                  cb={cb}
+                  cb={inputCb}
                   keyToUseAsValue={item?.keyToUseAsValue}
                   keyToDisplay={item?.keyToDisplay}
                   operationType={operationType}
@@ -402,13 +438,13 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <InputSelectSearchable
                   value={readStateText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
                   disable={disabled || item.disabled}
-                  cb={cb}
+                  cb={inputCb}
                   keyToUseAsValue={item?.keyToUseAsValue}
                   optionsFilter={item?.optionsFilter}
                   keyToDisplay={item?.keyToDisplay}
@@ -431,13 +467,13 @@ function BasicForm({
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiSelectSearchable
                   value={readStateList(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
                   options={item.options}
                   disable={disabled || item.disabled}
-                  cb={cb}
+                  cb={inputCb}
                   keyToUseAsValue={item?.keyToUseAsValue}
                   keyToDisplay={item?.keyToDisplay}
                   operationType={operationType}
@@ -453,12 +489,12 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <InputDate
                   value={getNestedValue(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   placeholder={item.placeholder}
                   disable={item.disabled}
-                  cb={cb}
+                  cb={inputCb}
                   operationType={operationType}
                   dateView={item?.dateView}
                   minDate={item?.minDate}
@@ -478,7 +514,7 @@ function BasicForm({
               <SingleInputParent className="w-full" key={item.name}>
                 <InputMultiValue
                   value={state[item.name]}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   placeholder={item.placeholder}
                   validation={item.validation}
@@ -494,10 +530,10 @@ function BasicForm({
                 <InputTextArea
                   value={readPathDisplayText(state, item.name)}
                   name={item.name}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   placeholder={item.placeholder}
-                  cb={cb}
+                  cb={inputCb}
                   operationType={operationType}
                   disable={item.disabled}
                   calculatedFieldDependencies={
@@ -520,7 +556,7 @@ function BasicForm({
                                     useItemIdAsImageParent={
                                         item.useItemIdAsImageParent
                                     }
-                                    cb={cb}
+                                    cb={inputCb}
                                     name={item.name}
                                     operationType={
                                         operationType as "create" | "update"
@@ -533,7 +569,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <ModalFileExplorer
                   value={readStateText(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   showImageSet
                   imageCategory={item.imageCategory}
                   isOpenModal={item.isOpenModal}
@@ -546,7 +582,7 @@ function BasicForm({
               <SingleInputParent key={item.name}>
                 <DocumentFileInput
                   value={readPathFile(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   label={item.label}
                   required={item.required}
                   rootName={item.rootName}
@@ -578,7 +614,7 @@ function BasicForm({
               <SingleInputParent className="w-full" key={item.name}>
                 <CalculatedNumberInput
                   value={readPathNumber(state, item.name)}
-                  setValue={setters[item.name]}
+                  setValue={getFormSetter(setters, item.name)}
                   name={item.name}
                   label={item.label}
                   calculation={item.calculation}
@@ -597,6 +633,7 @@ function BasicForm({
               />
             );
           }
+          return null;
         })}
       </div>
       {!disabled && operationType !== "update" && (

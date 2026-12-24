@@ -32,7 +32,7 @@ describe("createMongoRateLimitStore.increment", () => {
 
         await expect(makeStore().increment(KEY, 1000)).resolves.toEqual({ count: 3, expiresAt: NOW + 1000 });
 
-        const [filter, update, options] = bucketModel.findOneAndUpdate.mock.calls[0];
+        const [filter, update, options] = bucketModel.findOneAndUpdate.mock.calls[0]!;
         expect(String(filter.tenantId)).toBe(TENANT_ID);
         expect(filter.key).toBe(KEY);
         expect(update).toEqual({ $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(NOW + 1000) } });
@@ -42,7 +42,7 @@ describe("createMongoRateLimitStore.increment", () => {
     it("passes a custom amount to $inc", async () => {
         bucketModel.findOneAndUpdate.mockResolvedValue(makeBucket({ count: 5 }));
         await makeStore().increment(KEY, 1000, 5);
-        expect(bucketModel.findOneAndUpdate.mock.calls[0][1]).toEqual(expect.objectContaining({ $inc: { count: 5 } }));
+        expect(bucketModel.findOneAndUpdate.mock.calls[0]![1]).toEqual(expect.objectContaining({ $inc: { count: 5 } }));
     });
 
     it("retries once when a concurrent upsert wins the insert race", async () => {
@@ -88,7 +88,7 @@ describe("createMongoRateLimitStore.get", () => {
         const store = createMongoRateLimitStore({ bucketModel, tenantId: TENANT_ID, now: () => NOW });
 
         await expect(store.get(KEY)).resolves.toEqual({ count: 4, expiresAt: NOW + 1000 });
-        const [filter] = bucketModel.findOne.mock.calls[0];
+        const [filter] = bucketModel.findOne.mock.calls[0]!;
         expect(String(filter.tenantId)).toBe(TENANT_ID);
         expect(filter.expiresAt).toEqual({ $gt: new Date(NOW) });
     });

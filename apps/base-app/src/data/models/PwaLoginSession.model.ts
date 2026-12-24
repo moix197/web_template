@@ -22,7 +22,7 @@
  * `loginSessionId` + poll secret and the TTL bounds its life. Documented in
  * packages/db/README.md ("Infra claims and counters").
  */
-import mongoose, { Schema, Types } from "mongoose";
+import mongoose, { Schema, Types, type Model } from "mongoose";
 
 /** Profile claims of the fresh sign-in, used to mint the PWA's own session. */
 export interface PwaBridgeSessionClaims {
@@ -84,7 +84,7 @@ PwaLoginSessionSchema.index({ loginSessionId: 1 }, { unique: true });
 // (expiresAt = now + 300 s at creation). Unclaimed tokens go with it.
 PwaLoginSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-const PwaLoginSessionModel =
+const PwaLoginSessionModel: Model<PwaLoginSessionDoc> =
     mongoose.models.PwaLoginSession ||
     mongoose.model<PwaLoginSessionDoc>(
         "PwaLoginSession",

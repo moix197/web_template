@@ -102,10 +102,9 @@ export async function getRelatedItems({
 
     for (const rel of relationships) {
         const target = direction === "from" ? rel.to : rel.from;
-        if (!itemsByKind[target.kind]) {
-            itemsByKind[target.kind] = [];
-        }
-        itemsByKind[target.kind].push(target.id);
+        const ids = itemsByKind[target.kind];
+        if (ids) ids.push(target.id);
+        else itemsByKind[target.kind] = [target.id];
     }
 
     // Fetch all related items
@@ -114,7 +113,7 @@ export async function getRelatedItems({
         try {
             const items = await getDataFromDb<DataRecord>({
                 category: kind,
-                data: { _id: { $in: ids } },
+                data: { _id: { $in: ids }, tenantId },
                 models,
             });
             results.push(...items);
@@ -167,10 +166,9 @@ export async function getRelatedItemsGrouped({
 
     for (const rel of relationships) {
         const target = direction === "from" ? rel.to : rel.from;
-        if (!itemsByKind[target.kind]) {
-            itemsByKind[target.kind] = [];
-        }
-        itemsByKind[target.kind].push(target.id);
+        const ids = itemsByKind[target.kind];
+        if (ids) ids.push(target.id);
+        else itemsByKind[target.kind] = [target.id];
     }
 
     // Fetch all related items grouped by kind
@@ -179,7 +177,7 @@ export async function getRelatedItemsGrouped({
         try {
             const items = await getDataFromDb<DataRecord>({
                 category: kind,
-                data: { _id: { $in: ids } },
+                data: { _id: { $in: ids }, tenantId },
                 models,
             });
             results[kind] = items;

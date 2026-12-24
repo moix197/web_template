@@ -1,5 +1,5 @@
 // models/Counter.model.ts
-import { Schema, model, models, Types } from "mongoose";
+import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 
 const CounterSchema = new Schema(
     {
@@ -13,6 +13,7 @@ const CounterSchema = new Schema(
 // One counter doc per {tenantId, category}
 CounterSchema.index({ tenantId: 1, category: 1 }, { unique: true });
 
-const Counter = models.Counter || model("Counter", CounterSchema);
+const Counter: Model<InferSchemaType<typeof CounterSchema>> =
+    models.Counter || model("Counter", CounterSchema);
 
 export default Counter;

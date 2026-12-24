@@ -2,13 +2,14 @@
  * aiEmailDrafts update whitelist: every role that can update drafts may write
  * only editedReply and status (status is further gated by the transition guard,
  * see aiEmailDraftsTransitions.test.ts). Runs the real field-cap logic
- * (allowedFieldsForAction) against the real roles registry and draft config.
+ * (allowedFieldsForAction) against every role registered here (the example
+ * app's included) and the real draft config.
  */
 import { describe, it, expect } from "vitest";
 import { setAuthConfig } from "@moix197/auth/config";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { expandPermissions, hasAll } from "@moix197/web_auth/src/server/helpers";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 import aiEmailDrafts from "@/data/config/aiEmailDrafts";
 
 setAuthConfig({
@@ -41,13 +42,9 @@ const rolesThatUpdateDrafts = Object.entries(industryRoleRegistry).flatMap(([ind
 
 describe("aiEmailDrafts field permissions", () => {
     it("only owner/admin roles can update drafts", () => {
-        expect(rolesThatUpdateDrafts).toEqual([
-            ["weddings", "owner"],
-            ["weddings", "powerAdmin"],
-            ["weddings", "admin"],
-            ["gyms", "owner"],
-            ["gyms", "admin"],
-        ]);
+        const inExample = rolesThatUpdateDrafts.filter(([industry]) => ["system", "workshop", "kiosk"].includes(industry));
+        expect(inExample.map((pair) => pair.join(" ")).sort()).toEqual(["kiosk owner", "workshop admin", "workshop owner", "workshop powerAdmin"]);
+        for (const [industry, role] of rolesThatUpdateDrafts) expect(["owner", "powerAdmin", "admin"], `${industry} ${role}`).toContain(role);
     });
 
     it.each(rolesThatUpdateDrafts)("%s %s may update only editedReply and status", (industry, role) => {
@@ -55,8 +52,8 @@ describe("aiEmailDrafts field permissions", () => {
     });
 
     it.each([
-        ["weddings", "admin"],
-        ["gyms", "admin"],
+        ["workshop", "admin"],
+        ["kiosk", "owner"],
     ])("%s %s cannot update any other draft field", (industry, role) => {
         const fields = draftUpdateFields(industry, role);
         for (const name of ["draftReply", "summary", "intent", "confidenceScore", "policyViolations"]) {
@@ -65,8 +62,8 @@ describe("aiEmailDrafts field permissions", () => {
     });
 
     it("roles without the category grant are stopped at the update gate", () => {
-        expect(passesUpdateGate("gyms", "trainer")).toBe(false);
-        expect(passesUpdateGate("weddings", "editor")).toBe(false);
+        expect(passesUpdateGate("kiosk", "cashier")).toBe(false);
+        expect(passesUpdateGate("workshop", "apprentice")).toBe(false);
         expect(passesUpdateGate("system", "owner")).toBe(false);
     });
 });

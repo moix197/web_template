@@ -1,5 +1,6 @@
 /**
- * Dashboard nav derivation. The characterization rebuilds the pre-registry
+ * Dashboard nav derivation, on core's categories and the example app's (this
+ * app's own menu: `product/dashboardNav.test.ts`). The characterization rebuilds the pre-registry
  * `configMetadata` / nav filters from the same config imports and asserts the
  * derived output matches, except the pinned icon gains (plan Decision 4).
  */
@@ -15,9 +16,6 @@ import {
     COMMON_NAV_CATEGORIES,
     emptyConfigByTenant,
 } from "@/industries/_core/dashboardNav";
-import videography_projects from "@/data/config/videography_projects";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
-import weddings from "@/data/config/weddings";
 import usersConfig from "@/data/config/users";
 import plansConfig from "@/data/config/plans";
 import paymentsConfig from "@/data/config/payments";
@@ -29,10 +27,8 @@ import subscriptionsConfig from "@/data/config/subscriptions";
 import contactsConfig from "@/data/config/contacts";
 import expensesConfig from "@/data/config/expenses";
 import membershipsConfig from "@/data/config/memberships";
-import interestsConfig from "@/data/config/interests";
 import transactionsConfig from "@/data/config/transactions";
 import addonsConfig from "@/data/config/addons";
-import deliverablesConfig from "@/data/config/deliverables";
 import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
@@ -42,15 +38,15 @@ import emailIntegrationsConfig from "@/data/config/emailIntegrations";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
 import discardedEmailsConfig from "@/data/config/discardedEmails";
-import shootSessionsConfig from "@/data/config/shoot_sessions";
 import queueJobHistoryConfig from "@/data/config/queueJobHistory";
 import userActivityConfig from "@/data/config/userActivity";
 import userPreferencesConfig from "@/data/config/userPreferences";
 import applied_plans from "@/data/config/applied_plans";
 import applied_expenses from "@/data/config/applied_expenses";
 import applied_addons from "@/data/config/applied_addons";
-import applied_deliverables from "@/data/config/applied_deliverables";
+import tasksConfig from "@/data/config/tasks";
 import { defineIndustry } from "@/industries/_core/defineIndustry";
+import { repairs } from "./exampleApp/settings";
 
 // --- Old DashboardContext.configMetadata, copied (icon + tasks customActions) ---
 const OLD_ICON_CONFIGS: Record<string, { readonly data: object }> = {
@@ -66,12 +62,8 @@ const OLD_ICON_CONFIGS: Record<string, { readonly data: object }> = {
     merchantAccounts: merchantAccountConfig,
     subscriptions: subscriptionsConfig,
     memberships: membershipsConfig,
-    projects: videography_projects,
-    tasks: wedding_videography_tasks,
-    weddings,
-    interests: interestsConfig,
+    tasks: tasksConfig,
     addons: addonsConfig,
-    deliverables: deliverablesConfig,
     notifications: notificationsConfig,
     filterPresets: filterPresetsConfig,
     invoices: invoicesConfig,
@@ -81,7 +73,6 @@ const OLD_ICON_CONFIGS: Record<string, { readonly data: object }> = {
     incomingEmails: incomingEmailsConfig,
     aiEmailDrafts: aiEmailDraftsConfig,
     discardedEmails: discardedEmailsConfig,
-    shoot_sessions: shootSessionsConfig,
     queueJobHistory: queueJobHistoryConfig,
     userActivity: userActivityConfig,
     userPreferences: userPreferencesConfig,
@@ -100,10 +91,8 @@ const OLD_COMMON = [
     "userPreferences",
 ];
 const OLD_SYSTEM = ["addons", "invoices"];
-const OLD_WEDDINGS = [
-    "projects", "weddings", "addons", "applied_addons", "tasks", "interests", "deliverables",
-    "applied_deliverables", "shoot_sessions",
-];
+/** The example app's `workshop` menu. */
+const WORKSHOP_NAV = ["repairs", "appointments", "addons"];
 
 /** Stand-in for the server-filtered configs: every local config of the industry, keyed by category. */
 function enriched(industry: string): Record<string, ClientCategoryConfig> {
@@ -112,21 +101,25 @@ function enriched(industry: string): Record<string, ClientCategoryConfig> {
 const names = (bucket: { categories: Array<{ name: string }> }) => bucket.categories.map((c) => c.name);
 
 describe("buildConfigMetadata: characterization against the old configMetadata", () => {
-    const metadata = buildConfigMetadata(getConfigByCategory("weddings"));
-    const gained = ["applied_plans", "applied_expenses", "applied_addons", "applied_deliverables"];
+    const metadata = buildConfigMetadata(getConfigByCategory("workshop"));
+    const gained = ["applied_plans", "applied_expenses", "applied_addons"];
 
     it.each(Object.entries(OLD_ICON_CONFIGS))("icon of %s is the old one (same reference)", (key, cfg) => {
         expect(metadata[key]?.icon).toBe((cfg.data as { icon?: unknown }).icon);
     });
 
-    it("tasks keeps its local customActions by reference", () => {
-        expect(metadata.tasks?.icon).toBe(wedding_videography_tasks.data.icon);
-        expect(metadata.tasks?.customActions).toBe(wedding_videography_tasks.itemsTable?.customActions);
-        expect(metadata.tasks?.customActions).toBeDefined();
+    it("a category's local customActions are kept by reference, and its icon", () => {
+        const icon = usersConfig.data.icon;
+        // Only what the API cannot send: an action with a component in it
+        const customActions = [{ label: { en: "Close", es: "Cerrar" }, icon, actionType: "updateField", field: "status", value: "completed" }] as const;
+        const config: CategoryConfig = { ...repairs, data: { ...repairs.data, icon }, itemsTable: { ...repairs.itemsTable, customActions } };
+        const own = buildConfigMetadata({ repairs: config }).repairs;
+        expect(own?.icon).toBe(icon);
+        expect(own?.customActions).toBe(customActions);
     });
 
-    it("no other old key gains customActions", () => {
-        for (const key of Object.keys(OLD_ICON_CONFIGS).filter((k) => k !== "tasks")) {
+    it("no category without local customActions gains them", () => {
+        for (const key of [...Object.keys(OLD_ICON_CONFIGS), "repairs"]) {
             expect(metadata[key]?.customActions, key).toBeUndefined();
         }
     });
@@ -149,8 +142,8 @@ describe("buildConfigMetadata: characterization against the old configMetadata",
         expect(metadata.contacts?.navParentDef?.key).toBe("library");
     });
 
-    it("Intended gains: four nav items now show the icon their config declares", () => {
-        const configs = { applied_plans, applied_expenses, applied_addons, applied_deliverables };
+    it("Intended gains: nav items now show the icon their config declares", () => {
+        const configs = { applied_plans, applied_expenses, applied_addons };
         for (const key of gained) {
             const declared = configs[key as keyof typeof configs].data.icon;
             expect(declared, key).toBeDefined();
@@ -161,20 +154,17 @@ describe("buildConfigMetadata: characterization against the old configMetadata",
 
 describe("buildConfigByTenant", () => {
     it("common bucket is the old list (config order)", () => {
-        const all = enriched("weddings");
+        const all = enriched("workshop");
         const expected = Object.keys(all).filter((n) => OLD_COMMON.includes(n));
         expect(COMMON_NAV_CATEGORIES).toEqual(OLD_COMMON);
         expect(names(buildConfigByTenant(all, industryRegistry).common!)).toEqual(expected);
     });
 
-    it("weddings bucket keeps config order and matches the old filter", () => {
-        const all = enriched("weddings");
+    it("an industry's bucket holds its navCategories in config order", () => {
+        const all = enriched("workshop");
         const result = buildConfigByTenant(all, industryRegistry);
-        expect(names(result.weddings!)).toEqual([
-            "tasks", "addons", "applied_addons", "projects", "weddings", "interests", "deliverables",
-            "applied_deliverables", "shoot_sessions",
-        ]);
-        expect(names(result.weddings!)).toEqual(Object.keys(all).filter((n) => OLD_WEDDINGS.includes(n)));
+        expect(names(result.workshop!)).toEqual(["addons", "repairs", "appointments"]);
+        expect(names(result.workshop!)).toEqual(Object.keys(all).filter((n) => WORKSHOP_NAV.includes(n)));
     });
 
     it("system bucket matches the old filter", () => {
@@ -184,8 +174,8 @@ describe("buildConfigByTenant", () => {
         );
     });
 
-    it("gyms bucket is empty", () => {
-        expect(buildConfigByTenant(enriched("gyms"), industryRegistry).gyms!.categories).toEqual([]);
+    it("an industry with an empty list has an empty bucket", () => {
+        expect(buildConfigByTenant(enriched("kiosk"), industryRegistry).kiosk!.categories).toEqual([]);
     });
 
     it("an entry without navCategories shows all its category keys", () => {

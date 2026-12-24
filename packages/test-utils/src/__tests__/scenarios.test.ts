@@ -20,32 +20,33 @@ describe("fixtures/seedTwoIsolatedTenants", () => {
 
     it("applies independent tenant overrides per side", () => {
         const { tenantA, tenantB } = seedTwoIsolatedTenants(
-            { industry: "weddings", slug: "alpha" },
-            { industry: "gyms", slug: "beta" },
+            { industry: "workshop", slug: "alpha" },
+            { industry: "kiosk", slug: "beta" },
         );
-        expect(tenantA.industry).toBe("weddings");
+        expect(tenantA.industry).toBe("workshop");
         expect(tenantA.slug).toBe("alpha");
-        expect(tenantB.industry).toBe("gyms");
+        expect(tenantB.industry).toBe("kiosk");
         expect(tenantB.slug).toBe("beta");
     });
 
     describe("DB round-trip", () => {
         let db: TestDbHandle;
-        let TenantModel: mongoose.Model<{
+        interface TenantRow {
             _id: mongoose.Types.ObjectId;
             slug: string;
             industry: string;
             status: string;
-        }>;
+        }
+        let TenantModel: mongoose.Model<TenantRow>;
 
         beforeAll(async () => {
             db = await setupTestDb();
-            const schema = new Schema({
+            const schema = new Schema<TenantRow>({
                 slug: { type: String, required: true },
                 industry: { type: String, required: true },
                 status: { type: String, required: true },
             });
-            TenantModel = mongoose.model("ScenarioTenant", schema);
+            TenantModel = mongoose.model<TenantRow>("ScenarioTenant", schema);
         });
 
         afterAll(async () => {

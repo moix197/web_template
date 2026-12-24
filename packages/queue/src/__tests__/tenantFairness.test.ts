@@ -50,7 +50,7 @@ describe("acquireTenantSlot", () => {
     it("calls redis.eval with the correct key from getTenantSlotKey", async () => {
         const redis = makeMockRedis(1);
         await acquireTenantSlot(redis, "ai_pipeline", "tenant_abc", 2, 300);
-        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0];
+        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0]!;
         // KEYS[1] is the second argument (after the script)
         expect(evalCall[2]).toBe(getTenantSlotKey("ai_pipeline", "tenant_abc"));
     });
@@ -58,7 +58,7 @@ describe("acquireTenantSlot", () => {
     it("passes maxConcurrent and ttlSeconds as string ARGV to Lua", async () => {
         const redis = makeMockRedis(1);
         await acquireTenantSlot(redis, "ai_pipeline", "tenant_abc", 3, 120);
-        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0];
+        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0]!;
         expect(evalCall[3]).toBe("3");   // ARGV[1] = maxConcurrent
         expect(evalCall[4]).toBe("120"); // ARGV[2] = ttlSeconds
     });
@@ -66,7 +66,7 @@ describe("acquireTenantSlot", () => {
     it("passes numkeys=1 to eval", async () => {
         const redis = makeMockRedis(1);
         await acquireTenantSlot(redis, "ai_pipeline", "tenant_abc", 1, 600);
-        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0];
+        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0]!;
         expect(evalCall[1]).toBe(1);
     });
 });
@@ -77,14 +77,14 @@ describe("releaseTenantSlot", () => {
     it("calls redis.eval with the correct key", async () => {
         const redis = makeMockRedis(0);
         await releaseTenantSlot(redis, "ai_pipeline", "tenant_abc");
-        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0];
+        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0]!;
         expect(evalCall[2]).toBe(getTenantSlotKey("ai_pipeline", "tenant_abc"));
     });
 
     it("passes numkeys=1 to eval", async () => {
         const redis = makeMockRedis(0);
         await releaseTenantSlot(redis, "ai_pipeline", "tenant_abc");
-        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0];
+        const evalCall = (redis.eval as ReturnType<typeof vi.fn>).mock.calls[0]!;
         expect(evalCall[1]).toBe(1);
     });
 
@@ -109,8 +109,8 @@ describe("tenant slot isolation", () => {
         await acquireTenantSlot(redisA, "ai_pipeline", "tenant_a", 1, 600);
         await acquireTenantSlot(redisB, "ai_pipeline", "tenant_b", 1, 600);
 
-        const keyA = (redisA.eval as ReturnType<typeof vi.fn>).mock.calls[0][2];
-        const keyB = (redisB.eval as ReturnType<typeof vi.fn>).mock.calls[0][2];
+        const keyA = (redisA.eval as ReturnType<typeof vi.fn>).mock.calls[0]![2];
+        const keyB = (redisB.eval as ReturnType<typeof vi.fn>).mock.calls[0]![2];
         expect(keyA).not.toBe(keyB);
     });
 });

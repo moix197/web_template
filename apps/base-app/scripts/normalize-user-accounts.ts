@@ -8,8 +8,8 @@
  *
  * Dry run by default; idempotent (a second --apply finds nothing to do).
  * Prints user ids and normalised addresses only (never the stored value).
- * Once it reports 0 collisions and 0 rewrites, sign-in's per-request
- * duplicate check can be switched off with AUTH_LEGACY_ACCOUNT_CHECK=off.
+ * While it still reports any, set AUTH_LEGACY_ACCOUNT_CHECK=on so sign-in
+ * looks for a colliding twin; at 0 collisions and 0 rewrites it can go.
  *
  *   npx tsx scripts/normalize-user-accounts.ts            # report only
  *   npx tsx scripts/normalize-user-accounts.ts --apply    # report + rewrite
@@ -21,9 +21,10 @@
 // Load environment variables FIRST, before any other imports
 import * as dotenv from "dotenv";
 import * as path from "path";
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { connectToDatabase, getDataFromDb, setDatabaseConfig, updateItemFromDb } from "@moix197/db/server";
+import { readProperty } from "@moix197/helpers/src/propertyAccess";
 import { basicModels } from "../src/data/models/models";
 import {
     formatAccountNormalisationPlan,
@@ -46,7 +47,7 @@ async function applyRewrites(plan: AccountNormalisationPlan): Promise<void> {
             done += 1;
         } catch (error) {
             // e.g. a user with the normalised account was created meanwhile
-            console.error(`  skipped ${r.userId}: ${(error as Error)?.message}`);
+            console.error(`  skipped ${r.userId}: ${readProperty(error, "message")}`);
         }
     }
     console.log(`Rewrote ${done} of ${plan.rewrites.length}.`);
@@ -77,7 +78,7 @@ async function main(): Promise<void> {
 
 main()
     .then(() => process.exit(0))
-    .catch((error) => {
+    .catch((error: unknown) => {
         console.error(error);
         process.exit(1);
     });

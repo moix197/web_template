@@ -16,7 +16,7 @@ const OTHER_TENANT = "64b7f0c2a1b2c3d4e5f60799";
 const MEMBER = "64b7f0c2a1b2c3d4e5f60720";
 
 function makeUser(): HookUserContext {
-    return { userTenant: { _id: MEMBER, tenantId: { _id: TENANT, industry: "weddings" } } };
+    return { userTenant: { _id: MEMBER, tenantId: { _id: TENANT, industry: "workshop" } } };
 }
 
 /** A model whose countDocuments resolves to `count` (thenable query with `.session`). */

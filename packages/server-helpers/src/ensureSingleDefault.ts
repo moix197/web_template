@@ -24,7 +24,7 @@ function resolveServerTenantId(user: UserContextLike | undefined): string | unde
     const tenant = user?.userTenant?.tenantId;
     const raw =
         tenant && typeof tenant === "object" && "_id" in tenant
-            ? (tenant as { _id: unknown })._id
+            ? tenant._id
             : tenant;
     return idToString(raw) || undefined;
 }

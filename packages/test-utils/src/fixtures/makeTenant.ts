@@ -38,7 +38,7 @@ export function makeTenant(overrides?: Partial<TestTenant>): TestTenant {
     const base: TestTenant = {
         _id: new mongoose.Types.ObjectId().toString(),
         status: "active",
-        industry: "weddings",
+        industry: "workshop",
         slug: `test-tenant-${n}`,
     };
     return deepMerge(base, overrides);

@@ -5,7 +5,7 @@ import type { IndustryFeature } from "@/industries/_core/features";
 // (`lib/industryFeatures.ts`) read the deployment's industries from one
 // source, `listActiveIndustries()`. Narrowing it (as `poc-workspaces` will)
 // must narrow both; neither may read `industryRegistry.list` directly.
-// Registry: weddings + gyms (all features) + poc_a (billing, gmail off) + system.
+// Registry: workshop + kiosk (all features) + poc_a (billing, gmail off) + system.
 // Active: poc_a + system only.
 
 const m = vi.hoisted(() => ({ active: [] as string[] }));
@@ -15,8 +15,8 @@ vi.mock("@/industries/registry", async () => {
     const make = (key: string, features?: Partial<Record<IndustryFeature, boolean>>) =>
         defineIndustry({ key, label: { en: key, es: key }, visibility: "public", roles: "standard", categories: {}, features });
     const industryRegistry = buildIndustryRegistry([
-        make("weddings"),
-        make("gyms"),
+        make("workshop"),
+        make("kiosk"),
         make("poc_a", { billing: false, gmail: false }),
         make("system"),
     ]);
@@ -56,11 +56,11 @@ describe("listActiveIndustries is the single source of the deployment's industri
     });
 
     it("agrees between config keys and server gate for every feature when all are active", () => {
-        m.active = ["weddings", "gyms", "poc_a", "system"];
+        m.active = ["workshop", "kiosk", "poc_a", "system"];
         for (const feature of ["billing", "payments", "aiEmail", "gmail", "files", "realtime"] as const) {
             expect(industriesWithFeature(feature).includes("system")).toBe(deploymentHasFeature(feature));
         }
-        expect(industriesWithFeature("billing")).toEqual(["weddings", "gyms", "system"]);
+        expect(industriesWithFeature("billing")).toEqual(["workshop", "kiosk", "system"]);
         expect(industriesWithoutFeature("billing")).toEqual(["poc_a"]);
     });
 });

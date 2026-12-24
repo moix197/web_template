@@ -1,6 +1,6 @@
 import http from "http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { server } from "../server.js";
+import { createServer } from "../server.js";
 
 export interface HttpListenConfig {
     readonly host: string;
@@ -15,22 +15,33 @@ export function resolveHttpListenConfig(env: NodeJS.ProcessEnv): HttpListenConfi
     };
 }
 
-export async function startHttp(): Promise<void> {
-    const { host, port } = resolveHttpListenConfig(process.env);
+/** The SDK refuses to reuse a stateless transport, so every request gets its own. */
+async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const server = createServer();
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on("close", () => void server.close());
+    await server.connect(transport);
+    await transport.handleRequest(req, res);
+}
 
-    const httpServer = http.createServer((req, res) => {
+export function createHttpServer(): http.Server {
+    return http.createServer((req, res) => {
         if (req.method === "GET" && req.url === "/health") {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: true }));
             return;
         }
-        transport.handleRequest(req, res);
+        handleMcpRequest(req, res).catch((err: unknown) => {
+            console.error("[MCP] http request failed:", err);
+            if (!res.headersSent) res.writeHead(500);
+            res.end();
+        });
     });
+}
 
-    await server.connect(transport);
-
-    httpServer.listen(port, host, () => {
+export async function startHttp(): Promise<void> {
+    const { host, port } = resolveHttpListenConfig(process.env);
+    createHttpServer().listen(port, host, () => {
         console.error(`[MCP] http transport started on ${host}:${port}`);
     });
 }

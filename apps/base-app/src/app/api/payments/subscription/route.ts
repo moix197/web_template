@@ -1,6 +1,8 @@
 import { requireSystemTenantId } from "@/lib/systemTenant";
+import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
+import { activeTenantIdFromBody } from "@/lib/routeContext";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
-import { getRequestContext } from "@moix197/next-server";
+import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { isObjectIdString } from "@moix197/helpers";
 import { basicModels } from "@/data/models/models";
 import {
@@ -17,6 +19,7 @@ import {
     findOrReturnExistingPaymentSession,
     assertWriteMatched,
     expireAwaitingCheckoutSubscriptions,
+    saveProviderSubscription,
 } from "@moix197/payments/server";
 import type {
     CheckoutSessionDoc,
@@ -24,12 +27,14 @@ import type {
     MerchantAccountDoc,
     PaymentProviderName,
     PlanDoc,
+    ProviderSubscriptionRef,
     SubscriptionDoc,
     SubscriptionMeta,
 } from "@moix197/payments/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isCurrencySupportedByAccount, resolvePaymentBaseUrl } from "@moix197/helpers";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
+import { isPaidPeriodSwitch } from "@moix197/helpers/src/billingPeriod";
 import { z } from "zod";
 
 // Ids reach DB filters: plain ObjectId strings only (an object would act as a
@@ -82,6 +87,17 @@ function toValidDate(value: SubscriptionDoc["currentPeriodEnd"] | null): Date | 
     if (value === undefined || value === null) return null;
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Stores the provider's id on the new row, or throws (the checkout is then rolled back). */
+async function storeProviderSubscriptionId(
+    subscriptionId: string,
+    systemTenantId: string,
+    ref: ProviderSubscriptionRef,
+): Promise<void> {
+    if (!ref.id) throw new Error("The payment provider returned no subscription id.");
+    const stored = await saveProviderSubscription(subscriptionId, ref, { systemTenantId, updateItemFromDb, models: basicModels });
+    if (!stored) throw new Error("Failed to store the provider subscription id.");
 }
 
 interface ScheduledDowngradeWrite {
@@ -178,6 +194,8 @@ function readProviderErrorMessage(error: unknown): unknown {
  * plan (PayPal: dynamic billing plan; MercadoPago: dynamic PreApprovalPlan with
  * free_trial cycle). No provider branching remains in this route for proration.
  *
+ * PERIOD SWITCH: a paid plan can't change between monthly and yearly yet (409).
+ *
  * DOWNGRADE: fully provider-agnostic — sets `cancelAt` on the current subscription
  * and creates a `scheduled` subscription. No provider API is called. At its
  * date a FREE scheduled plan activates; a PAID one becomes
@@ -231,11 +249,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         models: basicModels,
     });
 
-    if (!plans || plans.length === 0) {
+    const plan = plans?.[0];
+    if (!plan) {
         return { err: true, message: "Plan not found in system" };
     }
-
-    const plan = plans[0];
 
     // SECURITY: Validate plan is for recurring subscriptions
     if (!["unlimited", "month", "year"].includes(plan.interval)) {
@@ -260,6 +277,13 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
     const currentSubscription = currentSubscriptions?.[0] || null;
 
+    // Monthly <-> yearly has no billing yet: refused before any write, for every
+    // provider and whichever way the price moves. `checkActivation` refuses a
+    // checkout that was already open.
+    if (isPaidPeriodSwitch(currentSubscription, plan)) {
+        throw new UserFacingError({ key: "errors.planPeriodSwitchUnavailable", statusCode: 409 });
+    }
+
     // Detect scenario
     const isUpgrade =
         currentSubscription &&
@@ -280,13 +304,10 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         models: basicModels,
     });
 
-    if (
-        isUpgrade &&
-        scheduledSubscriptions &&
-        scheduledSubscriptions.length > 0
-    ) {
+    const scheduledSubscription = scheduledSubscriptions?.[0];
+    if (isUpgrade && scheduledSubscription) {
         const scheduledPlanName =
-            scheduledSubscriptions[0].planName || "another plan";
+            scheduledSubscription.planName || "another plan";
         return {
             err: true,
             message: `You have a scheduled subscription change to ${scheduledPlanName}. Please cancel it before upgrading your plan.`,
@@ -307,7 +328,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         }
 
         // VALIDATION: Check for pending subscriptions before downgrade
-        const pendingSubscriptions = await getDataFromDb({
+        const pendingSubscriptions = await getDataFromDb<SubscriptionDoc>({
             category: "subscriptions",
             data: {
                 tenantId: systemTenantId,
@@ -320,7 +341,8 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             models: basicModels,
         });
 
-        if (pendingSubscriptions && pendingSubscriptions.length > 0) {
+        // A checkout for the other billing period can never activate: it must not block this.
+        if (pendingSubscriptions?.some((pending) => !isPaidPeriodSwitch(currentSubscription, pending))) {
             return {
                 err: true,
                 message:
@@ -362,7 +384,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         // partial unique index (tenantId, parent_id | status "scheduled")
         // makes a concurrent second insert fail; it then reuses the winner.
         const write = await writeScheduledDowngrade({
-            existingId: scheduledSubscriptions?.[0]?._id.toString(),
+            existingId: scheduledSubscription?._id.toString(),
             scheduledData,
             systemTenantId,
             userTenantId,
@@ -409,7 +431,8 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         models: basicModels,
     });
 
-    if (!merchantAccounts || merchantAccounts.length === 0) {
+    const merchantAccount = merchantAccounts?.[0];
+    if (!merchantAccount) {
         return {
             err: true,
             message:
@@ -417,7 +440,6 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         };
     }
 
-    const merchantAccount = merchantAccounts[0];
     const providerName = merchantAccount.provider;
 
     // EARLY GUARD: Reject currency mismatches before any DB write.
@@ -457,6 +479,9 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             message: "Your account has no email address. Add one before subscribing to a plan.",
         };
     }
+
+    // Before any write or provider call: its charges could not be recorded idempotently.
+    await requirePaymentIndexes();
 
     // DEDUPLICATION: Check for existing pending subscriptions
     const existingSession = await findOrReturnExistingPaymentSession(
@@ -637,6 +662,14 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
 
         approvalUrl = subscriptionData.approvalUrl;
 
+        // Stored on the row before anything else: the checkout session expires,
+        // and without this id the subscription can't be cancelled at the provider.
+        await storeProviderSubscriptionId(subscription._id.toString(), systemTenantId, {
+            provider: providerName,
+            id: subscriptionData.subscriptionId,
+            merchantAccountId: merchantAccount._id,
+        });
+
         const checkoutAmount =
             isUpgrade && currentSubscription && proration
                 ? proration.proratedAmount
@@ -697,7 +730,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
     let message =
         "Subscription initiated. Please complete payment to activate your new plan.";
     const responseData: SubscriptionResponseData = {
-        subscriptionId: subscriptionData.subscriptionId, // Provider subscription ID
+        subscriptionId: subscription._id.toString(), // our row; the provider's id stays on the server
         approvalUrl: approvalUrl,
         // prorationChargeUrl is set for MercadoPago upgrades only (Option B).
         // The frontend must redirect the customer to prorationChargeUrl FIRST
@@ -743,15 +776,13 @@ export const POST = apiHandler(
     {
         auth: {
             action: "update",
-            systemRoles: ["owner"],
+            // A workspace owner is an ordinary system user: the workspace
+            // permission below decides who may do this.
+            systemRoles: ["owner", "user"],
             requiredPermissions: ["subscriptions:update"],
             // Membership (and its permissions) must be checked against the
             // workspace the request acts on, not the user's first membership.
-            tenantIdFrom: (ctx) => {
-                const id = (ctx.body as { activeTenant?: { _id?: unknown } } | null)
-                    ?.activeTenant?._id;
-                return typeof id === "string" ? id : undefined;
-            },
+            tenantIdFrom: activeTenantIdFromBody,
         },
     },
 );

@@ -123,16 +123,16 @@ describe("seedDemo: happy path", () => {
         const results = await Promise.all(addItemToDb.mock.results.map((result) => result.value as Promise<SeedRow>));
         const [first, second] = results;
         const activities = addItemToDb.mock.calls.filter(([props]) => props.category === "acme_activities").map(([props]) => props.data);
-        expect(String(activities[0].itemId)).toBe(String(first._id));
-        expect(String(activities[1].itemId)).toBe(String(second._id));
+        expect(String(activities[0]!.itemId)).toBe(String(first!._id));
+        expect(String(activities[1]!.itemId)).toBe(String(second!._id));
     });
 
     it("looks rows up by { tenantId, ...matchOn } only (no other seed field)", async () => {
         const { deps, getDataFromDb } = makeDeps();
         await run(deps);
         const lookups = getDataFromDb.mock.calls.map(([props]) => props).filter((props) => props.category.startsWith("acme_"));
-        expect(lookups[0].data).toEqual({ name: "Sample item one", tenantId: TENANT_ID });
-        expect(lookups[3].data).toEqual({ title: "Call the client", tenantId: TENANT_ID });
+        expect(lookups[0]!.data).toEqual({ name: "Sample item one", tenantId: TENANT_ID });
+        expect(lookups[3]!.data).toEqual({ title: "Call the client", tenantId: TENANT_ID });
     });
 
     it("re-run creates nothing: created 0, skipped 5", async () => {
@@ -163,9 +163,9 @@ describe("seedDemo: happy path", () => {
 });
 
 describe("seedDemo: refusals write nothing", () => {
-    it("refuses a workspace of another industry (gyms workspace, acme seed)", async () => {
-        const { deps, addItemToDb } = makeDeps({ tenant: makeTenant({ industry: "gyms" }) });
-        await expect(run(deps)).rejects.toThrow(/belongs to industry "gyms"/);
+    it("refuses a workspace of another industry (kiosk workspace, acme seed)", async () => {
+        const { deps, addItemToDb } = makeDeps({ tenant: makeTenant({ industry: "kiosk" }) });
+        await expect(run(deps)).rejects.toThrow(/belongs to industry "kiosk"/);
         expect(addItemToDb).not.toHaveBeenCalled();
     });
 
@@ -241,7 +241,7 @@ describe("seedDemo: refusals write nothing", () => {
         expect(addItemToDb).not.toHaveBeenCalled();
     });
 
-    it.each(["../x", "Acme", "acme/../gyms", ""])("refuses key %j before importing any seed", async (industry) => {
+    it.each(["../x", "Acme", "acme/../kiosk", ""])("refuses key %j before importing any seed", async (industry) => {
         const { deps, loadSeed, getDataFromDb } = makeDeps();
         await expect(run(deps, { industry })).rejects.toThrow(/Invalid industry key/);
         expect(loadSeed).not.toHaveBeenCalled();

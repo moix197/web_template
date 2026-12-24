@@ -1,5 +1,5 @@
 /**
- * Parent-scoped registry grants (`fieldPermissions[cat].read = { tasks: ["*"] }`)
+ * Parent-scoped registry grants (`fieldPermissions[cat].read = { appointments: ["*"] }`)
  * cover only the children of one parent item. Runs the real orchestrator,
  * fetchers, guard, roles registry and configs (DB mocked) through both
  * /api/getData (fetchCategoryData) and /api/getBulkData (runBulkData).
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@moix197/db/server", () => ({
     getDataFromDb: vi.fn(async ({ category }: { category: string }) =>
-        category === "tasks" ? mocks.parentRows : [{ _id: `${category}-1` }],
+        category === "appointments" ? mocks.parentRows : [{ _id: `${category}-1` }],
     ),
     checkIfItemExistsOnDb: vi.fn(async () => ({ _id: "parent" })),
     getTenantsForUser: vi.fn(async () => []),
@@ -37,7 +37,7 @@ vi.mock("../app/api/global/data/systemCategories", () => ({ fetchSystemCategory:
 import { setAuthConfig } from "@moix197/auth/config";
 import { getDataFromDb, checkIfItemExistsOnDb } from "@moix197/db/server";
 import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
-import { industryRoleRegistry } from "@/data/roles/registry";
+import { exampleRoleRegistry as industryRoleRegistry } from "./exampleApp/roles";
 import { runBulkData } from "../app/api/getBulkData/route";
 import { fetchCategoryData } from "../app/api/getData/fetchers";
 import "../app/api/getData/route";
@@ -53,10 +53,10 @@ setAuthConfig({
 });
 
 const TENANT = "64b7f0c2a1b2c3d4e5f60718";
-const TASK = "64b7f0c2a1b2c3d4e5f60740";
-const OTHER_TASK = "64b7f0c2a1b2c3d4e5f60741";
+const APPOINTMENT = "64b7f0c2a1b2c3d4e5f60740";
+const OTHER_APPOINTMENT = "64b7f0c2a1b2c3d4e5f60741";
 
-function makeUserTenant(role: string, industry = "weddings"): AuthenticatedUserTenant {
+function makeUserTenant(role: string, industry = "workshop"): AuthenticatedUserTenant {
     return { _id: "64b7f0c2a1b2c3d4e5f60730", userId: "64b7f0c2a1b2c3d4e5f60731", role, tenantId: { _id: TENANT, industry } };
 }
 
@@ -85,36 +85,36 @@ function dbCalls(category: string): DbCall[] {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    mocks.parentRows = [{ _id: TASK }];
+    mocks.parentRows = [{ _id: APPOINTMENT }];
 });
 
-describe("parent-scoped comments (videographer/editor: comments.read { tasks: ['*'] })", () => {
-    it.each(["videographer", "editor"])("%s: parentCategory without parentItemId reads nothing", async (role) => {
-        const result = await readAs(role, "comments", { parentCategory: "tasks" });
+describe("parent-scoped comments (technician/apprentice: comments.read { appointments: ['*'] })", () => {
+    it.each(["technician", "apprentice"])("%s: parentCategory without parentItemId reads nothing", async (role) => {
+        const result = await readAs(role, "comments", { parentCategory: "appointments" });
         expect(result).toEqual(expect.objectContaining({ value: [], allowed: false }));
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 
     it("same through /api/getBulkData", async () => {
         const { result } = await runBulkData(
-            { requests: [{ category: "comments", parentCategory: "tasks" }], activeTenantId: TENANT },
+            { requests: [{ category: "comments", parentCategory: "appointments" }], activeTenantId: TENANT },
             { id: "u1", role: "user" },
-            makeUserTenant("videographer"),
+            makeUserTenant("technician"),
         );
         expect(result.results.comments).toEqual({ value: [], allowed: false });
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 
-    it.each(["not-an-id", "", `${TASK}x`])("rejects a non-ObjectId parentItemId %j", async (parentItemId) => {
-        const result = await readAs("editor", "comments", { parentCategory: "tasks", parentItemId });
+    it.each(["not-an-id", "", `${APPOINTMENT}x`])("rejects a non-ObjectId parentItemId %j", async (parentItemId) => {
+        const result = await readAs("apprentice", "comments", { parentCategory: "appointments", parentItemId });
         expect(result.allowed).toBe(false);
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 
-    it.each(["__proto__", "constructor", "toString", "weddings", "TASKS", " tasks"])(
+    it.each(["__proto__", "constructor", "toString", "inspections", "APPOINTMENTS", " appointments"])(
         "rejects parentCategory %j without throwing",
         async (parentCategory) => {
-            const result = await readAs("editor", "comments", { parentCategory, parentItemId: TASK });
+            const result = await readAs("apprentice", "comments", { parentCategory, parentItemId: APPOINTMENT });
             expect(result.allowed).toBe(false);
             expect(dbCalls("comments")).toEqual([]);
         },
@@ -122,45 +122,45 @@ describe("parent-scoped comments (videographer/editor: comments.read { tasks: ['
 
     it("denies when the caller cannot read the parent item (other member's / foreign / missing)", async () => {
         mocks.parentRows = [];
-        const result = await readAs("videographer", "comments", { parentCategory: "tasks", parentItemId: TASK });
+        const result = await readAs("technician", "comments", { parentCategory: "appointments", parentItemId: APPOINTMENT });
         expect(result).toEqual(expect.objectContaining({ value: [], allowed: false }));
         expect(dbCalls("comments")).toEqual([]);
     });
 
     it("checks the parent through the normal read path (tenant, id, visibility)", async () => {
-        await readAs("videographer", "comments", { parentCategory: "tasks", parentItemId: TASK });
-        const [parentQuery] = dbCalls("tasks");
-        expect(parentQuery.data).toEqual(expect.objectContaining({ _id: TASK, tenantId: TENANT }));
-        expect(parentQuery.visibilityContext).toEqual(expect.objectContaining({ tenantId: TENANT, userRole: "videographer" }));
-        expect((parentQuery.visibilityContext as { isTenantOwner?: boolean }).isTenantOwner).toBeFalsy();
+        await readAs("technician", "comments", { parentCategory: "appointments", parentItemId: APPOINTMENT });
+        const [parentQuery] = dbCalls("appointments");
+        expect(parentQuery!.data).toEqual(expect.objectContaining({ _id: APPOINTMENT, tenantId: TENANT }));
+        expect(parentQuery!.visibilityContext).toEqual(expect.objectContaining({ tenantId: TENANT, userRole: "technician" }));
+        expect((parentQuery!.visibilityContext as { isTenantOwner?: boolean }).isTenantOwner).toBeFalsy();
     });
 
     it("pins the child query to the verified parent; client filters cannot widen it", async () => {
-        const result = await readAs("videographer", "comments", {
-            parentCategory: "tasks",
-            parentItemId: TASK,
-            filters: JSON.stringify({ scopeId: OTHER_TASK, scope: "projects" }),
+        const result = await readAs("technician", "comments", {
+            parentCategory: "appointments",
+            parentItemId: APPOINTMENT,
+            filters: JSON.stringify({ scopeId: OTHER_APPOINTMENT, scope: "repairs" }),
         });
         expect(result.allowed).toBe(true);
         const [childQuery] = dbCalls("comments");
-        expect(childQuery.data).toEqual(
-            expect.objectContaining({ tenantId: TENANT, scope: "tasks", scopeId: TASK }),
+        expect(childQuery!.data).toEqual(
+            expect.objectContaining({ tenantId: TENANT, scope: "appointments", scopeId: APPOINTMENT }),
         );
     });
 
     it("leaves roles without a parent-scoped grant unchanged (admin reads comments unscoped)", async () => {
         const result = await readAs("admin", "comments");
         expect(result.allowed).toBe(true);
-        expect(dbCalls("tasks")).toEqual([]);
-        expect(dbCalls("comments")[0].data).not.toHaveProperty("scopeId");
+        expect(dbCalls("appointments")).toEqual([]);
+        expect(dbCalls("comments")[0]!.data).not.toHaveProperty("scopeId");
     });
 });
 
-describe("parent-scoped fileSystem (fileSystem.read { tasks: ['*'], weddings: [] })", () => {
+describe("parent-scoped fileSystem (fileSystem.read { appointments: ['*'], inspections: [] })", () => {
     it("parentCategory without parentItemId reads nothing (incl. legacy filter-level parent)", async () => {
-        const result = await readAs("editor", "fileSystem", {
-            parentCategory: "tasks",
-            filters: JSON.stringify({ parentCategory: "tasks", parentItemId: TASK }),
+        const result = await readAs("apprentice", "fileSystem", {
+            parentCategory: "appointments",
+            filters: JSON.stringify({ parentCategory: "appointments", parentItemId: APPOINTMENT }),
         });
         expect(result.allowed).toBe(false);
         expect(getDataFromDb).not.toHaveBeenCalled();
@@ -168,19 +168,19 @@ describe("parent-scoped fileSystem (fileSystem.read { tasks: ['*'], weddings: []
     });
 
     it("reads only files under the verified parent; the request-level parent beats filters", async () => {
-        const result = await readAs("editor", "fileSystem", {
-            parentCategory: "tasks",
-            parentItemId: TASK,
-            filters: JSON.stringify({ parentCategory: "tasks", parentItemId: OTHER_TASK }),
+        const result = await readAs("apprentice", "fileSystem", {
+            parentCategory: "appointments",
+            parentItemId: APPOINTMENT,
+            filters: JSON.stringify({ parentCategory: "appointments", parentItemId: OTHER_APPOINTMENT }),
         });
         expect(result.allowed).toBe(true);
         const [fileQuery] = dbCalls("fileSystems");
-        expect(fileQuery.data).toEqual({ tenantId: TENANT, isDirectory: false, rootName: TASK });
+        expect(fileQuery!.data).toEqual({ tenantId: TENANT, isDirectory: false, rootName: APPOINTMENT });
     });
 
     it("denies files of a parent the caller cannot read", async () => {
         mocks.parentRows = [];
-        const result = await readAs("videographer", "fileSystem", { parentCategory: "tasks", parentItemId: TASK });
+        const result = await readAs("technician", "fileSystem", { parentCategory: "appointments", parentItemId: APPOINTMENT });
         expect(result.allowed).toBe(false);
         expect(dbCalls("fileSystems")).toEqual([]);
     });
@@ -189,7 +189,7 @@ describe("parent-scoped fileSystem (fileSystem.read { tasks: ['*'], weddings: []
 describe("hostile category strings", () => {
     const HOSTILE = ["*", "plans:*", "__proto__", "constructor", " plans", "PLANS", "plans "];
 
-    it.each(HOSTILE)("getBulkData: %j is denied without a DB query (weddings owner)", async (category) => {
+    it.each(HOSTILE)("getBulkData: %j is denied without a DB query (workshop owner)", async (category) => {
         const { result } = await runBulkData(
             { requests: [{ category }], activeTenantId: TENANT },
             { id: "u1", role: "user" },
@@ -201,13 +201,13 @@ describe("hostile category strings", () => {
         expect(getDataFromDb).not.toHaveBeenCalled();
     });
 
-    it.each(HOSTILE)("getData route gate rejects %j for a videographer", async (category) => {
-        await expect(getDataGate(category, "videographer")).rejects.toThrow();
+    it.each(HOSTILE)("getData route gate rejects %j for a technician", async (category) => {
+        await expect(getDataGate(category, "technician")).rejects.toThrow();
     });
 
-    it("getData route gate still admits a held grant (videographer tasks:read)", async () => {
-        await expect(getDataGate("tasks", "videographer")).resolves.toEqual(
-            expect.objectContaining({ userTenant: expect.objectContaining({ role: "videographer" }) }),
+    it("getData route gate still admits a held grant (technician appointments:read)", async () => {
+        await expect(getDataGate("appointments", "technician")).resolves.toEqual(
+            expect.objectContaining({ userTenant: expect.objectContaining({ role: "technician" }) }),
         );
     });
 });

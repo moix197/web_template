@@ -8,6 +8,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { sendVerificationEmail } from "@moix197/mailer";
+import { brand } from "@moix197/product";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
 import crypto from "crypto";
@@ -15,9 +16,12 @@ import { isSafeRelativePath, normalizeEmail } from "@moix197/helpers";
 import {
     generateMagicLinkToken,
     hashMagicLinkToken,
+    resolveMagicLinkTtlMs,
 } from "@moix197/auth/src/server/magicLinkToken";
 import { consumeMagicLinkEmailBudget } from "@/lib/magicLinkRateLimit";
 import { durableIpRateLimit, noIpSiteWideLimit } from "@/lib/durableIpRateLimit";
+import { hashOtpCode } from "@/lib/otpCodeHash";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import { parseRequestBody } from "@/lib/parseRequestBody";
 import { z } from "zod";
 
@@ -57,6 +61,13 @@ async function sendMagicLink(req: Request) {
         return successResponse;
     }
 
+    // Same check as verify-otp, which needs this secret to compare the code.
+    const secret = getSessionSecret();
+    if (!secret) {
+        console.error("[send-magic-link] no session secret (AUTH_SECRET/NEXTAUTH_SECRET/APP_SECRET)");
+        throw new UserFacingError({ key: "errors.serverConfigError", statusCode: 500 });
+    }
+
     // Only the hash is stored; the raw token travels in the email link, so a
     // leaked verificationTokens collection can't be replayed as login links.
     const token = generateMagicLinkToken();
@@ -72,13 +83,13 @@ async function sendMagicLink(req: Request) {
     // must not invalidate the link the owner already received. They expire
     // with their TTL; the per-email ceiling bounds how many are issued, and
     // verify-otp only checks the newest one's OTP.
-    // Store token in database with OTP code
+    // Only hashes of the token and the code are stored.
     await addItemToDb({
         category: "verificationTokens",
         data: {
             identifier: email,
             token: tokenHash,
-            otpCode: otpCode,
+            otpCode: hashOtpCode(email, otpCode, secret),
             failedOtpAttempts: 0,
             createdAt: new Date(),
         },
@@ -101,7 +112,8 @@ async function sendMagicLink(req: Request) {
         to: email,
         magicLink: magicLink,
         otpCode: otpCode,
-        appName: process.env.SYSTEM_TENANT_NAME || "Timioo",
+        expiresInMinutes: resolveMagicLinkTtlMs() / 60_000,
+        appName: process.env.SYSTEM_TENANT_NAME || brand.name,
     });
 
     return successResponse;

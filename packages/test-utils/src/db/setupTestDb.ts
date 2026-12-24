@@ -1,12 +1,6 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-
-/**
- * mongod binary every suite runs against. mongodb-memory-server 12 defaults to
- * 8.x; pinning the 7.0 line keeps tests on production's server major
- * (`mongo:7.0` in docker-compose) and reuses the already-cached binary.
- */
-const TEST_MONGOD_VERSION = "7.0.24";
+import { TEST_MONGOD_VERSION } from "./mongodVersion";
 
 /**
  * Handle returned by {@link setupTestDb}. Pass it to {@link teardownTestDb}

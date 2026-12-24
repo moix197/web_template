@@ -16,7 +16,7 @@ import { cleanupDuplicateActiveSubscriptions } from "../helpers/subscriptionLife
 import { expireAwaitingCheckoutSubscriptions } from "../helpers/paymentRequiredLapse";
 import { hasVerifiedPlatformPayment } from "../helpers/platformPaymentVerification";
 import { createRecurringInvoiceAndTransaction } from "../helpers/webhook";
-import type { SubscriptionDoc } from "../documents";
+import type { SubscriptionDoc, UpdateItemFromDb } from "../documents";
 import { createMemoryDb, type MemoryTables, type Row } from "./memoryDb";
 
 vi.mock("@moix197/i18n/server", () => ({ resolveTenantLanguage: () => "en" }));
@@ -133,8 +133,88 @@ describe("cancelSupersededProviderSubscriptions (cancel-superseded job)", () => 
         expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ALERT"), expect.any(Object));
     });
 
-    it("a subscription with no provider subscription (comped / manual) is cleared without a provider call", async () => {
+    it("a lost provider id stays flagged, alerts at once and is audited once", async () => {
         const { db, deps, provider } = setup({ subscriptions: [makeSub()], checkoutSessions: [] });
+
+        const first = await cancelSupersededProviderSubscriptions(deps);
+        await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + DAY));
+
+        expect(first).toMatchObject({ processed: 0, failed: 1 });
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+        expect(db.find("subscriptions", OLD)!.meta).toMatchObject({
+            pendingProviderCancel: { attempts: 2, lastError: expect.stringContaining("provider subscription id is not stored") },
+        });
+        expect(db.find("subscriptions", OLD)!.paypalCancelledAt).toBeNull();
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining("ALERT"), expect.any(Object));
+        expect(db.tables.auditLogs).toEqual([
+            expect.objectContaining({ action: "billing.subscription.provider_id_missing", targetId: OLD, targetTenantId: TENANT }),
+        ]);
+    });
+
+    it("a row an earlier release gave up on is cancelled once its id is recovered", async () => {
+        const givenUp = makeSub({ meta: { providerCancel: { at: daysFromNow(-9), code: "no_provider_subscription" } } });
+        const { db, deps, provider } = setup({ subscriptions: [givenUp], checkoutSessions: [] });
+        await cancelSupersededProviderSubscriptions(deps);
+        expect(provider.cancelSubscription).not.toHaveBeenCalled();
+
+        db.find("subscriptions", OLD)!.providerSubscription = { provider: "paypal", id: "I-BACK", merchantAccountId: MERCHANT };
+        await cancelSupersededProviderSubscriptions(deps);
+        await cancelSupersededProviderSubscriptions(deps);
+
+        expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-BACK", expect.any(String));
+        expect(db.find("subscriptions", OLD)!.paypalCancelledAt).toBeInstanceOf(Date);
+    });
+
+    it.each([
+        ["authorized", { authorizedAt: new Date() }, "failed"],
+        ["never authorized", {}, "processed"],
+    ] as const)("'not found' for an %s subscription counts as %s-only", async (_label, ref, outcome) => {
+        const cancel = vi.fn().mockRejectedValue(new Error("404 RESOURCE_NOT_FOUND"));
+        const sub = makeSub({ providerSubscription: { provider: "paypal", id: "I-X", merchantAccountId: MERCHANT, ...ref } });
+        const { deps } = setup({ subscriptions: [sub] }, cancel);
+        expect((await cancelSupersededProviderSubscriptions(deps))[outcome]).toBe(1);
+    });
+
+    it.each([
+        ["ACTIVE", "failed"],
+        ["CANCELLED", "processed"],
+        ["APPROVAL_PENDING", "processed"],
+    ] as const)("an 'invalid status' answer trusts the real status: %s", async (status, outcome) => {
+        const cancel = vi.fn().mockRejectedValue(new Error("422 SUBSCRIPTION_STATUS_INVALID"));
+        const { deps, provider } = setup({ subscriptions: [makeSub()] }, cancel);
+        provider.getSubscriptionDetails.mockResolvedValue({ status });
+        expect((await cancelSupersededProviderSubscriptions(deps))[outcome]).toBe(1);
+    });
+
+    it("a suspended plan is ended and cancelled once another plan is active, else left alone", async () => {
+        const suspended = makeSub({ status: "suspended", meta: {} });
+        const { db, deps, provider } = setup({ subscriptions: [suspended] });
+        await cancelSupersededProviderSubscriptions(deps);
+        expect(db.find("subscriptions", OLD)!.status).toBe("suspended");
+
+        await db.addItemToDb({ category: "subscriptions", data: makeSub({ _id: NEW, status: "active", meta: {} }), models: {} });
+        await cancelSupersededProviderSubscriptions(deps);
+        expect(db.find("subscriptions", OLD)).toMatchObject({ status: "cancelled", meta: { pendingProviderCancel: { reason: "replaced_while_suspended" } } });
+        await cancelSupersededProviderSubscriptions(deps, new Date(Date.now() + 3 * 60 * 1000));
+        expect(provider.cancelSubscription).toHaveBeenCalledTimes(1);
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-OLD", expect.any(String));
+    });
+
+    it("a suspended plan that can't be ended doesn't stop the other cancellations", async () => {
+        const suspended = makeSub({ _id: "0000000000000000000000b2", status: "suspended", meta: {} });
+        const { deps, provider } = setup({ subscriptions: [suspended, makeSub(), makeSub({ _id: NEW, status: "active", meta: {} })] });
+        const updateItemFromDb: UpdateItemFromDb = (options) =>
+            options.id === suspended._id ? Promise.reject(new Error("db down")) : deps.updateItemFromDb(options);
+
+        const result = await cancelSupersededProviderSubscriptions({ ...deps, updateItemFromDb });
+
+        expect(result).toMatchObject({ processed: 1, failed: 1, errors: [{ subscriptionId: suspended._id, error: "db down" }] });
+        expect(provider.cancelSubscription).toHaveBeenCalledWith("I-OLD", expect.any(String));
+    });
+
+    it("a free subscription never had one: cleared without a provider call", async () => {
+        const { db, deps, provider } = setup({ subscriptions: [makeSub({ price: 0 })], checkoutSessions: [] });
 
         await cancelSupersededProviderSubscriptions(deps);
 
@@ -200,8 +280,8 @@ describe("proration rules", () => {
                 deps,
             );
 
-        expect((await charge("SALE-P1")).invoice.status).toBe("paid");
-        expect((await charge("SALE-P2")).invoice.status).toBe("pending");
+        expect((await charge("SALE-P1")).invoice!.status).toBe("paid");
+        expect((await charge("SALE-P2")).invoice!.status).toBe("pending");
     });
 
     it("a PayPal proration (first cycle of the approved PayPal subscription) can activate", async () => {

@@ -18,7 +18,7 @@ vi.mock("@moix197/notifications", () => ({
 import { useBillingAdmin, useTenantSearch } from "@/hooks/useBillingAdmin";
 
 const makeOverview = (tenantId = TENANT) => ({
-    tenant: { _id: tenantId, tenantId, name: "Studio", slug: "studio", status: "paused", industry: "weddings", createdAt: null },
+    tenant: { _id: tenantId, tenantId, name: "Studio", slug: "studio", status: "paused", industry: "workshop", createdAt: null },
     subscriptions: [],
     invoices: { value: [], hasMore: true, limit: 20, offset: 0 },
 });

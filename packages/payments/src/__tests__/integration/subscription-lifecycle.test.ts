@@ -90,7 +90,7 @@ async function seedTenantWithSubscription(opts: SeedSubscriptionOptions = {}) {
         _id: tenantId,
         name: `Tenant ${tenantId.toString().slice(-4)}`,
         slug: `tenant-${tenantId.toString().slice(-8)}`,
-        industry: "weddings",
+        industry: "system",
         plan: "paid",
         status: opts.tenantStatus ?? "paused",
     });
@@ -376,8 +376,8 @@ describe("Subscription lifecycle (integration)", () => {
             // Recurring invoice was created and is paid
             const invoices = await InvoiceModel.find({ tenantId: seed.tenantId, kind: "recurring" }).lean();
             expect(invoices).toHaveLength(1);
-            expect(invoices[0].status).toBe("paid");
-            expect(invoices[0].subscriptionId!.toString()).toBe(seed.subscription._id.toString());
+            expect(invoices[0]!.status).toBe("paid");
+            expect(invoices[0]!.subscriptionId!.toString()).toBe(seed.subscription._id.toString());
 
             // Transaction was created with the sale id and is paid
             const txns = await TransactionModel.find({ tenantId: seed.tenantId }).lean();

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getByPath } from "@moix197/helpers";
+import { isPaidPeriodSwitch } from "@moix197/helpers/src/billingPeriod";
 import { toRenderableNode } from "../../../utils/pathValue";
 import type { IdLike } from "@moix197/helpers";
 import type {
@@ -65,6 +66,14 @@ function getPendingSubscriptionByPlanId(
     });
 }
 
+/** Open checkouts that can still be paid: not those the server refuses because they change the billing period. */
+export function getPayablePendingSubscriptions(
+    activeSubscription: SubscriptionRecord | null | undefined,
+    pendingSubscriptions: SubscriptionRecord[] | undefined
+): SubscriptionRecord[] {
+    return (pendingSubscriptions ?? []).filter((sub) => !isPaidPeriodSwitch(activeSubscription, sub));
+}
+
 /**
  * Determines the core state type for an item
  */
@@ -96,6 +105,11 @@ function determineItemState(
         return { type: "scheduled" };
     }
 
+    // The server refuses monthly <-> yearly, also for a checkout still open
+    if (isPaidPeriodSwitch(activeSubscription, item)) {
+        return { type: "period_switch_blocked" };
+    }
+
     // Check for pending payment
     const pendingSubscription = getPendingSubscriptionByPlanId(
         item._id,
@@ -123,8 +137,7 @@ function determineItemState(
     // Check if downgrade is blocked (has pending payments)
     const isDowngradeBlocked =
         isDowngradeAction &&
-        pendingSubscriptions &&
-        pendingSubscriptions.length > 0;
+        getPayablePendingSubscriptions(activeSubscription, pendingSubscriptions).length > 0;
     if (isDowngradeBlocked) {
         return { type: "downgrade_blocked" };
     }
@@ -302,6 +315,15 @@ function getButtonState(
         case "downgrade_blocked":
             return {
                 text: "Complete Pending Payment First",
+                disabled: true,
+                className: "",
+                requiresConfirmation: false,
+            };
+
+        case "period_switch_blocked":
+            return {
+                // The card shows the translated text (uiStrings.planPicker)
+                text: undefined,
                 disabled: true,
                 className: "",
                 requiresConfirmation: false,

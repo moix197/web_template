@@ -34,7 +34,7 @@ const SUCCESS_KEYS = [
 
 // Provide all possible interpolation args so no key returns a raw placeholder
 const ALL_ARGS = {
-    category: "weddings",
+    category: "repairs",
     count: 5,
     workspaceName: "My Workspace",
     planName: "Pro Plan",
@@ -126,8 +126,8 @@ describe("Phase 5 success namespace — no key returns undefined", () => {
 
 describe("Phase 5 success namespace — interpolation smoke tests", () => {
     it("success.itemUpdated ES contains category arg", () => {
-        const result = serverT("success.itemUpdated", { category: "weddings" }, "es");
-        expect(result).toContain("weddings");
+        const result = serverT("success.itemUpdated", { category: "repairs" }, "es");
+        expect(result).toContain("repairs");
         expect(result).not.toContain("{{category}}");
     });
 

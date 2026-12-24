@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { gmail as gmailApi } from "./gmailApi";
 import type { OAuthTokens, TokenRefreshResult } from "../../config";
 import { getEmailIntegrationsConfig } from "../../config";
 import { buildGmailOAuth2Client } from "./client";
@@ -82,7 +82,7 @@ export async function revokeToken(accessToken: string): Promise<void> {
 export async function getConnectedEmail(accessToken: string): Promise<string> {
     const oauth2Client = buildGmailOAuth2Client();
     oauth2Client.setCredentials({ access_token: accessToken });
-    const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+    const gmail = gmailApi({ version: "v1", auth: oauth2Client });
     const profile = await gmail.users.getProfile({ userId: "me" });
     return profile.data.emailAddress ?? "";
 }

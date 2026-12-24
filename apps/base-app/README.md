@@ -1,6 +1,6 @@
 # base-app
 
-The Next.js application that serves the Timioo dashboard and public landing.
+The Next.js application that serves the dashboard and public landing.
 
 ## PWA / Installable App
 
@@ -10,20 +10,20 @@ The Next.js application that serves the Timioo dashboard and public landing.
 
 | Piece | Where | Purpose |
 |---|---|---|
-| Web app manifest | `src/app/manifest.ts` | Next.js `MetadataRoute.Manifest`; defines name, icons, `display: "standalone"`, theme/background colors, `id: "/"` |
-| Icons | `public/icons/` | `icon-192.png`, `icon-192-maskable.png`, `icon-512.png`, `icon-512-maskable.png`, `apple-touch-icon.png` (180×180, opaque) |
-| Favicon | `public/favicon.ico` | Multi-res 16/32/48 |
+| Web app manifest | `src/app/manifest.ts` | Next.js `MetadataRoute.Manifest`; defines icons, `display: "standalone"`, `id: "/"`; name and colours come from `packages/product/brand.ts` |
+| Icons | `public/product/icons/` (served at `/icons/`) | `icon-192.png`, `icon-192-maskable.png`, `icon-512.png`, `icon-512-maskable.png`, `apple-touch-icon.png` (180×180, opaque) |
+| Favicon | `public/product/favicon.ico` (served at `/favicon.ico`) | Multi-res 16/32/48 |
 | Viewport + theme-color | `src/app/layout.tsx` | Next.js `viewport` export (replaces any manual `<meta viewport>`) |
-| iOS-specific meta tags | `src/data/general.ts` under `metaData.other` | `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style`, `apple-mobile-web-app-title` — iOS ignores most of the manifest, so these are required for standalone launch on iPhone/iPad |
-| Apple touch icon | `src/data/general.ts` under `metaData.icons.apple` | Next.js emits `<link rel="apple-touch-icon">` automatically — do not hardcode the tag in JSX |
+| iOS-specific meta tags | `src/app/layout.tsx` under `metadata.other` | `apple-mobile-web-app-capable`, `apple-mobile-web-app-status-bar-style`, `apple-mobile-web-app-title` — iOS ignores most of the manifest, so these are required for standalone launch on iPhone/iPad |
+| Apple touch icon | `src/app/layout.tsx` under `metadata.icons.apple` | Next.js emits `<link rel="apple-touch-icon">` automatically — do not hardcode the tag in JSX |
 | Install UX | `src/components/PwaInstallBanner.tsx` + `src/hooks/usePwaInstallPrompt.ts` | Dismissible in-app banner with per-tenant dismissal. Chrome/Edge: triggers native install prompt. iOS: renders a "tap Share → Add to Home Screen" hint. |
 
 ### Regenerating icons
 
-The current icons are a placeholder (teal `#1EE5C2` square with a white "T" monogram). Source SVG is at `public/icons/source.svg`. To regenerate after swapping in a real logo:
+The current icons are a placeholder (teal `#1EE5C2` square with a white "T" monogram). Source SVG is at `public/product/icons/source.svg`. To regenerate after swapping in a real logo:
 
 ```bash
-npx pwa-asset-generator apps/base-app/public/icons/source.svg apps/base-app/public/icons/ \
+npx pwa-asset-generator apps/base-app/public/product/icons/source.svg apps/base-app/public/product/icons/ \
   --icon-only \
   --background "#1EE5C2"
 ```
@@ -32,7 +32,7 @@ Rename the generated files to match the names in `src/app/manifest.ts`, and keep
 
 ### Known limitation — shared origin, one install identity
 
-Tenants are path-based (`/dashboard/[tenantSlug]/...`) on a single origin. The manifest has `scope: "/"` and the OS-level app name is always "Timioo" regardless of which tenant the user installed from. Per-tenant branded installs (different home-screen name/icon per tenant) would require subdomains and are out of scope.
+Tenants are path-based (`/dashboard/[tenantSlug]/...`) on a single origin. The manifest has `scope: "/"` and the OS-level app name is always the name in `packages/product/brand.ts`, regardless of which tenant the user installed from. Per-tenant branded installs (different home-screen name/icon per tenant) would require subdomains and are out of scope.
 
 iOS pins the launch URL at install time — a user who installs while on `/dashboard/acme/calendar` will relaunch to that URL. If the session expired, they'll hit the login screen; this is standard behavior.
 
@@ -163,7 +163,7 @@ Per-industry feature flags gate API routes (`featureGateMiddleware` in `src/lib/
 - Rollout rule: a rule may be an ERROR only if the variable's absence already breaks startup or sign-in today (Mongo URI, `DB_NAME`, session secret, no mail transport and no Google sign-in, malformed system ids). Everything else warns.
 - `npm run env:check` (from `apps/base-app`) prints the same report and exits 1 on errors. `NODE_ENV=production` decides which issues are errors.
 - Layout: `schema.ts` (`validateEnv`, `envRules`, `getEnvMode`), `ruleKit.ts` (types and helpers, re-exported by `schema.ts`), `report.ts` (`formatEnvReport`, `runEnvCheck`), `rules/` (rule sets), `flags.ts` (see below).
-- Add a rule: create `rules/<name>.ts` exporting rules built with `defineEnvRule`; add them to `envRules` in `schema.ts`. Use `prodError` (alias `errorIfBreaksToday`) only for conditions that already break startup or sign-in today. Never put a value in a message.
+- The app's own rules are `envRules` in `packages/product/server.ts` (`rules/product.ts` turns them into checks that run after core's; they cannot switch one off). For a core rule: create `rules/<name>.ts` exporting rules built with `defineEnvRule`; add them to `envRules` in `schema.ts`. Use `prodError` (alias `errorIfBreaksToday`) only for conditions that already break startup or sign-in today. Never put a value in a message.
 - `flags.ts`: `SYSTEM_IDS_REQUIRED` (owned by `first-boot-setup`, now `false`) and `DERIVED_SECRETS_AVAILABLE` (owned by `app-secret`, now `true`). Rules read them through `EnvContext.flags`.
 
 ---

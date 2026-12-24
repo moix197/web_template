@@ -93,6 +93,7 @@ export function buildMembershipOperations(
                         sourceCategory,
                         sourceId: sourceDoc._id,
                         operation,
+                        // Unchecked: mirrorFields is typed string[] in the (deprecated) config.
                         membershipType: field as "assignees" | "owner" | "createdBy",
                         users
                     });
@@ -164,6 +165,7 @@ export async function buildIndirectMembershipOperations(
                                 sourceCategory,
                                 sourceId: sourceDoc._id,
                                 operation,
+                                // Unchecked: mirrorFields is typed string[] in the (deprecated) config.
                                 membershipType: field as "assignees" | "owner" | "createdBy",
                                 users
                             });
@@ -226,6 +228,7 @@ export async function buildRemovalOperationsForUpdate(
                     sourceCategory,
                     sourceId: oldDoc._id,
                     operation: "remove",
+                    // Unchecked: triggers is typed string[] in the (deprecated) config.
                     membershipType: triggerField as "assignees" | "owner" | "createdBy",
                     users: removedUserIds
                 });
@@ -252,6 +255,7 @@ export async function buildRemovalOperationsForUpdate(
                             sourceCategory,
                             sourceId: oldDoc._id,
                             operation: "remove",
+                            // Unchecked: triggers is typed string[] in the (deprecated) config.
                             membershipType: triggerField as "assignees" | "owner" | "createdBy",
                             users: removedUserIds
                         });
