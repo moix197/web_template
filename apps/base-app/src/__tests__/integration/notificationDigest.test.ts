@@ -241,7 +241,7 @@ describe("at most one summary per person and day", () => {
         it("the next day's run leaves alone a summary that is still being sent", async () => {
             vi.setSystemTime(NIGHT);
             const { user } = await makeReader();
-            let finishSend = (_result: object) => {};
+            let finishSend: (result: object) => void = () => {};
             sendMail.mockImplementationOnce(() => new Promise((resolve) => (finishSend = resolve)));
             const slowRun = trigger();
             await vi.waitFor(() => expect(sendMail).toHaveBeenCalledOnce());
