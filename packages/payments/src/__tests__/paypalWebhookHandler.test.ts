@@ -400,11 +400,12 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
     // 1. getDataFromDb invoices (handler)
     // 2. getDataFromDb invoices (processPaymentWebhook)
     // 3. getDataFromDb transactions (idempotency check)
-    // 4. getDataFromDb transactions (determineInvoiceStatus — check for other paid/pending)
+    // 4. getDataFromDb checkoutSessions (the declined order's session is closed)
     //
     // Writes:
     // 1. addItemToDb transaction (with "failed" status)
-    // 2. updateItemFromDb invoice (status → "void" if no other paid/pending transactions)
+    // 2. updateItemFromDb invoice (transaction link; it stays "pending" and payable)
+    // 3. updateItemFromDb checkoutSession → "canceled"
 
     const mockInvoice = makeMockInvoice();
     const mockDeniedTransaction = makeMockTransaction({
@@ -413,7 +414,7 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
         status: "failed",
     });
 
-    it("creates failed transaction and voids invoice when no other transactions exist", async () => {
+    it("creates a failed transaction, keeps the invoice payable and closes the used-up order", async () => {
         const { response, mocks } = await runWebhookHandler(
             "payment-capture-denied",
             {
@@ -421,14 +422,14 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
                     [mockInvoice],  // 1. handler: fetch invoice
                     [mockInvoice],  // 2. processPaymentWebhook: validate invoice
                     [],             // 3. no existing transaction
-                    [],             // 4. no other paid/pending transactions → void
+                    [{ _id: "session-001", status: "pending" }], // 4. the declined order's session
                 ],
                 addReturn: mockDeniedTransaction,
             },
         );
 
         expect(response.status).toBe("processed");
-        expect(response.invoiceStatus).toBe("void");
+        expect(response.invoiceStatus).toBe("pending");
 
         // Transaction created with failed status
         expect(mocks.addItemToDb).toHaveBeenCalledWith(
@@ -443,45 +444,12 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
             }),
         );
 
-        // Invoice voided
-        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({
-                category: "invoices",
-                data: expect.objectContaining({
-                    status: "void",
-                }),
-            }),
-        );
-
-        // No checkoutSession update (only happens on "paid")
         expect(mocks.updateItemFromDb).not.toHaveBeenCalledWith(
-            expect.objectContaining({
-                category: "checkoutSessions",
-            }),
+            expect.objectContaining({ category: "invoices", data: expect.objectContaining({ status: "void" }) }),
         );
-    });
-
-    it("keeps invoice pending when other paid/pending transactions exist", async () => {
-        const existingPaidTransaction = makeMockTransaction({
-            _id: "txn-existing-paid",
-            status: "paid",
-        });
-
-        const { response } = await runWebhookHandler(
-            "payment-capture-denied",
-            {
-                getSequence: [
-                    [mockInvoice],                  // 1. handler
-                    [mockInvoice],                  // 2. processPaymentWebhook
-                    [],                             // 3. no existing for this capture
-                    [existingPaidTransaction],      // 4. another paid transaction exists → pending
-                ],
-                addReturn: mockDeniedTransaction,
-            },
+        expect(mocks.updateItemFromDb).toHaveBeenCalledWith(
+            expect.objectContaining({ category: "checkoutSessions", id: "session-001", data: { status: "canceled" } }),
         );
-
-        expect(response.status).toBe("processed");
-        expect(response.invoiceStatus).toBe("pending");
     });
 
     it("is idempotent — replay updates existing transaction instead of creating", async () => {
@@ -492,7 +460,7 @@ describe("PAYMENT.CAPTURE.DENIED", () => {
                     [mockInvoice],              // 1. handler
                     [mockInvoice],              // 2. processPaymentWebhook
                     [mockDeniedTransaction],    // 3. existing transaction found
-                    [],                         // 4. determineInvoiceStatus
+                    [],                         // 4. no pending checkout session
                 ],
             },
         );
@@ -1422,7 +1390,7 @@ describe("Replay stress: capture events (5 runs each)", () => {
                         [invoice],      // handler: fetch invoice
                         [invoice],      // processPaymentWebhook: validate
                         [existingTxn],  // existing transaction found
-                        [],             // determineInvoiceStatus
+                        [],             // no pending checkout session
                     ],
                 },
             );

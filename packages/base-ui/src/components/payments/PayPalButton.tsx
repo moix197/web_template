@@ -114,6 +114,7 @@ export function PayPalButton({
     // createOrder handler for PayPal (one-time payments)
     const createOrder: PayPalButtonsComponentProps["createOrder"] =
         async () => {
+            setError(null);
             try {
                 if (mode === "subscription") {
                     // For subscriptions, we need to create subscription and get approval URL
@@ -160,6 +161,7 @@ export function PayPalButton({
     // createSubscription handler for PayPal (subscription payments)
     const createSubscription: PayPalButtonsComponentProps["createSubscription"] =
         async () => {
+            setError(null);
             try {
                 console.log("Creating subscription...");
                 console.log("planId (newPlanId):", planId);
@@ -228,7 +230,9 @@ export function PayPalButton({
     // onApprove handler (handles both one-time and subscription approvals)
     const handleApprove: PayPalButtonsComponentProps["onApprove"] = async (
         data,
+        actions,
     ) => {
+        setError(null);
         try {
             if (mode === "subscription") {
                 // For subscriptions, approval happens via webhook
@@ -253,6 +257,11 @@ export function PayPalButton({
                     readPropertyStrict(result, "err") ||
                     !readProperty(result, "data")
                 ) {
+                    // Declined: PayPal lets the buyer choose another way to pay for this order.
+                    if (readProperty(readProperty(result, "data"), "retry") === "same_order") {
+                        setError(failureMessage(result, "Failed to capture payment"));
+                        return actions.restart();
+                    }
                     throw new Error(
                         failureMessage(result, "Failed to capture payment"),
                     );
@@ -289,18 +298,14 @@ export function PayPalButton({
         }
     };
 
-    if (error) {
-        return (
-            <div className={className}>
-                <SolidButton disabled className="!bg-red-600">
-                    {error}
-                </SolidButton>
-            </div>
-        );
-    }
-
+    // The buttons stay: after a failure the buyer can try again.
     return (
         <div className={className}>
+            {error && (
+                <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+                    {error}
+                </p>
+            )}
             <PayPalButtonsWrapper
                 mode={mode}
                 createOrder={createOrder}

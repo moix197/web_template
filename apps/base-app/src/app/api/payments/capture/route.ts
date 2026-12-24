@@ -28,8 +28,19 @@ interface CaptureResponse {
         transactionId: string;
         invoiceStatus: string;
         captureId: string;
-    };
+    } | PaymentRetry;
 }
+
+/** After a decline: approve the same order again with another way to pay, or start a new checkout. */
+interface PaymentRetry {
+    retry: "same_order" | "new_order";
+}
+
+const declined = (retry: PaymentRetry["retry"]): CaptureResponse => ({
+    err: true,
+    message: "The payment was not completed. You have not paid this invoice. You can try again or choose another way to pay.",
+    data: { retry },
+});
 
 /** Client of a merchant account of the tenant (also one disconnected since: its captures can still be looked up). */
 async function resolveTenantProvider(tenantId: string, provider: CheckoutSessionDoc["provider"], merchantAccountId: string) {
@@ -50,7 +61,7 @@ function toResponse(outcome: CaptureOutcome): CaptureResponse {
         case "settled":
             return { err: true, message: "This invoice is already settled. You were not charged again." };
         case "rejected":
-            return { err: true, message: "The payment was not completed. You have not paid this invoice." };
+            return declined(outcome.sameOrderCanRetry ? "same_order" : "new_order");
         case "unconfirmed":
             return {
                 err: true,
@@ -58,9 +69,7 @@ function toResponse(outcome: CaptureOutcome): CaptureResponse {
             };
         case "recorded": {
             const { capture, result } = outcome;
-            if (capture.status === "failed") {
-                return { err: true, message: "The payment was not completed. You have not paid this invoice." };
-            }
+            if (capture.status === "failed") return declined("new_order");
             return {
                 message:
                     result.invoiceStatus === "paid"
@@ -167,6 +176,16 @@ async function captureCheckout(): Promise<CaptureResponse> {
             resolveProvider: (account) => resolveTenantProvider(tenantId, account.provider, String(account.merchantAccountId)),
         },
     });
+    // An order refused for good must not be handed out again by the checkout route.
+    if (outcome.state === "rejected" && !outcome.sameOrderCanRetry) {
+        await updateItemFromDb({
+            category: "checkoutSessions",
+            id: checkoutSession._id.toString(),
+            data: { status: "canceled" },
+            filterValues: { tenantId, status: "pending" },
+            models: basicModels,
+        });
+    }
     return toResponse(outcome);
 }
 
