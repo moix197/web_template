@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
     LoadingCont,
     SolidButton,
@@ -130,7 +130,9 @@ function ArrayList({
     );
     const [isLoading, setIsLoading] = useState(false);
     //TODO REMOVE DASHBOARD DATA CONTEXT FROM HERE
-    const { config: contextConfig, removeItemFromFrontData } = useContext(DashboardDataContext);
+    const { config: contextConfig, removeItemFromFrontData, clearCategoryCache } =
+        useContext(DashboardDataContext);
+    const isRowChanged = useRef(false);
     const config: DashboardConfigMap = contextConfig;
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
@@ -279,6 +281,13 @@ function ArrayList({
                 itemId: updatedItem._id,
             });
         }
+    }
+
+    /** Without live updates nothing else shows the change. Not before: reading again could close the open form. */
+    function closeDrawer() {
+        setDrawerValues({});
+        if (isRowChanged.current) clearCategoryCache(category);
+        isRowChanged.current = false;
     }
 
     // Related rows of a category to keep have no working delete.
@@ -690,7 +699,7 @@ function ArrayList({
                         item={
                             drawerValues[sectionKey]?.activeItemValues
                         }
-                        resetValues={() => setDrawerValues({})}
+                        resetValues={closeDrawer}
                         cb={async (options: UpdateCbOptions) => {
                             const slot = drawerValues[sectionKey];
                             if (slot === undefined) {
@@ -700,7 +709,7 @@ function ArrayList({
                             }
                             const activeIndex = slot.activeItemIndex;
 
-                            return await updateCb({
+                            const result = await updateCb({
                                 ...options,
                                 category,
                                 itemId: isRelated
@@ -714,6 +723,8 @@ function ArrayList({
                                     : readProperty(componentValues, "_id"),
                                 activeIndex,
                             });
+                            if (isRelated && !readProperty(result, "err")) isRowChanged.current = true;
+                            return result;
                         }}
                     ></FormDrawer>
                 )}

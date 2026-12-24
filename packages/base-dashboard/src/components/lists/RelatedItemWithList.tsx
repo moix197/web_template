@@ -112,7 +112,6 @@ interface RelatedItemWithListProps {
     relatedItem: RelatedSectionWithValues;
     /** Id of the parent record (`undefined` while none is loaded). */
     parentId: string | undefined;
-    reloadData?: () => void;
     activeTenantId: string;
     tenantSlug: string;
     isLoading?: boolean;
@@ -137,7 +136,6 @@ function RelatedItemWithList({
     itemId,
     relatedItem,
     parentId,
-    reloadData,
     activeTenantId,
     tenantSlug,
     itemUrl,
@@ -252,7 +250,6 @@ function RelatedItemWithList({
 
         const result = await postCall("/api/create", postItem);
         showNotification(notificationFromResponse(result));
-        //reloadData();
     }
 
     // Show skeleton while loading
@@ -330,7 +327,7 @@ function RelatedItemWithList({
             relatedItemData={foreignRows}
             relatedItem={foreignSection}
             activeTenantId={activeTenantId}
-            reloadData={reloadData}
+            reloadData={() => clearCategoryCache(category)}
         />
     ) : relatedItem?.customComponent === "CommentList" ? (
         <CommentList
