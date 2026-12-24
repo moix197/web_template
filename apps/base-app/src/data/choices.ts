@@ -26,3 +26,28 @@ export const ADDON_UNIT_OPTIONS = [
     { value: "month", name: { en: "Monthly", es: "Mensual" } },
     { value: "year", name: { en: "Annual", es: "Anual" } },
 ] as const;
+
+/** How a plan is charged: per month or year renews, the rest is paid once. */
+export const PLAN_INTERVAL_OPTIONS = [
+    { value: "once", name: { en: "Once", es: "Una vez" } },
+    { value: "unit", name: { en: "Unit", es: "Unidad" } },
+    { value: "hour", name: { en: "Hour", es: "Hora" } },
+    { value: "month", name: { en: "monthly", es: "mensual" } },
+    { value: "year", name: { en: "annual", es: "anual" } },
+] as const;
+
+/** A plan that never ends, such as the free one: only offered on an existing plan. */
+export const UNLIMITED_PLAN_OPTION = { value: "unlimited", name: { en: "unlimited", es: "ilimitado" } } as const;
+
+export const PLAN_INTERVALS = [...PLAN_INTERVAL_OPTIONS, UNLIMITED_PLAN_OPTION].map((option) => option.value);
+
+/** What a page of a book is; the book viewer reads the same values. */
+export const BOOK_PAGE_TYPE_OPTIONS = [
+    { value: "page", name: { en: "Page", es: "Página" } },
+    { value: "front", name: { en: "Front Cover", es: "Portada" } },
+    { value: "frontInner", name: { en: "Front Inner Cover", es: "Contraportada Interior" } },
+    { value: "back", name: { en: "Back Cover", es: "Contraportada" } },
+] as const;
+
+/** With the two older names of the covers, so that a saved book stays valid. */
+export const BOOK_PAGE_TYPES = [...BOOK_PAGE_TYPE_OPTIONS.map((option) => option.value), "frontCover", "backCover"];

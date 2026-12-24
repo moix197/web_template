@@ -4936,7 +4936,7 @@
        "en": "Select the pla currency",
        "es": "Selecciona la moneda del plan"
       },
-      "defaultValue": "usd",
+      "defaultValue": "USD",
       "type": "select",
       "validation": "text",
       "options": [
@@ -5281,36 +5281,36 @@
        {
         "value": "once",
         "name": {
-         "en": "once",
-         "es": "una vez"
+         "en": "Once",
+         "es": "Una vez"
         }
        },
        {
-        "value": "day",
+        "value": "unit",
         "name": {
-         "en": "Day",
-         "es": "Dia"
+         "en": "Unit",
+         "es": "Unidad"
         }
        },
        {
-        "value": "week",
+        "value": "hour",
         "name": {
-         "en": "Week",
-         "es": "Semana"
+         "en": "Hour",
+         "es": "Hora"
         }
        },
        {
         "value": "month",
         "name": {
-         "en": "Month",
-         "es": "Mes"
+         "en": "monthly",
+         "es": "mensual"
         }
        },
        {
         "value": "year",
         "name": {
-         "en": "Year",
-         "es": "Ano"
+         "en": "annual",
+         "es": "anual"
         }
        },
        {
