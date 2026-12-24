@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getCall } from "@moix197/base-ui";
 import type { CacheManager } from "./useCacheManager";
 import type { InflightManager } from "./useInflightManager";
@@ -37,8 +37,13 @@ export type UseScopeManagerParams = {
 // firing `clearInflight()` on mount would wipe entries that sibling child
 // effects (notably consumer `useEffect([ctx.bulkFetch])` pre-warms)
 // legitimately registered earlier in the same commit (child effects fire
-// before parent effects). Cleanup only runs when `scopeKey` transitions
-// from one defined value to another.
+// before parent effects). Cleanup only runs when `scopeKey` or
+// `activeTenantId` transitions from one defined value to another. Both count:
+// the app changes the slug first and resolves its tenant id a render later, and
+// what mounted lists request in between still belongs to the old tenant.
+//
+// It is a layout effect so that it precedes every child's passive effects:
+// the requests they make for the new scope must not be abandoned with the old.
 //
 // Phase 4 accepted deviation carried forward: `statusManager.resetAll()` is
 // used in place of per-category `SCOPE_RESET` dispatches. It wipes the
@@ -67,6 +72,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
     );
     const emittedTenantsForKeyRef = useRef<string | null>(null);
     const prevScopeKeyRef = useRef<string | undefined>(undefined);
+    const prevTenantIdRef = useRef<string | undefined>(undefined);
 
     const preserveKey = useMemo(
         () => [...preserveCategories].sort().join("|"),
@@ -87,16 +93,17 @@ export function useScopeManager(params: UseScopeManagerParams): {
     // but content-equal arrays (ESLint ignored accordingly).
     //
     // First-mount + same-scope guard: only run cleanup on a real transition
-    // between two defined scopes. On first mount (`prev === undefined`) the
-    // inflight map is empty by construction, so wiping it would only destroy
-    // entries registered by sibling child effects in the same commit (e.g.
-    // consumer `useEffect([ctx.bulkFetch])` pre-warms). On a same-scope
-    // re-render (`prev === scopeKey`) there is nothing to abandon either.
-    useEffect(() => {
+    // between two defined scopes. On first mount, and once the first tenant id
+    // is known, there is nothing of another scope to abandon.
+    useLayoutEffect(() => {
         if (!scopeKey) return;
-        const prev = prevScopeKeyRef.current;
+        const prevScopeKey = prevScopeKeyRef.current;
+        const prevTenantId = prevTenantIdRef.current;
         prevScopeKeyRef.current = scopeKey;
-        if (prev === undefined || prev === scopeKey) return;
+        prevTenantIdRef.current = activeTenantId || prevTenantId;
+        const scopeChanged = prevScopeKey !== undefined && prevScopeKey !== scopeKey;
+        const tenantChanged = prevTenantId !== undefined && prevTenantId !== prevTenantIdRef.current;
+        if (!scopeChanged && !tenantChanged) return;
         clearInflight();
         resetOnScopeChange(preserveCategories);
         setActiveUserTenant(null);
@@ -105,6 +112,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         scopeKey,
+        activeTenantId,
         catKey,
         preserveKey,
         clearInflight,

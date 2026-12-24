@@ -12,29 +12,34 @@ export type InflightManager = {
         asyncFn: () => Promise<T>,
         scope?: InflightScope,
     ) => Promise<T>;
-    nextRequestId: (category: string, scope?: InflightScope) => number;
+    nextRequestId: (key: string, scope?: InflightScope) => number;
     isCurrentRequest: (
-        category: string,
+        key: string,
         id: number,
         scope?: InflightScope,
     ) => boolean;
     isInflight: (key: string, scope?: InflightScope) => boolean;
     clearInflight: (category?: string) => void;
     supersedeCategory: (category: string) => string[];
+    markAnswered: (category: string, id: number) => boolean;
 };
 
 // Encapsulates request deduplication and race-condition guards.
 // Previously these lived as four refs on the provider
 // (inflightRef, inflightSystemRef, lastReqIdRef, lastSystemReqIdRef).
-// Note: in the original provider `lastSystemReqIdRef` was a single counter
-// shared across all system categories — a latent race where an unrelated
-// system fetch would abandon the one before it. The per-category Map used
-// here is strictly safer and still passes the existing tests.
+//
+// The current request is tracked per cache key, like the shared promises: a
+// request for one sort or page must not outdate another's, which a caller
+// coming back to it may still be waiting for. Ids come from one counter that
+// never restarts, so an abandoned request can never be current again, not even
+// after a workspace switch.
 export function useInflightManager(): InflightManager {
     const inflightRef = useRef<Map<string, Promise<unknown>>>(new Map());
     const inflightSystemRef = useRef<Map<string, Promise<unknown>>>(new Map());
     const lastReqIdRef = useRef<Map<string, number>>(new Map());
     const lastSystemReqIdRef = useRef<Map<string, number>>(new Map());
+    const idCounterRef = useRef(0);
+    const newestAnswerRef = useRef<Map<string, number>>(new Map());
 
     const getInflightMap = (scope: InflightScope) =>
         scope === "system" ? inflightSystemRef.current : inflightRef.current;
@@ -71,10 +76,9 @@ export function useInflightManager(): InflightManager {
     );
 
     const nextRequestId = useCallback(
-        (category: string, scope: InflightScope = "regular"): number => {
-            const map = getReqIdMap(scope);
-            const next = (map.get(category) || 0) + 1;
-            map.set(category, next);
+        (key: string, scope: InflightScope = "regular"): number => {
+            const next = ++idCounterRef.current;
+            getReqIdMap(scope).set(key, next);
             return next;
         },
         [],
@@ -82,11 +86,11 @@ export function useInflightManager(): InflightManager {
 
     const isCurrentRequest = useCallback(
         (
-            category: string,
+            key: string,
             id: number,
             scope: InflightScope = "regular",
         ): boolean => {
-            return getReqIdMap(scope).get(category) === id;
+            return getReqIdMap(scope).get(key) === id;
         },
         [],
     );
@@ -106,33 +110,28 @@ export function useInflightManager(): InflightManager {
             lastSystemReqIdRef.current.clear();
             return;
         }
-        const regularPrefix = `${category}::`;
         const systemKey = `system.${category}`;
-        for (const key of Array.from(inflightRef.current.keys())) {
-            if (key.startsWith(regularPrefix)) inflightRef.current.delete(key);
-        }
-        if (inflightSystemRef.current.has(systemKey)) {
-            inflightSystemRef.current.delete(systemKey);
-        }
-        lastReqIdRef.current.delete(category);
-        lastSystemReqIdRef.current.delete(category);
+        deleteCategoryKeys(inflightRef.current, category);
+        deleteCategoryKeys(lastReqIdRef.current, category);
+        inflightSystemRef.current.delete(systemKey);
+        lastSystemReqIdRef.current.delete(systemKey);
     }, []);
 
     // Abandons every tenant-scoped request of the category that is under way
-    // (its answer may predate the change) and returns their keys. The counter
-    // moves on rather than resetting, so an abandoned request's id is never
-    // current again.
-    const supersedeCategory = useCallback(
-        (category: string): string[] => {
-            const keys = Array.from(inflightRef.current.keys()).filter((key) =>
-                key.startsWith(`${category}::`),
-            );
-            for (const key of keys) inflightRef.current.delete(key);
-            if (keys.length > 0) nextRequestId(category);
-            return keys;
-        },
-        [nextRequestId],
-    );
+    // (its answer may predate the change) and returns their keys.
+    const supersedeCategory = useCallback((category: string): string[] => {
+        deleteCategoryKeys(lastReqIdRef.current, category);
+        return deleteCategoryKeys(inflightRef.current, category);
+    }, []);
+
+    // Records that request `id` answered. False when a later request of the
+    // category (any sort or page) answered before it: its rows are then the
+    // older ones for whatever the category's lists share.
+    const markAnswered = useCallback((category: string, id: number): boolean => {
+        if ((newestAnswerRef.current.get(category) ?? 0) > id) return false;
+        newestAnswerRef.current.set(category, id);
+        return true;
+    }, []);
 
     // Stable identity across renders — each callback above has empty deps
     // so the useMemo's deps never change. Without this wrap, every render
@@ -148,6 +147,7 @@ export function useInflightManager(): InflightManager {
             isInflight,
             clearInflight,
             supersedeCategory,
+            markAnswered,
         }),
         [
             deduplicateOrRun,
@@ -156,6 +156,14 @@ export function useInflightManager(): InflightManager {
             isInflight,
             clearInflight,
             supersedeCategory,
+            markAnswered,
         ],
     );
+}
+
+/** Removes the category's tenant-scoped cache keys from `map` and returns them. */
+function deleteCategoryKeys(map: Map<string, unknown>, category: string): string[] {
+    const keys = Array.from(map.keys()).filter((key) => key.startsWith(`${category}::`));
+    for (const key of keys) map.delete(key);
+    return keys;
 }

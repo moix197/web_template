@@ -85,6 +85,7 @@ function makeInflightManager(
         isInflight: vi.fn().mockReturnValue(false),
         clearInflight: vi.fn(),
         supersedeCategory: vi.fn(() => []),
+        markAnswered: vi.fn(() => true),
         ...overrides,
     } as MockInflightManager;
 }
@@ -124,6 +125,7 @@ function makeRealishInflightManager(): MockInflightManager {
         isInflight,
         clearInflight: vi.fn(),
         supersedeCategory: vi.fn(() => []),
+        markAnswered: vi.fn(() => true),
     } as MockInflightManager;
 }
 

@@ -1,0 +1,35 @@
+"use client";
+
+import { useContext, useEffect } from "react";
+import { DashboardDataContext } from "../providers/DashboardDataContextProvider";
+import type { DashboardFilters, DashboardItem } from "../types/dashboard.types";
+
+/**
+ * Keeps `setData` supplied with the category's items assigned to the current
+ * user, or to `filters.memberId`. An empty `category` reads nothing.
+ * `filters` and `setData` must keep their identity between renders.
+ */
+export function useAssignedItems(
+    category: string,
+    setData: (items: DashboardItem[]) => void,
+    filters: DashboardFilters | null = null,
+) {
+    const { getAssignedItems, cacheVersion } = useContext(DashboardDataContext);
+    const filtersKey = JSON.stringify(filters);
+
+    useEffect(() => {
+        if (!category) return;
+
+        let cancelled = false;
+        (async () => {
+            const data = (await getAssignedItems(category, filters))?.data;
+            // A replaced read answers with old rows, or none: the run that replaced it delivers.
+            if (!cancelled) setData(data || []);
+        })();
+        return () => {
+            cancelled = true;
+        };
+        // filters are tracked by content
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [category, getAssignedItems, cacheVersion, filtersKey, setData]);
+}

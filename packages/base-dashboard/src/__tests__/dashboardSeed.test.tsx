@@ -26,6 +26,7 @@ import { getCall, postCall } from "@moix197/base-ui";
 import { DashboardDataContainer, DashboardDataContext } from "../providers/DashboardDataContextProvider";
 import { DashboardSeedContext, type DashboardSeed } from "../providers/dashboardSeed";
 import { useDashboardData } from "../hooks/useDashboardData";
+import { useAssignedItems } from "../hooks/useAssignedItems";
 import { useCategoryStatus } from "../hooks/useCategoryStatus";
 import { useUserPreferences } from "../hooks/useUserPreferences";
 import { UpcomingItemsWidget } from "../components/widgets/UpcomingItemsWidget";
@@ -216,6 +217,117 @@ describe("DashboardDataContainer with lists the server already read", () => {
         }
         expect(shown.length).toBeGreaterThan(0);
         expect(shown.every((value) => value === rows)).toBe(true);
+    });
+
+    describe("quick switches between sorts or pages", () => {
+        const sorted = (field: string) => ({ _sort: field });
+        const rowsOf = (name: string) => [{ _id: name, title: name }];
+        /** Requests wait here, oldest first, until the test answers them. */
+        let waiting: { params: unknown; answer: (name: string) => Promise<void> }[] = [];
+        beforeEach(() => {
+            waiting = [];
+            vi.mocked(getCall).mockImplementation((_url, params) => new Promise((resolve) => {
+                waiting.push({ params, answer: (name) => act(async () => resolve({ result: { value: rowsOf(name), allowed: true } })) });
+            }));
+        });
+        type UseList = (sort: string, show: (rows: unknown) => void) => void;
+        const useAll: UseList = (sort, show) => void useDashboardData("tasks", show, false, null, sorted(sort));
+        const useAssigned: UseList = (sort, show) => useAssignedItems("tasks", show, sorted(sort));
+
+        function renderList(useList: UseList) {
+            const view = { sort: "A", slug: "acme", activeTenantId: "t1" };
+            const seed = makeSeed();
+            const { result, rerender } = renderHook(
+                () => {
+                    const [rows, setRows] = useState<unknown>(null);
+                    useList(view.sort, setRows);
+                    return { rows, ctx: useCtx() };
+                },
+                { wrapper: ({ children }) => <Dashboard seed={seed} slug={view.slug} activeTenantId={view.activeTenantId}>{children}</Dashboard> },
+            );
+            const show = (next: Partial<typeof view>) => { Object.assign(view, next); return act(async () => rerender()); };
+            return { result, show };
+        }
+
+        describe.each([["the list", useAll], ["the assigned list", useAssigned]])("%s", (_name, useList) => {
+            it.each([
+                ["in order", ["A", "B"]],
+                ["the other way round", ["B", "A"]],
+            ])("shows A after A, B, A when the answers come %s", async (_when, order) => {
+                const { result, show } = renderList(useList);
+                await show({ sort: "B" });
+                await show({ sort: "A" });
+                const byName = { A: waiting[0], B: waiting[1] };
+                for (const name of order as ("A" | "B")[]) await byName[name]?.answer(name);
+                expect(result.current.rows).toEqual(rowsOf("A"));
+            });
+
+            it("never shows a late answer of the sort it left", async () => {
+                const { result, show } = renderList(useList);
+                await show({ sort: "B" });
+                await waiting[1]?.answer("B");
+                await waiting[0]?.answer("A");
+                expect(result.current.rows).toEqual(rowsOf("B"));
+            });
+
+            it("drops every request under way when the list is cleared, and shows the newer rows", async () => {
+                const { result, show } = renderList(useList);
+                await show({ sort: "B" });
+                await act(async () => result.current.ctx.clearCategoryCache("tasks"));
+                expect(waiting).toHaveLength(3);
+                await waiting[2]?.answer("new B");
+                await waiting[1]?.answer("old B");
+                await waiting[0]?.answer("old A");
+                expect(result.current.rows).toEqual(rowsOf("new B"));
+                await show({ sort: "A" });
+                await waiting[3]?.answer("new A");
+                expect(result.current.rows).toEqual(rowsOf("new A"));
+            });
+
+            it("shows the new workspace's rows after a workspace switch, never the old one's", async () => {
+                const { result, show } = renderList(useList);
+                await show({ slug: "rival", activeTenantId: "t2" });
+                for (const { params, answer } of waiting) {
+                    await answer(JSON.stringify(params).includes('"t2"') ? "rival" : "acme");
+                }
+                expect(result.current.rows).toEqual(rowsOf("rival"));
+            });
+        });
+
+        it("keeps the newest rows for item pages when an older request answers last", async () => {
+            const { result, show } = renderList(useAll);
+            await show({ sort: "B" });
+            await waiting[1]?.answer("B");
+            await waiting[0]?.answer("A");
+            expect(result.current.ctx.getItem("tasks", "B")).toEqual(rowsOf("B")[0]);
+            expect(result.current.ctx.getItem("tasks", "A")).toBeUndefined();
+        });
+
+        // The app changes the address first and knows the new workspace's id a render later.
+        it("drops what lists request for the old workspace while the new one's id is not known yet", async () => {
+            const { result, show } = renderList((_sort, show) => void useDashboardData("tasks", show));
+            await waiting[0]?.answer("acme");
+            await show({ slug: "rival" });
+            await show({ activeTenantId: "t2" });
+            for (const { params, answer } of waiting.slice(1)) {
+                if (!JSON.stringify(params).includes('"t2"')) await answer("acme");
+            }
+            expect(result.current.ctx.getCachedData("tasks")).toBeNull();
+            for (const { params, answer } of waiting.slice(1)) {
+                if (JSON.stringify(params).includes('"t2"')) await answer("rival");
+            }
+            expect(result.current.rows).toEqual(rowsOf("rival"));
+        });
+
+        it("does not write the old workspace's late answer into the new workspace's cache", async () => {
+            const { result, show } = renderList(useAll);
+            await act(async () => void result.current.ctx.getAllItems("projects_x"));
+            await show({ slug: "rival", activeTenantId: "t2" });
+            await act(async () => void result.current.ctx.getAllItems("projects_x"));
+            const old = waiting.find(({ params }) => /projects_x.*"t1"/.test(JSON.stringify(params)));
+            await old?.answer("acme");
+            expect(result.current.ctx.getCachedData("projects_x")).toBeNull();
+        });
     });
 
     it("fetches again once a list is cleared after an edit", async () => {

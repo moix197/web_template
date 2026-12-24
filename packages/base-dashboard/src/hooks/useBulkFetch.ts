@@ -173,7 +173,7 @@ function planRequest(
 
     if (inflightManager.isInflight(cacheKey, scope)) return null;
 
-    const reqId = String(inflightManager.nextRequestId(fetchCategory, scope));
+    const reqId = String(inflightManager.nextRequestId(cacheKey, scope));
     statusManager.dispatch(cacheKey, { type: "FETCH_START", reqId });
 
     return {
@@ -279,13 +279,11 @@ async function processPlannedRequest(
     }
 
     // Defense-in-depth against a scope change (or any external force) that
-    // legitimately bumped the counter without going through the inflight map.
-    // The inflight-map registration above normally prevents sibling `getAllItems`
-    // from bumping the counter, but `useScopeManager` clears the inflight map
-    // and bumps reqIds on tenant switch — that path still needs this guard.
+    // abandoned the request: `useScopeManager` clears the inflight map and the
+    // current request ids on tenant switch.
     if (
         !ctx.inflightManager.isCurrentRequest(
-            planned.fetchCategory,
+            planned.cacheKey,
             Number(planned.reqId),
             planned.scope,
         )
@@ -310,6 +308,7 @@ async function processPlannedRequest(
 
     const value = readRows(entry);
     writeResultToCache(planned, value, ctx.cacheManager);
+    if (planned.scope === "regular") indexItems(planned, value, ctx);
     ctx.statusManager.dispatch(planned.cacheKey, {
         type: "FETCH_SUCCESS",
         reqId: planned.reqId,
@@ -336,7 +335,19 @@ function writeResultToCache(
     } else {
         cacheManager.setCategoryData(planned.fetchCategory, value);
     }
-    if (Array.isArray(value)) {
-        cacheManager.putItems(planned.fetchCategory, value);
+}
+
+/** The item index is shared by all lists of the category: newest rows win. */
+function indexItems(
+    planned: PlannedRequest,
+    value: DashboardItem[],
+    ctx: { cacheManager: CacheManager; inflightManager: InflightManager },
+): void {
+    const isNewest = ctx.inflightManager.markAnswered(
+        planned.fetchCategory,
+        Number(planned.reqId),
+    );
+    if (isNewest && Array.isArray(value)) {
+        ctx.cacheManager.putItems(planned.fetchCategory, value);
     }
 }

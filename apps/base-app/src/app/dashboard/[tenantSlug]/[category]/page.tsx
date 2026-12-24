@@ -6,7 +6,7 @@ import { FaPlus } from "@react-icons/all-files/fa/FaPlus";
 import { FaCalendarDay } from "@react-icons/all-files/fa/FaCalendarDay";
 import { FaUsers } from "@react-icons/all-files/fa/FaUsers";
 import { FaUser } from "@react-icons/all-files/fa/FaUser";
-import { useDashboardData } from "@moix197/dashboard";
+import { useAssignedItems, useDashboardData } from "@moix197/dashboard";
 import { useTenantTimezone } from "@moix197/dashboard";
 import { useUrlState } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
@@ -433,55 +433,18 @@ const CategoryPage = () => {
         [setUrlParam],
     );
 
-    // Fetch assigned items when in "assigned" view OR when filtering by member in "all" view
-    useEffect(() => {
-        if (!categoryConfig || !categoryConfig?.views?.enabled) return;
-
-        // Use getAssignedItems if:
-        // 1. In "assigned" view (current user's tasks), OR
-        // 2. In "all" view with memberId filter (specific member's tasks)
-        const useAssignedItems =
-            currentView === "assigned" ||
-            (currentView === "all" && filters.memberId);
-
-        if (!useAssignedItems) return;
-
-        let cancelled = false;
-        const fetchAssigned = async () => {
-            // Reuse filtersWithSorting (memoized at the top of the component) so
-            // the assigned-items request carries the same _sort / _order /
-            // _fieldTypes / _dateFilter bundle as the all-view request. This
-            // makes the Upcoming/Past quick-filter take effect in the assigned
-            // and member-filter branches too, not just the unfiltered all view.
-            const data = (
-                await ctx.getAssignedItems(category, filtersWithSorting)
-            )?.data;
-            // A replaced read answers with old rows, or none.
-            if (cancelled) return;
-
-            if (currentView === "assigned") {
-                setAssignedData(data || []);
-            } else {
-                // "all" view with member filter
-                setData(data || []);
-            }
-        };
-
-        fetchAssigned();
-        return () => {
-            cancelled = true;
-        };
-        // ctx is a fresh object each render (would refetch in a loop); ctx.getAssignedItems/cacheVersion are tracked, filtersWithSorting derives from categoryConfig
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [
-        currentView,
-        category,
-        categoryConfig,
-        ctx.getAssignedItems,
-        ctx.cacheVersion,
+    // The "assigned" view shows the current user's items, the "all" view with a
+    // member filter that member's. Both take the same sort and date filter
+    // (filtersWithSorting) as the unfiltered "all" view.
+    const isAssignedView = currentView === "assigned";
+    const showsAssigned =
+        categoryConfig?.views?.enabled &&
+        (isAssignedView || (currentView === "all" && filters.memberId));
+    useAssignedItems(
+        showsAssigned ? category : "",
+        isAssignedView ? setAssignedData : setData,
         filtersWithSorting,
-        filters.memberId,
-    ]);
+    );
 
     // Use filters in dashboard data hook (only for "all" view WITHOUT member filter)
     // When memberId is present, we use getAssignedItems instead

@@ -37,8 +37,7 @@ function makeInflightStub(opts: {
 }
 
 // Realish inflight manager (the actual hook) so reqId/supersede semantics are
-// genuine: minting a SECOND request id for the same category bumps the counter
-// and makes the first one stale.
+// genuine: minting a SECOND request id for the same key makes the first one stale.
 function makeRealishInflight() {
     const { result } = renderHook(() => useInflightManager());
     return result.current;
@@ -184,7 +183,7 @@ describe("fetchSystemCategory — status lifecycle dispatch", () => {
             expect.objectContaining({ type: "FETCH_START", reqId: "1" }),
         );
         // A newer system request supersedes this one.
-        inflight.nextRequestId("plans", "system");
+        inflight.nextRequestId("system.plans", "system");
         // Now resolve the stale response.
         resolveCall({ result: { value: [{ _id: "stale" }] } });
         const out = await pending;

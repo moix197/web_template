@@ -60,6 +60,7 @@ function makeInflightManager(
         isCurrentRequest: vi.fn().mockReturnValue(true),
         clearInflight: vi.fn(),
         supersedeCategory: vi.fn(() => []),
+        markAnswered: vi.fn(() => true),
         ...overrides,
     } as MockInflightManager;
 }
