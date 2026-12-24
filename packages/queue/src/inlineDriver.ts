@@ -113,6 +113,15 @@ export function getLatestOccurrenceInWindow(
     return latest.getTime() > windowStart.getTime() ? latest : null;
 }
 
+export function isValidCronPattern(cronPattern: string): boolean {
+    try {
+        CronExpressionParser.parse(cronPattern, { tz: "UTC" });
+        return cronPattern.trim() !== "";
+    } catch {
+        return false;
+    }
+}
+
 export class InlineQueueDriver {
     private processors = new Map<string, JobProcessor>();
     private recurringJobs = new Map<string, RecurringJobDefinition>();

@@ -103,12 +103,14 @@ const handWrittenModels = {
     //usage: Usage,
 };
 
+// eslint-disable-next-line no-restricted-syntax -- mongoose models of different documents share no usable type
+const anyModels = handWrittenModels as unknown as Record<string, Model<never>>;
 const productCategories = (settings.industries ?? []).flatMap((industry) => Object.keys(industry.categories));
 
 // Registry entries' `generatedModels` (tenant-scoped, `@moix197/db`); empty for the shipped industries.
 const basicModels = {
     ...handWrittenModels,
-    ...extendCoreModels(handWrittenModels as unknown as Record<string, Model<never>>, basicConfigs, settings.categoryChanges),
+    ...extendCoreModels(anyModels, basicConfigs, settings.categoryChanges),
     ...buildGeneratedModels({
         specs: withWrittenModels(industryRegistry.generatedModelSpecs, productCategories, serverSettings.models),
         existingModels: handWrittenModels,

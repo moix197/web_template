@@ -2,6 +2,7 @@
  * What core needs from the app-owned `@moix197/product`. Core owns these types.
  * A field added later must be optional, so an app that does not set it still builds.
  */
+import type { Model } from "mongoose";
 import type { ConfigIcon, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryVisibility } from "./industryTypes";
 
@@ -140,6 +141,27 @@ export interface ProductModel {
 }
 
 /**
+ * What a job or a migration works with. It runs for no one in particular, so
+ * nothing limits it to one workspace: put `tenantId` in every read and write.
+ */
+export interface ProductTaskContext {
+    /** The Mongoose model of a category (`"visits"`). Throws when there is none. */
+    readonly model: (category: string) => Model<Record<string, unknown>>;
+    /** All of them, for the helpers of `@moix197/db/server`. */
+    readonly models: Readonly<Record<string, Model<Record<string, unknown>>>>;
+}
+
+/** Work the app repeats on a schedule. */
+export interface ProductJob {
+    /** Lowercase words joined by `-`. */
+    readonly name: string;
+    /** Cron, in UTC (`"0 6 * * *"`). */
+    readonly schedule: string;
+    /** May run again after a failure or a restart: running twice must do no harm. */
+    readonly run: (context: ProductTaskContext) => Promise<void>;
+}
+
+/**
  * Settings only the server reads (`@moix197/product/server`). They never reach
  * the browser. Leave out what the app does not need.
  */
@@ -150,4 +172,5 @@ export interface ProductServerSettings {
     readonly envRules?: readonly ProductEnvRule[];
     /** By category of one of the app's own industries. */
     readonly models?: Readonly<Record<string, ProductModel>>;
+    readonly jobs?: readonly ProductJob[];
 }

@@ -20,11 +20,13 @@ function isAlreadyAdded(model: Model<unknown>, name: string): boolean {
  * shared by every server bundle of the process: fields already added are kept.
  */
 export function addFieldsToModel<TModel extends { readonly modelName: string }>(model: TModel, category: string, fields: readonly FieldDef[]): TModel {
+    // eslint-disable-next-line no-restricted-syntax -- every caller passes a mongoose model; its document type does not matter here
     const target = model as unknown as Model<unknown>;
     const missing = fields.filter(({ name }) => !isAlreadyAdded(target, name));
     if (missing.length === 0) return model;
     const schema = target.schema.clone();
     schema.add(Object.fromEntries(missing.map((field) => [field.name, { type: mapFieldToSchemaType(category, field), [ADDED_FIELD]: true }])));
     const extended = mongoose.model(target.modelName, schema, target.collection.collectionName, { overwriteModels: true });
+    // eslint-disable-next-line no-restricted-syntax -- the same model with more optional paths
     return extended as unknown as TModel;
 }

@@ -19,6 +19,7 @@ import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/vali
 import RecurringJobRun from "@/data/models/RecurringJobRun.model";
 import { sendEmails } from "@moix197/mailer/server";
 import { scheduledJobs, getJobSchedule, isJobEnabled } from "./scheduledJobs";
+import { initializeProductJobs } from "./productJobs";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailConfig from "@/data/config/aiEmailConfig";
 import { getEmailIntegrationsConfig } from "@moix197/email-integrations/config";
@@ -193,6 +194,11 @@ async function initializeAllWorkers(systemTenantId: string): Promise<void> {
     await registerScheduledJobs(systemTenantId);
 
     console.log("[Setup] Scheduled jobs registered");
+
+    // Last, and its failure stays its own: core's jobs keep running
+    await initializeProductJobs(systemTenantId).catch((error: unknown) =>
+        console.error("[Setup] Failed to register the product's jobs:", error),
+    );
 }
 
 /**

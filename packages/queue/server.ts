@@ -24,7 +24,7 @@ export { CRON_PATTERNS, getQueueConfig, getRedisOptionsFromEnv } from "./src/con
 export { getQueueDriver, isInlineQueueDriver } from "./src/driver";
 export type { QueueDriver } from "./src/driver";
 // JSON round-trip that BullMQ applies to job data (for inline fallbacks)
-export { toSerializedJobData } from "./src/inlineDriver";
+export { isValidCronPattern, toSerializedJobData } from "./src/inlineDriver";
 export { JOB_SECRET_FIELDS, sanitizeJobData, redactJobHistoryRecord } from "./src/jobDataRedaction";
 export type {
     InlineDeferFn,
@@ -35,6 +35,7 @@ export type {
 
 // Queue-name allowlist (for admin/inspection routes)
 export {
+    PRODUCT_QUEUE,
     VALID_QUEUE_NAMES,
     isValidQueueName,
     type ValidQueueName,

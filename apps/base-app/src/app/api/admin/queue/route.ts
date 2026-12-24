@@ -16,6 +16,7 @@ import {
     isValidQueueName,
 } from "@moix197/queue/server";
 import type { SanitizedJobSummary } from "@moix197/queue";
+import { productQueueNames } from "@/config/productJobs";
 
 interface QueueListResponse {
     queues: SanitizedJobSummary[];
@@ -52,7 +53,7 @@ async function listQueueState(req: Request): Promise<{
                 queues: [],
                 activeCount: 0,
                 available: false,
-                queueNames: VALID_QUEUE_NAMES,
+                queueNames: [...VALID_QUEUE_NAMES, ...productQueueNames()],
             },
         };
     }
@@ -74,7 +75,7 @@ async function listQueueState(req: Request): Promise<{
             queues: jobs,
             activeCount,
             available: true,
-            queueNames: VALID_QUEUE_NAMES,
+            queueNames: [...VALID_QUEUE_NAMES, ...productQueueNames()],
         },
     };
 }
