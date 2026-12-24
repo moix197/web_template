@@ -1,5 +1,5 @@
 import { FAQ } from "@moix197/base-ui";
-import { faqItems } from "@moix197/product/landing";
+import { faqItems } from "@moix197/product/faq";
 
 function FAQSection() {
 	return (

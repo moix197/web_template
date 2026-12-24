@@ -14,17 +14,19 @@ const PUBLIC_APP_MODULES = ["@/lib/customApiHandler", "@/lib/siteUrl"];
 
 const SKIPPED_FOLDERS = new Set(["node_modules", ".next", "dist", ".turbo", "coverage"]);
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|css)$/;
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bmock\s*\(\s*|^\s*import\s+|^\s*@(?:import|config|source|plugin)\s+)["'`]([^"'`]+)["'`]/gm;
+/** What may stand before the quoted path: static, dynamic and mocked imports, and Tailwind's CSS directives. */
+const SPECIFIER =
+    /(?:\b(?:from|import|require|require\.resolve|mock|doMock|importActual)|@(?:import|config|reference|source|plugin)(?:\s+not)?)\s*(?:<[^>]*>\s*)?(?:url)?\(?\s*(?:\/\*.*?\*\/\s*)?["'`]([^"'`]+)["'`]/g;
 
 const isProduct = (file: string) => PRODUCT_FOLDERS.some((folder) => file.startsWith(folder));
 
 /** Repo path of a relative or `@/` import; `null` for a package. */
 function localTarget(file: string, specifier: string): string | null {
-    if (specifier.startsWith("@/")) return `apps/base-app/src/${specifier.slice(2)}`;
+    if (specifier.startsWith("@/")) return path.posix.join("apps/base-app/src", specifier.slice(2));
     return specifier.startsWith(".") ? path.posix.join(path.posix.dirname(file), specifier) : null;
 }
 
-/** Entry points of each core package: its `exports`, or the files at its root when it declares none. */
+/** Entry points of each core package: its `exports`, or the source files at its root when it declares none. */
 function readPublicEntries(): Set<string> {
     const packagesDir = path.join(REPO, "packages");
     const entries = readdirSync(packagesDir)
@@ -34,7 +36,7 @@ function readPublicEntries(): Set<string> {
             const manifest = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as { name: string; exports?: object };
             const subpaths = manifest.exports
                 ? Object.keys(manifest.exports)
-                : [".", ...["client", "server"].filter((entry) => existsSync(path.join(dir, `${entry}.ts`))).map((entry) => `./${entry}`)];
+                : [".", ...readdirSync(dir).filter((entry) => /^\w+\.ts$/.test(entry)).map((entry) => `./${path.parse(entry).name}`)];
             return subpaths.map((subpath) => path.posix.join(manifest.name, subpath));
         });
     return new Set(entries);
@@ -45,7 +47,9 @@ const publicEntries = readPublicEntries();
 function isAllowed(file: string, specifier: string): boolean {
     const target = localTarget(file, specifier);
     if (!isProduct(file)) {
-        return target ? !isProduct(`${target}/`) : !specifier.startsWith("@moix197/product/") || CORE_MAY_IMPORT.includes(specifier);
+        if (target) return !isProduct(`${target}/`);
+        // Core packages get product values from the app: importing them would close a package cycle.
+        return !/^@moix197\/product(\/|$)/.test(specifier) || (file.startsWith("apps/") && CORE_MAY_IMPORT.includes(specifier));
     }
     if (target) return isProduct(`${target}/`) || PUBLIC_APP_MODULES.includes(specifier);
     if (!specifier.startsWith("@moix197/")) return true;
@@ -72,7 +76,12 @@ describe("product folder boundary", () => {
         [CORE_FILE, `import { heroData } from "@moix197/product/landing";`],
         [CORE_FILE, `const x = await import("../../../../packages/product/brand");`],
         [CORE_FILE, `export * from "@/app/(product)/layout";`],
+        [CORE_FILE, `import { brand } from "@/../../../packages/product/brand";`],
+        [CORE_FILE, `const x = await vi.importActual<Landing>("@moix197/product/landing");`],
+        [CORE_FILE, `const x = await import(/* lazy */ "@moix197/product/landing");`],
         ["packages/mailer/src/x.ts", `import { brand } from "../../product";`],
+        ["packages/mailer/src/x.ts", `import { brand } from "@moix197/product";`],
+        ["apps/base-app/src/app/globals.css", `@import url("../../../../packages/product/theme.css");`],
         ["apps/base-app/src/app/globals.css", `@import "../../../../packages/product/theme.css";`],
         [PAGE, `import { basicModels } from "@/data/models/models";`],
         [PAGE, `import { escapeHtml } from "@moix197/helpers/src/escapeHtml";`],
@@ -85,7 +94,7 @@ describe("product folder boundary", () => {
         [CORE_FILE, `import { brand } from "@moix197/product";`],
         ["apps/base-app/src/app/globals.css", `@import "@moix197/product/theme.css";`],
         [PAGE, `import { getSiteUrl } from "@/lib/siteUrl";\nimport { Hero } from "../_landing/Hero";\nimport x from "@moix197/product/landing";`],
-        [PAGE, `import { SolidButton } from "@moix197/base-ui";\nimport { serverT } from "@moix197/i18n/server";\nimport Link from "next/link";`],
+        [PAGE, `import { SolidButton } from "@moix197/base-ui";\nimport { serverT } from "@moix197/i18n/server";\nimport { x } from "@moix197/file_explorer/config";\nimport Link from "next/link";`],
     ])("%s may contain %s", (file, source) => {
         expect(violations(file, source)).toEqual([]);
     });
