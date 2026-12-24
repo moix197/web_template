@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
 import { interestModel } from "../../../../../../packages/product/weddings/models/Interest.model";
 
-const Interest = interestModel({ nextSeqId: vi.fn() });
+const Interest = interestModel({ nextSeqId: vi.fn(), acceptUnpickedRecords: vi.fn() });
 
 let db: TestDbHandle;
 

@@ -194,6 +194,11 @@ Hand-written models stay supported; nothing is converted.
 Form fields get no schema-level `required` or `enum`: validation owns both, as
 with hand-written models. No unique fields (`FieldDef` cannot declare one).
 
+An optional `ObjectId` field left empty in a form (`""`) is stored as `null`
+(`acceptUnpickedRecords(schema)`, `utils/unpickedRecords.ts`, also lent to a
+product's finished models). A required one, a value that is not an id, and `""`
+in a filter are still refused.
+
 **Always added** (the signature cannot remove them):
 
 - `tenantId`: `ObjectId`, required, immutable, `ref: "Tenant"`.

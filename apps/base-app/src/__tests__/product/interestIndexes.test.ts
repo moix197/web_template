@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { interestModel } from "../../../../../packages/product/weddings/models/Interest.model";
 
-const Interest = interestModel({ nextSeqId: vi.fn() });
+const Interest = interestModel({ nextSeqId: vi.fn(), acceptUnpickedRecords: vi.fn() });
 
 const declares = (keys: Record<string, number>) => Interest.schema.indexes().some(([spec]) => JSON.stringify(spec) === JSON.stringify(keys));
 

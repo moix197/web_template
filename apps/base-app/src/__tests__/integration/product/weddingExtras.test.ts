@@ -125,6 +125,18 @@ describe("deliverables", () => {
         expect(revised!.versions.map(({ version }: { version: number }) => version)).toEqual([1, 2, 3]);
     });
 
+    it("the person it is assigned to can be taken off again", async () => {
+        await sell("applied_deliverables", { deliverableId: String(film._id) });
+        const [saved] = await stored("applied_deliverables");
+        const { basicModels } = await import("@/data/models/models");
+        const { updateItemFromDb } = await import("@moix197/db/server");
+        const save = (data: Record<string, unknown>) =>
+            updateItemFromDb({ id: String(saved!._id), category: "applied_deliverables", data, models: basicModels, filterValues: { tenantId: studio.tenantId } });
+        await save({ assignedTo: String(studio.owner._id), "versions.0.assignedTo": String(studio.owner._id) });
+        await save({ assignedTo: "", "versions.0.assignedTo": "" });
+        expect(await stored("applied_deliverables")).toMatchObject([{ assignedTo: null, versions: [{ version: 1, assignedTo: null }] }]);
+    });
+
     it("a sale that fails part way saves nothing, and the retry saves it once", async () => {
         await includes(["Film", undefined]);
         expect((await sellPlan()).status).toBeGreaterThanOrEqual(400);

@@ -20,6 +20,7 @@ import {
     type FormFieldsDef,
 } from "@moix197/helpers";
 import { getNextSeqId, type CounterModel } from "./seqId";
+import { acceptUnpickedRecords } from "./unpickedRecords";
 
 /** One category to generate: its registry key and its config. */
 export interface GeneratedModelSpec {
@@ -231,6 +232,7 @@ export function buildGeneratedCategorySchema(category: string, config: CategoryC
     schema.index({ tenantId: 1, createdAt: -1 });
     for (const index of model?.indexes ?? []) schema.index({ tenantId: 1, ...index.fields }, { unique: index.unique ?? false });
     assertIndexesPerTenant(category, schema);
+    acceptUnpickedRecords(schema);
     return schema;
 }
 

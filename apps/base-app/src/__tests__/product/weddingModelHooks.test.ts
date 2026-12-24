@@ -6,8 +6,8 @@ import { shootSessionModel } from "../../../../../packages/product/weddings/mode
 import { taskModel } from "../../../../../packages/product/weddings/models/Task.model";
 
 const nextSeqId = vi.fn();
-const ShootSession = shootSessionModel({ nextSeqId });
-const Task = taskModel({ nextSeqId });
+const ShootSession = shootSessionModel({ nextSeqId, acceptUnpickedRecords: vi.fn() });
+const Task = taskModel({ nextSeqId, acceptUnpickedRecords: vi.fn() });
 
 const TENANT = new mongoose.Types.ObjectId();
 

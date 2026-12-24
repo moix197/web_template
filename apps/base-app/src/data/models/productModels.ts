@@ -1,6 +1,6 @@
 /** What the product folder changes in the model registry (`models.ts`). Server-only. */
 import mongoose, { type Model } from "mongoose";
-import { addFieldsToModel, getNextSeqId, type CounterModel, type GeneratedModelSpec } from "@moix197/db";
+import { acceptUnpickedRecords, addFieldsToModel, getNextSeqId, type CounterModel, type GeneratedModelSpec } from "@moix197/db";
 import type { CategoryConfigMap, ProductCategoryChange, ProductFinishedModel, ProductModel } from "@moix197/helpers";
 import { toFieldDef } from "../../lib/categoryChanges";
 
@@ -70,7 +70,7 @@ export function buildFinishedModels(
         readonly written?: Readonly<Record<string, unknown>>;
     },
 ): Record<string, Model<never>> {
-    const tools = { nextSeqId: (tenantId: mongoose.Types.ObjectId, category: string) => getNextSeqId({ tenantId, category, counterModel }) };
+    const tools = { nextSeqId: (tenantId: mongoose.Types.ObjectId, category: string) => getNextSeqId({ tenantId, category, counterModel }), acceptUnpickedRecords };
     const built: Record<string, Model<never>> = {};
     for (const [category, build] of Object.entries(finished)) {
         const refuse = (problem: string): never => {

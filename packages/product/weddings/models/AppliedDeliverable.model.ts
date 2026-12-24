@@ -121,6 +121,7 @@ AppliedDeliverableSchema.index({ tenantId: 1, assignedTo: 1 });
 
 export function appliedDeliverableModel(tools: ProductModelTools): Model<AppliedDeliverableDoc> {
     if (models.AppliedDeliverable) return models.AppliedDeliverable;
+    tools.acceptUnpickedRecords(AppliedDeliverableSchema);
     numberItems(AppliedDeliverableSchema, "applied_deliverables", "applied deliverable", tools);
     return model<AppliedDeliverableDoc>("AppliedDeliverable", AppliedDeliverableSchema);
 }

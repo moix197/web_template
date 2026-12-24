@@ -2,9 +2,9 @@
  * What core needs from the app-owned `@moix197/product`. Core owns these types.
  * A field added later must be optional, so an app that does not set it still builds.
  */
-import type { Model, Types } from "mongoose";
+import type { Model, Schema, Types } from "mongoose";
 import type { AiIntent } from "./aiEmailTypes";
-import type { ConfigIcon, FieldListSection, FieldOption, LocalizedText, ValidationRuleName } from "./config";
+import type { ConfigIcon, ConfigLiteralMap, FieldListSection, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryRoleSource, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
@@ -104,7 +104,7 @@ export interface ProductPlanCreate {
     readonly category: string;
     /** The new item's field, then the entry's (`{ kind: "kind" }`). */
     readonly entryValues: Readonly<Record<string, string>>;
-    readonly staticValues?: Readonly<Record<string, string | number | boolean>>;
+    readonly staticValues?: ConfigLiteralMap;
     /** The entry's field that says how many to create. */
     readonly repeatBy?: string;
     /** Also store who applied the plan and when (`appliedBy`, `appliedByDisplay`, `appliedAt`). */
@@ -185,6 +185,8 @@ export interface ProductModel {
 export interface ProductModelTools {
     /** The next number of a category in one workspace, for a model that numbers its items (`seqId`). */
     readonly nextSeqId: (tenantId: Types.ObjectId, category: string) => Promise<number>;
+    /** Forms send "" for an optional record nobody picked. Call it on the schema so that is stored as none instead of refused. */
+    readonly acceptUnpickedRecords: <TDoc>(schema: Schema<TDoc>) => void;
 }
 
 /** A Mongoose model of any document. Core reads its schema and collection, and refuses to start when they are not safe. */
