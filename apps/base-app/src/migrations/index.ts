@@ -31,6 +31,7 @@ import { productTaskContext } from "@/lib/productTasks";
 import { combineMigrations } from "./combineMigrations";
 import { moveReservedWorkspaceSlugsMigration } from "./moveReservedWorkspaceSlugs";
 import { notificationDedupIndexMigration } from "./notificationDedupIndex";
+import { planInvoiceIndexMigration } from "./planInvoiceIndex";
 import { storeProviderSubscriptionIdsMigration } from "./storeProviderSubscriptionIds";
 import { unsetCommentEmailsMigration } from "./unsetCommentEmails";
 
@@ -45,6 +46,7 @@ const coreMigrations: readonly Migration[] = [
         merchantAccounts: MerchantAccount.collection,
     })),
     moveReservedWorkspaceSlugsMigration(() => Tenant.collection),
+    planInvoiceIndexMigration(() => Invoice.collection),
 ];
 
 export const migrations = combineMigrations(coreMigrations, serverSettings.migrations, productTaskContext);

@@ -156,6 +156,8 @@ export interface SubscriptionMeta {
         auditLogId?: string;
         at?: DbDate;
     } | null;
+    /** Of a `scheduled` downgrade: how the active plan was to end before it, restored when the downgrade is cancelled. */
+    planEndBefore?: { cancelAt: DbDate | null; providerCancelled: boolean };
     /** Prorated first-cycle amount of an upgrade. */
     proratedAmount?: number;
     [key: string]: unknown;
@@ -226,6 +228,13 @@ export interface InvoiceDoc extends TenantScopedDoc {
     captureClaim?: CaptureClaim | null;
 }
 
+/** When the unfinished-payments job looks again (unfinishedPayments.ts). */
+export interface Recheck {
+    /** Checks so far. */
+    count: number;
+    nextAt: DbDate;
+}
+
 /** Holds an invoice while one order is captured for it. */
 export interface CaptureClaim {
     token: string;
@@ -233,6 +242,9 @@ export interface CaptureClaim {
     orderId: string;
     provider: PaymentProviderName;
     merchantAccountId: string;
+    /** See `CaptureOrder` (captureLookup.ts). */
+    providerApp?: string;
+    recheck?: Recheck | null;
 }
 
 /** `transactions` (Transactions.model.ts). `provider: "manual"` = audited operator payment. */
@@ -247,6 +259,7 @@ export interface TransactionDoc extends TenantScopedDoc {
     payerEmail: string;
     /** Raw gateway payload, or the manual-payment audit binding. */
     meta?: { auditLogId?: unknown; [key: string]: unknown };
+    recheck?: Recheck | null;
 }
 
 /** `plans` (Plans.model.ts). */
@@ -274,6 +287,9 @@ export interface CheckoutSessionDoc extends TenantScopedDoc {
     targetId: DbId;
     provider: PaymentProviderName;
     merchantAccountId: DbId;
+    /** What the order charges; may be missing for recurring ones. */
+    amount?: number | null;
+    currency?: string | null;
     providerSessionId?: string | null;
     approvalUrl?: string | null;
     status: "pending" | "approved" | "canceled" | "expired";

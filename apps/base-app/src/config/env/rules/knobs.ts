@@ -32,6 +32,8 @@ export const knobs: readonly Knob[] = [
     { name: "QUEUE_SUBSCRIPTION_CRON", kind: "cron", default: "every 15 minutes" },
     oneOf("ENABLE_NOTIFICATION_DIGEST", "true", ["true", "false"]),
     { name: "SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON", kind: "cron", default: "every 15 minutes from 9:00 to 11:45 UTC" },
+    oneOf("ENABLE_UNFINISHED_PAYMENTS_CHECK", "true", ["true", "false"]),
+    { name: "SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON", kind: "cron", default: "every 15 minutes" },
     int("CRON_TICK_WINDOW_MINUTES", "5", 1),
     int("REDIS_PORT", "6379", 1, 65535),
     oneOf("QUEUE_DRIVER", "bullmq", ["bullmq", "inline"]),

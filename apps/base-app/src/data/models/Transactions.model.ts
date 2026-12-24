@@ -1,6 +1,7 @@
 import { Schema, model, models, Types, type InferSchemaType, type Model } from "mongoose";
 import { PaymentStatusValues } from "@moix197/helpers";
 import { keepRecords } from "../../lib/keptRecords";
+import { recheckFields } from "../../lib/recheckFields";
 
 const TransactionSchema = new Schema(
     {
@@ -61,6 +62,9 @@ const TransactionSchema = new Schema(
         },
 
         meta: { type: Schema.Types.Mixed, default: {} }, // raw gateway payload
+
+        // Pending payments: the next look-up of the check-unfinished-payments job. Server-only: in no category config.
+        recheck: { type: new Schema(recheckFields, { _id: false, id: false }), default: undefined },
     },
     { timestamps: true }
 );
@@ -71,6 +75,9 @@ TransactionSchema.index({ tenantId: 1, transactionId: 1 }, { unique: true });
 // payment id (findTransactionsByProviderPaymentId). Not unique: uniqueness is
 // per tenant, so a second match is treated as ambiguous by the caller.
 TransactionSchema.index({ provider: 1, transactionId: 1 });
+
+// Pending payments by the date of their next check, over all tenants (the check-unfinished-payments job).
+TransactionSchema.index({ "recheck.nextAt": 1 }, { partialFilterExpression: { status: "pending" } });
 
 // Never deleted. Captures, refunds and reversals still update status, amount,
 // currency and meta; what identifies the payment stays as recorded.

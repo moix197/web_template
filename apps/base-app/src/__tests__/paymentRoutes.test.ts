@@ -19,6 +19,7 @@ const db = vi.hoisted(() => ({
     addItemToDb: vi.fn(),
     updateItemFromDb: vi.fn(),
     deleteItemFromDb: vi.fn(),
+    addItemsWithTransaction: vi.fn(),
     isDuplicateKeyError: (error: unknown) => (error as { code?: number } | null)?.code === 11000,
 }));
 const provider = vi.hoisted(() => ({
@@ -71,6 +72,7 @@ vi.mock("@moix197/db/server", () => db);
 vi.mock("@moix197/payments/server", async () => {
     const status = await import("@moix197/payments/src/helpers/invoiceStatus");
     const checkoutParent = await import("@moix197/payments/src/helpers/checkoutParent");
+    const unpaidInvoice = await import("@moix197/payments/src/helpers/unpaidInvoice");
     const writeMatched = await import("@moix197/payments/src/helpers/assertWriteMatched");
     const indexGate = await import("@moix197/payments/src/helpers/paymentIndexGate");
     return {
@@ -78,6 +80,11 @@ vi.mock("@moix197/payments/server", async () => {
         PaymentIndexesUnavailableError: indexGate.PaymentIndexesUnavailableError,
         assertWriteMatched: writeMatched.assertWriteMatched,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
+        invoicePriceOf: unpaidInvoice.invoicePriceOf,
+        isInvoicePrice: unpaidInvoice.isInvoicePrice,
+        updateUnpaidInvoice: unpaidInvoice.updateUnpaidInvoice,
+        providerAppOf: () => "app-1",
+        resolveCaptureProvider: async () => provider,
         resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
         providerRegistry: { resolve: () => () => provider },
     };
@@ -124,6 +131,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("SYSTEM_TENANT_ID", SYSTEM_TENANT);
     vi.spyOn(console, "error").mockImplementation(() => {});
+    db.addItemsWithTransaction.mockReset().mockResolvedValue([{}, { id: "64b0000000000000000000f2" }]);
 });
 
 afterEach(() => {
@@ -132,7 +140,7 @@ afterEach(() => {
 });
 
 describe("POST /api/payments/capture", () => {
-    const session = { _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID };
+    const session = { _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID, amount: 57, currency: "USD" };
 
     it.each(["paid", "void", "refunded"])(
         "refuses to capture for a %s invoice and never calls the provider",
@@ -168,7 +176,7 @@ describe("POST /api/payments/capture", () => {
         expect(payments.captureInvoicePayment).toHaveBeenCalledWith(expect.objectContaining({
             tenantId: TENANT,
             invoice: expect.objectContaining({ _id: INVOICE_ID }),
-            order: { orderId: "ORDER-1", provider: "paypal", merchantAccountId: MA_ID },
+            order: { orderId: "ORDER-1", provider: "paypal", merchantAccountId: MA_ID, providerApp: "app-1" },
         }));
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
     });
@@ -252,7 +260,7 @@ describe("POST /api/payments/checkout", () => {
         routeDb({
             plans: [plan],
             merchantAccounts: [merchantAccount],
-            invoices: [makeInvoice()],
+            invoices: [makeInvoice({ amountDue: plan.totalPrice, provider: "paypal" })],
             checkoutSessions: [stale],
         });
         payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
@@ -588,7 +596,7 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
 
     it("POST /api/payments/capture records the payment", async () => {
         routeDb({
-            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID, amount: 57, currency: "USD" }],
             invoices: [makeInvoice()],
             merchantAccounts: [merchantAccount],
         });
@@ -730,14 +738,13 @@ describe("POST /api/payments/subscription downgrade", () => {
             expect.objectContaining({ err: true, message: expect.stringContaining("no billing period end date") }),
         );
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
-        expect(db.addItemToDb).not.toHaveBeenCalled();
+        expect(db.addItemsWithTransaction).not.toHaveBeenCalled();
     });
 
     it.each([
         ["month", true],
         ["year", false],
     ])("an open checkout billed every %s blocks it: %s", async (interval, blocks) => {
-        db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });
         db.getDataFromDb.mockImplementation(
             async ({ category, data }: { category: string; data: { status?: unknown } }) => {
                 if (category === "tenants") return [{ _id: TENANT }];
@@ -753,150 +760,95 @@ describe("POST /api/payments/subscription downgrade", () => {
         expect(Boolean(json.err)).toBe(blocks);
     });
 
-    it("inserts one scheduled subscription activating at the period end", async () => {
+    const endCurrentPlan = {
+        type: "update",
+        category: "subscriptions",
+        filter: { _id: CURRENT_ID, tenantId: SYSTEM_TENANT, status: "active" },
+        update: { cancelAt: periodEnd },
+    };
+    const updateScheduled = expect.objectContaining({
+        type: "update",
+        filter: { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled" },
+        update: expect.objectContaining({ planId: PLAN_ID, scheduledActivationDate: periodEnd }),
+    });
+    const scheduledRow = { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" };
+    /** Each value of a status is one read; the last one repeats. */
+    const routeReads = (reads: { active: unknown[][]; scheduled: unknown[][] }) =>
+        db.getDataFromDb.mockImplementation(async ({ category, data }: { category: string; data: { status?: unknown } }) => {
+            if (category === "tenants") return [{ _id: TENANT }];
+            if (category === "plans") return [cheapPlan];
+            const queue = data.status === "active" ? reads.active : data.status === "scheduled" ? reads.scheduled : [[]];
+            return category === "subscriptions" ? ((queue.length > 1 ? queue.shift() : queue[0]) ?? []) : [];
+        });
+
+    it("ends the current plan and inserts the scheduled one in one transaction", async () => {
         routeSubscriptions([makeActiveSubscription()], []);
-        db.addItemToDb.mockResolvedValue({ _id: SCHEDULED_ID });
 
         const json = await (await post(subscriptionPOST, body)).json();
 
         expect(json.err).toBeFalsy();
         expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
-        expect(db.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: periodEnd } }),
-        );
-        expect(db.addItemToDb).toHaveBeenCalledTimes(1);
-        expect(db.addItemToDb).toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: expect.objectContaining({ status: "scheduled", scheduledActivationDate: periodEnd }),
-            }),
-        );
+        expect(db.addItemsWithTransaction).toHaveBeenCalledTimes(1);
+        expect(db.addItemsWithTransaction).toHaveBeenCalledWith(expect.objectContaining({
+            operations: [
+                endCurrentPlan,
+                expect.objectContaining({
+                    type: "insert",
+                    data: expect.objectContaining({ status: "scheduled", parent_id: TENANT, scheduledActivationDate: periodEnd }),
+                }),
+            ],
+        }));
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
         // A paid target plan is not switched for free: the owner is told to pay for it.
         expect(json.message).toContain("complete payment for Basic");
     });
 
     it("a concurrent insert losing the unique index reuses the winner's scheduled row", async () => {
-        let scheduledReads = 0;
-        db.getDataFromDb.mockImplementation(
-            async ({ category, data }: { category: string; data: { status?: unknown } }) => {
-                if (category === "tenants") return [{ _id: TENANT }];
-                if (category === "plans") return [cheapPlan];
-                if (category !== "subscriptions") return [];
-                if (data.status === "active") return [makeActiveSubscription()];
-                if (data.status !== "scheduled") return [];
-                // First read: none yet; after the duplicate-key insert: the winner.
-                scheduledReads += 1;
-                return scheduledReads === 1 ? [] : [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled" }];
-            },
-        );
-        db.addItemToDb.mockRejectedValue(Object.assign(new Error("E11000 duplicate key"), { code: 11000 }));
-        db.updateItemFromDb.mockResolvedValue({ matchedCount: 1 });
+        routeReads({ active: [[makeActiveSubscription()]], scheduled: [[], [scheduledRow]] });
+        db.addItemsWithTransaction.mockRejectedValueOnce(new Error("Transaction failed: E11000 duplicate key"));
 
         const json = await (await post(subscriptionPOST, body)).json();
 
         expect(json.err).toBeFalsy();
         expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
-        expect(db.addItemToDb).toHaveBeenCalledTimes(1);
-        expect(db.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" } }),
+        expect(db.addItemsWithTransaction).toHaveBeenCalledTimes(2);
+        expect(db.addItemsWithTransaction).toHaveBeenLastCalledWith(
+            expect.objectContaining({ operations: [endCurrentPlan, updateScheduled] }),
         );
     });
 
-    it("rethrows a non-duplicate insert error", async () => {
+    it("answers an error when neither record could be saved", async () => {
         routeSubscriptions([makeActiveSubscription()], []);
-        db.addItemToDb.mockRejectedValue(new Error("connection lost"));
+        db.addItemsWithTransaction.mockRejectedValue(new Error("connection lost"));
 
         const json = await (await post(subscriptionPOST, body)).json();
 
         expect(json.err).toBe(true);
-        expect(db.updateItemFromDb).not.toHaveBeenCalledWith(expect.objectContaining({ id: SCHEDULED_ID }));
-        // Nothing was scheduled, so the current plan must not end either
-        expect(db.updateItemFromDb).toHaveBeenLastCalledWith(
-            expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null }, filterValues: { tenantId: SYSTEM_TENANT, status: "active", cancelAt: periodEnd, paypalCancelledAt: null } }),
-        );
+        expect(db.addItemsWithTransaction).toHaveBeenCalledTimes(2);
+        expect(db.updateItemFromDb).not.toHaveBeenCalled();
+        expect(db.addItemToDb).not.toHaveBeenCalled();
     });
 
-    describe("a downgrade that could not be saved", () => {
-        const earlier = new Date("2030-05-20T00:00:00Z");
-        const restores = () => db.updateItemFromDb.mock.calls.map(([args]) => args).filter((args) => args.filterValues?.cancelAt);
-        /** The scheduled row is read once, then what another request left. */
-        const fail = async (current: Record<string, unknown>, before: unknown[], after: unknown[]) => {
-            let reads = 0;
-            db.getDataFromDb.mockImplementation(async ({ category, data }: { category: string; data: { status?: unknown } }) => {
-                if (category === "tenants") return [{ _id: TENANT }];
-                if (category === "plans") return [cheapPlan];
-                if (category !== "subscriptions") return [];
-                if (data.status === "active") return [makeActiveSubscription(current)];
-                if (data.status !== "scheduled") return [];
-                reads += 1;
-                return reads === 1 ? before : after;
-            });
-            db.addItemToDb.mockRejectedValue(new Error("connection lost"));
-            db.updateItemFromDb.mockImplementation(async ({ id }: { id: string }) => ({ matchedCount: id === SCHEDULED_ID ? 0 : 1 }));
-            return (await post(subscriptionPOST, body)).json();
-        };
-        const row = { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" };
-
-        it("keeps the current plan when the scheduled one was cancelled meanwhile", async () => {
-            expect((await fail({ cancelAt: periodEnd }, [row], [])).err).toBe(true);
-            expect(restores()).toEqual([expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null } })]);
-        });
-
-        it("leaves the end date to another request that did schedule one", async () => {
-            expect((await fail({}, [], [row])).err).toBe(true);
-            expect(restores()).toEqual([]);
-        });
-
-        it("keeps a plan whose renewal is only late", async () => {
-            await fail({ currentPeriodEnd: new Date("2020-01-01") }, [], []);
-            expect(restores()).toEqual([expect.objectContaining({ id: CURRENT_ID, data: { cancelAt: null } })]);
-        });
-
-        it("gives back an end date the plan had of its own", async () => {
-            await fail({ cancelAt: earlier }, [], []);
-            expect(restores()).toEqual([expect.objectContaining({ data: { cancelAt: earlier } })]);
-        });
-
-        it.each([["already cancelled at PayPal", { paypalCancelledAt: earlier }], ["that was ending and is past its period", { currentPeriodEnd: new Date("2020-01-01"), cancelAt: new Date("2020-01-01") }]])(
-            "a plan %s still ends", async (_name, current) => {
-                await fail(current, [], []);
-                expect(restores()).toEqual([]);
-            });
-    });
-
-    it("refuses when the scheduled row was activated in between (update matched nothing)", async () => {
-        routeSubscriptions(
-            [makeActiveSubscription()],
-            [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" }],
-        );
-        db.updateItemFromDb.mockImplementation(async ({ id }: { id: string }) =>
-            id === SCHEDULED_ID ? { matchedCount: 0 } : { matchedCount: 1 },
-        );
+    it("refuses when the scheduled plan was activated in between", async () => {
+        routeReads({ active: [[makeActiveSubscription()], [makeActiveSubscription()], []], scheduled: [[scheduledRow], []] });
+        db.addItemsWithTransaction.mockRejectedValue(new Error("Transaction failed: Failed to update document in subscriptions"));
 
         const json = await (await post(subscriptionPOST, body)).json();
 
         expect(json).toEqual(
             expect.objectContaining({ err: true, message: expect.stringContaining("modified or activated in the meantime") }),
         );
-        expect(db.addItemToDb).not.toHaveBeenCalled();
     });
 
     it("a retry reuses the existing scheduled downgrade instead of inserting another", async () => {
-        routeSubscriptions(
-            [makeActiveSubscription()],
-            [{ _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled", planName: "Basic" }],
-        );
+        routeSubscriptions([makeActiveSubscription()], [scheduledRow]);
 
         const json = await (await post(subscriptionPOST, body)).json();
 
         expect(json.err).toBeFalsy();
         expect(json.data.subscriptionId).toBe(SCHEDULED_ID);
-        expect(db.addItemToDb).not.toHaveBeenCalled();
-        expect(db.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({
-                id: SCHEDULED_ID,
-                data: expect.objectContaining({ planId: PLAN_ID, scheduledActivationDate: periodEnd }),
-                filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" },
-            }),
+        expect(db.addItemsWithTransaction).toHaveBeenCalledWith(
+            expect.objectContaining({ operations: [endCurrentPlan, updateScheduled] }),
         );
     });
 });
@@ -1033,7 +985,7 @@ describe("payment routes refuse before any charge while the payment indexes are 
     it("capture: 503 and nothing is captured", async () => {
         await refuseIndexes();
         routeDb({
-            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID }],
+            checkoutSessions: [{ _id: "s1", provider: "paypal", targetId: INVOICE_ID, merchantAccountId: MA_ID, amount: 57, currency: "USD" }],
             invoices: [makeInvoice()],
             merchantAccounts: [merchantAccount],
         });

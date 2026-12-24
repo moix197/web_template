@@ -404,6 +404,25 @@ describe("MercadoPagoProvider.parseWebhookEvent", () => {
         });
     });
 
+    it("a partly refunded :proration payment is still the payment, with what was refunded", async () => {
+        const payment = {
+            id: 4444, status: "approved", transaction_amount: 700, currency_id: "ARS",
+            external_reference: `${EXTERNAL_REFERENCE}:proration`,
+        };
+        mockPaymentGet
+            .mockResolvedValueOnce({ ...payment, transaction_amount_refunded: 300, refunds: [{ amount: 200 }, { amount: 100 }] })
+            .mockResolvedValueOnce(payment);
+        const parse = () => makeProvider().parseWebhookEvent({}, { type: "payment", data: { id: "4444" } }, makeDeps());
+
+        const refunded = await parse();
+        expect(refunded).toEqual(expect.objectContaining({
+            type: "subscription.payment_completed", captureId: "4444", amount: 700, refunded: { amount: 100, total: 300 },
+        }));
+        const plain = await parse();
+        expect(plain.refunded).toBeUndefined();
+        expect(plain.providerEventId).not.toBe(refunded.providerEventId);
+    });
+
     describe("payment — status charged_back → payment.reversed", () => {
         it("returns payment.reversed with captureId = stablePaymentId for a charged-back payment", async () => {
             const provider = makeProvider();

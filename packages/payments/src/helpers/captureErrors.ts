@@ -12,3 +12,14 @@ export class CaptureRejectedError extends Error {
         this.name = "CaptureRejectedError";
     }
 }
+
+/**
+ * The provider does not know this order. For the app that made it that means it
+ * was dropped uncaptured; for any other app it says nothing about the money.
+ */
+export class OrderNotFoundError extends Error {
+    constructor(orderId: string) {
+        super(`The provider does not know order ${orderId}`);
+        this.name = "OrderNotFoundError";
+    }
+}

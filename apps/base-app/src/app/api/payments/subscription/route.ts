@@ -11,14 +11,14 @@ import {
     getDataFromDb,
     updateItemFromDb,
     deleteItemFromDb,
-    isDuplicateKeyError,
+    addItemsWithTransaction,
+    type TransactionInputOperation,
 } from "@moix197/db/server";
 import {
     providerRegistry,
     calculateProratedCharge,
     calculatePeriodEnd,
     findOrReturnExistingPaymentSession,
-    assertWriteMatched,
     expireAwaitingCheckoutSubscriptions,
     saveProviderSubscription,
 } from "@moix197/payments/server";
@@ -102,95 +102,57 @@ async function storeProviderSubscriptionId(
 }
 
 interface ScheduledDowngradeWrite {
-    existingId: string | undefined;
+    current: SubscriptionDoc;
+    periodEnd: Date;
     scheduledData: Record<string, unknown>;
     systemTenantId: string;
     userTenantId: string;
 }
 
-/** Updates the tenant's scheduled row; false when it is no longer `scheduled`. */
-async function updateScheduledRow(id: string, args: ScheduledDowngradeWrite): Promise<boolean> {
-    const result = await updateItemFromDb({
-        category: "subscriptions",
-        id,
-        data: args.scheduledData,
-        models: basicModels,
-        filterValues: { tenantId: args.systemTenantId, status: "scheduled" },
-    });
-    try {
-        assertWriteMatched(result, "scheduled subscription");
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-/** The tenant's current scheduled row id (the winner of a concurrent insert). */
-async function findScheduledRowId(args: Pick<ScheduledDowngradeWrite, "systemTenantId" | "userTenantId">): Promise<string | undefined> {
-    const rows = await getDataFromDb<SubscriptionDoc>({
-        category: "subscriptions",
-        data: { tenantId: args.systemTenantId, parent_id: args.userTenantId, status: "scheduled" },
-        models: basicModels,
-    });
-    return rows?.[0]?._id.toString();
-}
-
 /**
- * After a downgrade that could not be saved: without a scheduled plan the current one must not end.
- * A date another request scheduled for stays, as does one the plan had of its own (`hadScheduled` false).
+ * Ends the current plan and schedules the next one, both or neither: a plan
+ * that ends without a successor would close the workspace. Reuses the
+ * workspace's scheduled row, else inserts one.
  */
-async function undoPlanEnd(args: {
-    current: SubscriptionDoc;
-    hadScheduled: boolean;
-    periodEnd: Date;
-    systemTenantId: string;
-    userTenantId: string;
-}): Promise<void> {
-    const { current, hadScheduled, periodEnd, systemTenantId } = args;
-    const endsAnyway = Boolean(current.paypalCancelledAt) || (Boolean(current.cancelAt) && periodEnd.getTime() <= Date.now());
-    if (endsAnyway || (await findScheduledRowId(args))) return;
-    await updateItemFromDb({
-        category: "subscriptions",
-        id: current._id.toString(),
-        data: { cancelAt: hadScheduled ? null : (current.cancelAt ?? null) },
+async function writeScheduledDowngrade(args: ScheduledDowngradeWrite): Promise<{ id: string; created: boolean }> {
+    const { current, periodEnd, scheduledData, systemTenantId, userTenantId } = args;
+    const existingId = (await findTenantSubscription("scheduled", systemTenantId, userTenantId))?._id.toString();
+    const schedule: TransactionInputOperation = existingId
+        ? {
+              type: "update",
+              category: "subscriptions",
+              filter: { _id: existingId, tenantId: systemTenantId, status: "scheduled" },
+              update: scheduledData,
+          }
+        : {
+              type: "insert",
+              category: "subscriptions",
+              data: {
+                  ...scheduledData,
+                  tenantId: systemTenantId,
+                  parentModel: "Tenant",
+                  parent_id: userTenantId,
+                  billingAccountCustomerId: userTenantId,
+                  status: "scheduled",
+                  ownerType: "tenant",
+                  meta: { planEndBefore: { cancelAt: current.cancelAt ?? null, providerCancelled: Boolean(current.paypalCancelledAt) } },
+              },
+          };
+    // The provider subscription is NOT cancelled here (grace period): a job
+    // cancels it before the period ends via cancelProviderSubscription.
+    const [, scheduled] = await addItemsWithTransaction({
         models: basicModels,
-        filterValues: { tenantId: systemTenantId, status: "active", cancelAt: periodEnd, paypalCancelledAt: null },
-    });
-}
-
-/**
- * Writes the scheduled downgrade: reuses the existing row, else inserts one.
- * A duplicate-key insert (a concurrent request won the partial unique index)
- * falls back to updating the winner. Null when the row to update stopped
- * being `scheduled` (activated or cancelled in between).
- */
-async function writeScheduledDowngrade(
-    args: ScheduledDowngradeWrite,
-): Promise<{ id: string; created: boolean } | null> {
-    if (args.existingId) {
-        return (await updateScheduledRow(args.existingId, args)) ? { id: args.existingId, created: false } : null;
-    }
-    try {
-        const inserted = await addItemToDb<SubscriptionDoc>({
-            category: "subscriptions",
-            data: {
-                ...args.scheduledData,
-                tenantId: args.systemTenantId,
-                parentModel: "Tenant",
-                parent_id: args.userTenantId,
-                billingAccountCustomerId: args.userTenantId,
-                status: "scheduled",
-                ownerType: "tenant",
+        operations: [
+            {
+                type: "update",
+                category: "subscriptions",
+                filter: { _id: current._id.toString(), tenantId: systemTenantId, status: "active" },
+                update: { cancelAt: periodEnd },
             },
-            models: basicModels,
-        });
-        return { id: inserted._id.toString(), created: true };
-    } catch (error) {
-        if (!isDuplicateKeyError(error)) throw error;
-        const winnerId = await findScheduledRowId(args);
-        if (!winnerId) return null;
-        return (await updateScheduledRow(winnerId, args)) ? { id: winnerId, created: false } : null;
-    }
+            schedule,
+        ],
+    });
+    return existingId ? { id: existingId, created: false } : { id: String(readProperty(scheduled, "id")), created: true };
 }
 
 /** The workspace's own subscription in `status` (unique indexes allow one). */
@@ -219,7 +181,6 @@ async function scheduleDowngrade({ plan, userToken, systemTenantId, userTenantId
     // Read under the lock: another change may have finished since the request began.
     const currentSubscription = await findTenantSubscription<ActiveSubscriptionRow>("active", systemTenantId, userTenantId);
     if (!currentSubscription) throw new UserFacingError({ key: "errors.planChangeInProgress", statusCode: 409 });
-    const scheduledSubscription = await findTenantSubscription("scheduled", systemTenantId, userTenantId);
 
     // VALIDATE before any write: the downgrade activates when the current
     // period ends, so without that date nothing can be scheduled.
@@ -255,19 +216,6 @@ async function scheduleDowngrade({ plan, userToken, systemTenantId, userTenantId
         };
     }
 
-    // Set cancelAt on current subscription.
-    // NOTE: The provider subscription is NOT cancelled here (grace period);
-    // a BullMQ job cancels it before period end via cancelProviderSubscription.
-    await updateItemFromDb({
-        category: "subscriptions",
-        id: currentSubscription._id.toString(),
-        data: {
-            cancelAt: periodEnd,
-        },
-        models: basicModels,
-        filterValues: { tenantId: systemTenantId },
-    });
-
     const scheduledData = {
         planId: plan._id,
         planName: plan.name,
@@ -284,26 +232,16 @@ async function scheduleDowngrade({ plan, userToken, systemTenantId, userTenantId
         scheduledActivationDate: periodEnd,
     };
 
-    // IDEMPOTENCY: a retry (or a changed choice) reuses the tenant's
-    // existing scheduled downgrade instead of inserting a second one. The
-    // partial unique index (tenantId, parent_id | status "scheduled")
-    // makes a concurrent second insert fail; it then reuses the winner.
-    const keepCurrentPlan = () =>
-        undoPlanEnd({ current: currentSubscription, hadScheduled: Boolean(scheduledSubscription), periodEnd, systemTenantId, userTenantId });
+    // IDEMPOTENCY: a retry (or a changed choice) reuses the workspace's scheduled
+    // downgrade. When another writer got in between (the plan was activated or
+    // ended, a unique index refused a second row) nothing was written: read again once.
+    const saveBoth = () => writeScheduledDowngrade({ current: currentSubscription, periodEnd, scheduledData, systemTenantId, userTenantId });
     let write: Awaited<ReturnType<typeof writeScheduledDowngrade>>;
     try {
-        write = await writeScheduledDowngrade({
-            existingId: scheduledSubscription?._id.toString(),
-            scheduledData,
-            systemTenantId,
-            userTenantId,
-        });
+        write = await saveBoth().catch(saveBoth);
     } catch (error) {
-        await keepCurrentPlan();
-        throw error;
-    }
-    if (!write) {
-        await keepCurrentPlan();
+        const active = await findTenantSubscription("active", systemTenantId, userTenantId);
+        if (active && String(active._id) === String(currentSubscription._id)) throw error;
         return {
             err: true,
             message:

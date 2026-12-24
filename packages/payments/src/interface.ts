@@ -204,6 +204,12 @@ export interface CanonicalPaymentEvent {
      */
     refundedTotal?: number;
     /**
+     * On `subscription.payment_completed`: part of this very payment was
+     * refunded already (`amount`: the latest refund, `total`: all so far). For a
+     * payment whose approval has no other message: it is recorded first, then the refund.
+     */
+    refunded?: { amount: number; total: number };
+    /**
      * Refunds: the provider's id of THIS refund (PayPal refund resource id).
      * PayPal delivers one refund under several event types (e.g.
      * `PAYMENT.CAPTURE.REFUNDED` and `PAYMENT.REFUND.COMPLETED`, two event
@@ -261,7 +267,7 @@ export interface PaymentProvider {
      */
     capturePayment(orderId: string): Promise<CaptureResponse>;
 
-    /** The capture an order already has, or null when it has none (or no longer exists). */
+    /** The capture an order already has, or null when it has none. Throws `OrderNotFoundError` for an order it does not know. */
     findCapture(orderId: string): Promise<CaptureResponse | null>;
 
     /** Fetch the current status of a one-time payment. */

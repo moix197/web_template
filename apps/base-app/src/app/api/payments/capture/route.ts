@@ -5,9 +5,11 @@ import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import {
-    providerRegistry,
     captureInvoicePayment,
     assertInvoiceChargeable,
+    isInvoicePrice,
+    providerAppOf,
+    resolveCaptureProvider,
     type CaptureOutcome,
     type CheckoutSessionDoc,
     type InvoiceDoc,
@@ -41,18 +43,6 @@ const declined = (retry: PaymentRetry["retry"]): CaptureResponse => ({
     message: "The payment was not completed. You have not paid this invoice. You can try again or choose another way to pay.",
     data: { retry },
 });
-
-/** Client of a merchant account of the tenant (also one disconnected since: its captures can still be looked up). */
-async function resolveTenantProvider(tenantId: string, provider: CheckoutSessionDoc["provider"], merchantAccountId: string) {
-    const accounts = await getDataFromDb<MerchantAccountDoc>({
-        category: "merchantAccounts",
-        data: { _id: merchantAccountId, tenantId },
-        models: basicModels,
-    });
-    const merchantAccount = accounts?.[0];
-    if (!merchantAccount) throw new Error("Merchant account not found");
-    return providerRegistry.resolve(provider)({ merchantAccount, tenantId });
-}
 
 function toResponse(outcome: CaptureOutcome): CaptureResponse {
     switch (outcome.state) {
@@ -164,19 +154,32 @@ async function captureCheckout(): Promise<CaptureResponse> {
 
     // A settled invoice is never captured again (no double charge).
     assertInvoiceChargeable(invoice);
+    // The order would charge the price of its own day, not what is due now.
+    if (!isInvoicePrice(invoice, checkoutSession)) {
+        return {
+            err: true,
+            message: "The price changed since you started this payment. You were not charged. Please start again.",
+            data: { retry: "new_order" },
+        };
+    }
     // Never charge while the transaction could not be recorded idempotently.
     await requirePaymentIndexes();
 
     const outcome = await captureInvoicePayment({
         tenantId,
         invoice,
-        order: { orderId, provider: providerName, merchantAccountId: String(checkoutSession.merchantAccountId) },
+        order: {
+            orderId,
+            provider: providerName,
+            merchantAccountId: String(checkoutSession.merchantAccountId),
+            providerApp: providerAppOf(merchantAccount),
+        },
         deps: {
             getDataFromDb,
             addItemToDb,
             updateItemFromDb,
             models: basicModels,
-            resolveProvider: (account) => resolveTenantProvider(tenantId, account.provider, String(account.merchantAccountId)),
+            resolveProvider: (order) => resolveCaptureProvider(tenantId, order, { getDataFromDb, models: basicModels }),
         },
     });
     // An order used up without a payment must not be handed out again by the checkout route.

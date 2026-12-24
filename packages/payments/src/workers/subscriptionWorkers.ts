@@ -21,12 +21,15 @@ import {
 } from "../helpers/subscriptionLifecycle";
 import { cancelSupersededProviderSubscriptions } from "../helpers/supersededSubscriptions";
 import { sweepUnpaidActiveSubscriptions } from "../helpers/unpaidActiveSweep";
+import { checkUnfinishedPayments } from "../helpers/unfinishedPayments";
 
 interface SubscriptionWorkerConfig {
     models: ModelRegistry;
     systemTenantId: string;
     /** Billing off for an industry: the lifecycle jobs never change its tenants (`UpdateTenantStatusDeps`). */
     isBillingEnabledForIndustry?: UpdateTenantStatusDeps["isBillingEnabledForIndustry"];
+    /** Asked at every run: Redis keeps the schedule of a job switched off since. Absent = on. */
+    isUnfinishedPaymentsCheckEnabled?: () => boolean;
 }
 
 /**
@@ -42,6 +45,8 @@ interface SubscriptionWorkerConfig {
  * - cancel-superseded: Cancel (retrying) the provider subscription of superseded rows
  * - sweep-unpaid-active: Paid subscriptions active past their period without payment
  *   (SUBSCRIPTION_UNPAID_SWEEP=report logs only; enforce suspends + pauses the tenant)
+ * - check-unfinished-payments: Ask the provider about captures and payments left without
+ *   an end, over all tenants, and record the answer (scheduled by the app)
  */
 async function subscriptionProcessor(
     job: QueueJob<SubscriptionJobData>,
@@ -100,6 +105,10 @@ async function subscriptionProcessor(
 
             case "sweep-unpaid-active":
                 result = await sweepUnpaidActiveSubscriptions(deps);
+                break;
+
+            case "check-unfinished-payments":
+                result = config.isUnfinishedPaymentsCheckEnabled?.() === false ? "switched off" : await checkUnfinishedPayments(deps);
                 break;
 
             default:

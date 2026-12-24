@@ -14,6 +14,7 @@ const db = vi.hoisted(() => ({
     getDataFromDb: vi.fn(),
     updateItemFromDb: vi.fn(),
     deleteItemFromDb: vi.fn(),
+    addItemsWithTransaction: vi.fn(),
 }));
 
 vi.mock("@/lib/customApiHandler", () => ({
@@ -57,8 +58,8 @@ beforeEach(() => {
     db.getDataFromDb
         .mockResolvedValueOnce([{ _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active" }])
         .mockResolvedValueOnce([makeScheduled()])
-        .mockResolvedValueOnce([{ _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active" }])
-        .mockResolvedValueOnce([{ _id: SESSION_ID, tenantId: SYSTEM_TENANT }]);
+        .mockResolvedValueOnce([{ _id: SESSION_ID, tenantId: SYSTEM_TENANT }])
+        .mockResolvedValueOnce([{ _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active" }]);
 });
 
 afterEach(() => {
@@ -70,14 +71,23 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
     it("pins the restore, session cleanup and delete to the system tenant", async () => {
         await (POST as unknown as () => Promise<unknown>)();
 
-        expect(db.updateItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ id: ACTIVE_ID, filterValues: { tenantId: SYSTEM_TENANT, paypalCancelledAt: null } }),
-        );
+        expect(db.addItemsWithTransaction).toHaveBeenCalledWith(expect.objectContaining({
+            operations: [
+                expect.objectContaining({
+                    type: "update",
+                    category: "subscriptions",
+                    filter: { _id: ACTIVE_ID, tenantId: SYSTEM_TENANT, status: "active", paypalCancelledAt: null },
+                }),
+                {
+                    type: "delete",
+                    category: "subscriptions",
+                    filter: { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled" },
+                    single: true,
+                },
+            ],
+        }));
         expect(db.deleteItemFromDb).toHaveBeenCalledWith(
             expect.objectContaining({ category: "checkoutSessions", id: SESSION_ID, filterValues: { tenantId: SYSTEM_TENANT } }),
-        );
-        expect(db.deleteItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID, filterValues: { tenantId: SYSTEM_TENANT, status: "scheduled" } }),
         );
     });
 });

@@ -11,6 +11,7 @@
 import { getDataFromDb, addItemToDb } from "@moix197/db/server";
 import { assertInvoiceChargeable } from "./invoiceStatus";
 import { isCheckoutParentModel, type CheckoutParents } from "./checkoutParent";
+import { invoicePriceOf } from "./unpaidInvoice";
 import type { ContactDoc, InvoiceDoc, ModelRegistry, PlanDoc } from "../documents";
 
 export interface FindOrCreateInvoiceParams {
@@ -104,9 +105,7 @@ export async function findOrCreatePaymentInvoice(
             payerCustomerId: contactId,
             billToName: contact.displayName,
             billToEmail: contact.email,
-            amountDue: plan.totalPrice || plan.price,
-            discount: plan.discount || 0,
-            currency: plan.currency || "USD",
+            ...invoicePriceOf(plan),
             status: "pending",
             provider: provider,
             transactions: [],

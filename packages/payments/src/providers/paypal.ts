@@ -16,7 +16,7 @@ import type {
     WebhookHeaders,
 } from "../interface";
 import { isRecord, readJsonProperty, readStringField } from "../documents";
-import { CaptureRejectedError } from "../helpers/captureErrors";
+import { CaptureRejectedError, OrderNotFoundError } from "../helpers/captureErrors";
 import { paypalPlanDescriptions } from "../helpers/paypalPlanDescriptions";
 import {
     readPayPalWebhookPayload,
@@ -328,14 +328,14 @@ export class PayPalProvider implements PaymentProvider {
 
     /**
      * The capture of an order, read from the order itself. PayPal answers 404
-     * for an order it reversed or dropped: that one was never captured.
+     * for an order it reversed or dropped, and for one of another app.
      */
     async findCapture(orderId: string): Promise<CaptureResponse | null> {
         let order: unknown;
         try {
             order = (await this.client.execute(new paypal.orders.OrdersGetRequest(orderId))).result;
         } catch (error) {
-            if (Number(readProperty(error, "statusCode")) === 404) return null;
+            if (Number(readProperty(error, "statusCode")) === 404) throw new OrderNotFoundError(orderId);
             throw new Error(`Failed to get PayPal order details: ${error}`);
         }
         const capture = readFirstCapture(order);

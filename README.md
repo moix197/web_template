@@ -1753,6 +1753,7 @@ Automated workers manage subscription state transitions (the main ones below; al
 **Finds:** Subscriptions where `status="scheduled"` AND `scheduledActivationDate <= now()`
 **Action:**
 
+-   **Another plan of the workspace is still active and has not run out** (for example one an operator gave it): nothing happens, the scheduled plan waits for the next run. Meanwhile the owner can cancel the scheduled one, also after its date.
 -   **Free plan** (`price` 0): sets `status="active"`, calculates `currentPeriodStart` and `currentPeriodEnd` (tenant status from the plan, as before).
 -   **Paid plan**: never activates on its own (a downgrade creates no checkout and no provider subscription, so nothing would ever bill it). The row becomes `payment_session_pending` with `meta.awaitingCheckout = { reason: "scheduled_downgrade", since }`, the tenant is set `paused` (the same read-only billing freeze an expired trial gets) and the bill-to contact gets a "complete payment" email. The owner completes checkout for the plan through the normal `POST /api/payments/subscription` flow, which first marks the awaiting row `expired` (`expireAwaitingCheckoutSubscriptions`) and creates a fresh one with a checkout session; activation then follows the usual verified-payment path.
 
@@ -1811,6 +1812,20 @@ Day 30: cancelExpiredSubscriptions worker runs
 **Tenant access:** any platform subscription that stops granting access makes the workspace read-only (tenant `paused`) unless the tenant has another active paid plan: this sweep, the scheduled paid-plan lapse (`activate-scheduled`), cancel at period end / comp expiry (`cancel-expired`), a provider expiry, an operator cancellation, a refund that uncovers the period (at once), and a failed payment / provider suspension (once `SUBSCRIPTION_UNPAID_GRACE_DAYS` after the end of the latest verified paid period have passed, at once with no verified payment; `cancel-expired` applies a pause deferred by the grace). Every activation path unpauses it. A paused workspace cannot create, update, delete, upload, or create/rename/delete files (`assertTenantActive`), but a paused owner can still reach checkout (`/api/payments/*` are not behind the read-only gate). See `packages/payments/README.md` "Subscription state transitions".
 
 **Before enabling `enforce`:** run `npm run subscriptions:find-unpaid-active -w web_template` (read only) against production and review the list (or watch the `REPORT` logs for a few days).
+
+#### 6. Unfinished Payments (`check-unfinished-payments`)
+
+**Runs:** Every 15 minutes, on by default. `ENABLE_UNFINISHED_PAYMENTS_CHECK=false` switches it off, `SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON` changes the schedule. Registered in `apps/base-app/src/config/scheduledJobs.ts`, on the subscription queue.
+**Finds:** in every workspace, PayPal captures that were started and never answered (`invoices.captureClaim`, older than 3 minutes) and payments recorded as `pending`, all of them, not only the newest of an invoice.
+**Action:** asks PayPal, with the workspace's own account, what became of the order and records the answer the way a capture or a PayPal message does, so the same money is recorded once. A capture that never happened frees its invoice. It only looks up and records: it never captures, charges, refunds or cancels.
+
+**Why:** PayPal's message can get lost, and a workspace with its own PayPal app gets none. Before, such money was recorded only when someone tried to pay the invoice again.
+
+**Light:** two indexed reads when nothing is unfinished, and no call to PayPal. At most 20 captures and 20 payments per run, and no new look-up after 20 seconds. A payment that stays open is looked at again after 15 minutes, then 30, 60 and so on, at most once a day. After an error the account rests until the next run; after three errors the run stops.
+
+**Several app instances:** each payment is reserved in the database before PayPal is asked, so two runs at once ask about it once.
+
+**When it does not run:** it needs the queue workers (`ENABLE_QUEUE_WORKERS=true` and Redis) or, with `QUEUE_DRIVER=inline`, calls of `/api/cron/tick`; with the daily Vercel backstop alone it runs once a day. Without it nothing is charged twice: an unfinished payment is then recorded by PayPal's message or by the next attempt to pay the invoice. When Redis comes back the job goes on from what the database holds.
 
 ### Global Scheduled Jobs
 
@@ -1977,6 +1992,7 @@ CRON_PATTERNS.WEEKLY; // 0 0 * * 0
 > - `DISCARD_CLEANUP_CRON` (`ai-email-cleanup`, default `0 3 * * *`; e.g. 03:00 at UTC-3 → `0 6 * * *`)
 > - `QUEUE_SUBSCRIPTION_CRON` (every subscription recurring job, default `*/15 * * * *`)
 > - `SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON` (`daily-notification-digest`, default `*/15 9-11 * * *`)
+> - `SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON` (`check-unfinished-payments`, default `*/15 * * * *`)
 >
 > Other jobs (`gmail-watch-renewal`, `ai-stalled-recovery`) have no schedule env var. They run hourly or more often, so the time zone doesn't matter. A config job that sets `scheduleEnvVar` gets its own variable (see below).
 
@@ -4214,6 +4230,10 @@ ENABLE_AI_STALLED_RECOVERY=                         # "true"/"false" overrides t
 # ENABLE_NOTIFICATION_DIGEST=false                  # Switches it off (unset = on; blank also counts as off)
 # SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=0 9 * * * # UTC, default "*/15 9-11 * * *"; still one summary per person and day
 
+# Unfinished payments: asks the payment provider what became of them and records it (never charges or refunds)
+# ENABLE_UNFINISHED_PAYMENTS_CHECK=false            # Switches it off (unset = on; blank also counts as off)
+# SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON=0 * * * * # UTC, default "*/15 * * * *"
+
 # System bootstrap (first request / scripts/seed-system.ts) and branding
 SYSTEM_TENANT_NAME=                                 # Default "System" (only used when the system tenant is created)
 SYSTEM_TENANT_SLUG=                                 # Default "system"
@@ -4305,7 +4325,7 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 
 ### Database migrations
 
-Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (core's list, then the app's own `migrations` from `packages/product/server.ts`, whose ids need the prefix `product-`; core's: `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one; `2026-12-24-move-reserved-workspace-addresses` gives a workspace whose address is one of the app's own pages, such as `/dashboard/settings`, a free one, `settings-1`. New workspaces cannot take those names: `RESERVED_WORKSPACE_SLUGS` in `apps/base-app/src/lib/dashboardRoutes.ts`). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (core's list, then the app's own `migrations` from `packages/product/server.ts`, whose ids need the prefix `product-`; core's: `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one; `2026-12-24-move-reserved-workspace-addresses` gives a workspace whose address is one of the app's own pages, such as `/dashboard/settings`, a free one, `settings-1`. New workspaces cannot take those names: `RESERVED_WORKSPACE_SLUGS` in `apps/base-app/src/lib/dashboardRoutes.ts`; `2026-12-25-plan-invoice-per-customer` replaces the index that allowed one invoice per item: a plan now has one per customer, any other item still has one). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
 
 -   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
 -   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).

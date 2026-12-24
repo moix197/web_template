@@ -107,6 +107,22 @@ export async function findActivePlatformSubscription(
     return rows?.[0] ?? null;
 }
 
+/**
+ * True while the workspace still has another active plan that has not run out,
+ * such as a free one an operator gave it: a scheduled plan then waits
+ * instead of pausing a workspace that has a plan. `cancel-expired` ends a plan
+ * at its date, and the scheduled one takes over in the next run.
+ */
+export async function hasRunningActivePlan(
+    scheduled: SubscriptionDoc,
+    deps: Pick<EndedSubscriptionDeps, "getDataFromDb" | "models" | "systemTenantId">,
+    now: Date = new Date()
+): Promise<boolean> {
+    const active = await findActivePlatformSubscription(scheduled.parent_id.toString(), deps);
+    if (!active || String(active._id) === String(scheduled._id)) return false;
+    return ![active.cancelAt, active.meta?.compedBy?.until].some((end) => end && toDate(end).getTime() <= now.getTime());
+}
+
 /** A trial that has not run out yet: `expireTrials` owns its tenant, never this module. */
 function isRunningTrial(subscription: SubscriptionDoc, now: Date): boolean {
     const trial = subscription.meta?.trial;

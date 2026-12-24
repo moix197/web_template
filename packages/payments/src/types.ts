@@ -14,7 +14,8 @@ export interface SubscriptionJobData extends BaseJobData {
         | "activate-paid"
         | "cleanup-duplicate-active"
         | "cancel-superseded"
-        | "sweep-unpaid-active";
+        | "sweep-unpaid-active"
+        | "check-unfinished-payments";
     subscriptionId?: string;
     planId?: string;
 }
