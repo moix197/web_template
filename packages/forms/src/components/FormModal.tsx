@@ -86,6 +86,7 @@ function FormModal({
     const [internalShow, setInternalShow] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
     const { locale } = useLocale();
+    const addLabel = `${uiStrings.common.add[locale]} ${itemName}`;
     // The quirk's array method has neither property (both read `undefined`).
     const fieldListProps = typeof itemValues === "function" ? undefined : itemValues;
 
@@ -156,7 +157,8 @@ function FormModal({
                     <SolidButton
                         className="md:w-auto group h-9 px-2"
                         onClick={handleOpen}
-                        popoverText={`${uiStrings.common.add[locale]} ${itemName}`}
+                        popoverText={addLabel}
+                        aria-label={addLabel}
                     >
                         <span className="flex justify-center items-center">
                             <FaPlus className="w-5 h-5 inline-block group-hover:animate-wiggle" />

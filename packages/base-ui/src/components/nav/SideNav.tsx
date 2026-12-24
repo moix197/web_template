@@ -44,6 +44,8 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 type NavIcon = ComponentType<{ className?: string }>;
 
 export type NavAction = {
+  /** What the icon stands for, for screen readers. Default: the label of its menu item. */
+  label?: string;
   icon?: NavIcon;
   href?: string;
   onClick?: () => void;
@@ -363,6 +365,7 @@ function SideNav({
                           <Link
                             href={action.href}
                             onClick={handleNavigationClick}
+                            aria-label={action.label ?? item.label}
                           >
                             {action.icon && <action.icon />}
                           </Link>
@@ -373,6 +376,7 @@ function SideNav({
                           showOnHover
                           className={NAV_ACTION_TEXT}
                           onClick={action.onClick}
+                          aria-label={action.label ?? item.label}
                         >
                           {action.icon && <action.icon />}
                         </SidebarMenuAction>

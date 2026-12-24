@@ -558,7 +558,7 @@ export function MyComponent() {
 | Export | Purpose |
 |---|---|
 | `columnDef` | Utility for defining table columns (re-exported from table components) |
-| `NavItem` type (SideNav) | Navigation item shape: `href?`, `label`, `icon?`, `onClick?`, `navParent?`, `navOrder?`, `categoryKey?`, `routeCategory?`, `actions?` |
+| `NavItem` type (SideNav) | Navigation item shape: `href?`, `label`, `icon?`, `onClick?`, `navParent?`, `navOrder?`, `categoryKey?`, `routeCategory?`, `actions?` (icon buttons: `href?`, `onClick?`, `icon?`, and `label?`, read out by screen readers, default the label of the item) |
 | `NavAction` type (SideNav) | Action button on a nav parent: `icon?` (component accepting `className`), `href?`, `onClick?` |
 
 ### Type changes — `useAutoSave` callback

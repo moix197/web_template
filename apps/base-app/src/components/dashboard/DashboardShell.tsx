@@ -237,6 +237,7 @@ function DashboardLayoutContent({
           menuPosition: "",
           actions: def.actions?.map((action) => ({
             ...action,
+            label: config?.[action.href]?.data?.pluralName,
             href: action.href
               ? buildCategoryHref(activeTenant?.slug, action.href, activeTenant?._id, userTenantId, isHydrated)
               : undefined,
