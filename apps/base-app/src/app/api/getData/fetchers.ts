@@ -11,7 +11,7 @@ import {
 } from "@moix197/web_auth/src/server/membershipCheck";
 import { getConfigByCategory } from "@/data/config/configs";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { isParentScopedGrant } from "@moix197/web_auth/src/server/helpers";
+import { expandPermissions, isParentScopedGrant, readsOnlyOwnMembership } from "@moix197/web_auth/src/server/helpers";
 import { isObjectIdString } from "@moix197/helpers/src/objectId";
 import {
     VisibilityConfig,
@@ -86,6 +86,16 @@ export const SKIPPED_CATEGORIES = [
     //"invites",
 ];
 
+/** What someone who may read only their own membership sees of it. */
+const OWN_MEMBERSHIP_FIELDS = ["role", "status", "display", "userId"] as const;
+
+/** The one membership the caller may read, or `null` when their rights on the category are the usual ones. */
+function onlyReadableMembership(category: string, userTenant: ReadUserTenant): AuthenticatedUserTenant | null {
+    const industry = userTenant?.tenantId?.industry;
+    if (category !== "userTenants" || !industry) return null;
+    return readsOnlyOwnMembership(expandPermissions(industry, userTenant.role)) ? userTenant : null;
+}
+
 // ============================================
 // Context resolution (per-category permissions, filters, scope)
 // ============================================
@@ -119,7 +129,8 @@ export function resolveContext(
     const cfgForCat: ReadCategoryConfig | undefined =
         activeTenantConfigs[category];
 
-    const readAllowed = readGuards.allowedFieldsForAction(
+    const ownMembership = onlyReadableMembership(category, userTenant);
+    const readAllowed = ownMembership ? new Set<string>(OWN_MEMBERSHIP_FIELDS) : readGuards.allowedFieldsForAction(
         cfgForCat,
         "read",
         {
@@ -168,6 +179,9 @@ export function resolveContext(
             filterQuery, // Frontend filters (potentially malicious)
         );
     }
+
+    // Last, so no client filter can replace it.
+    if (ownMembership) filterQuery = { ...filterQuery, _id: ownMembership._id };
 
     return {
         activeTenantConfigs,

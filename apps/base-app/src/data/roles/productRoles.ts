@@ -27,6 +27,8 @@ const SHARED_CATEGORIES: readonly string[] = [
 const READ_ONLY_CATEGORIES: readonly string[] = ["tenants", "userTenants", "roles"];
 /** The dashboard loads these first and stops when they are refused. */
 export const NEEDED_PERMISSIONS: readonly string[] = ["tenants:read", "userTenants:read"];
+/** Their own membership instead of everyone's: enough for the dashboard. */
+const OWN_MEMBERSHIP = "userTenants:readOwn";
 
 /** Account roles and the word for someone without a role: never a workspace role. */
 export const ACCOUNT_ROLE_NAMES: readonly string[] = ["user", "banned", "visitor"];
@@ -63,6 +65,7 @@ function categoryProblem(category: string, action: string, { own, reserved = {} 
 }
 
 function permissionProblem(permission: string, reach: RoleReach): string | null {
+    if (permission === OWN_MEMBERSHIP) return null;
     const [, category, action] = PERMISSION_PATTERN.exec(permission) ?? [];
     if (!category || !action) return `the permission "${permission}" must look like "visits:read"`;
     const onFields = permission.includes(".fields:") && Object.hasOwn(reach.reserved ?? {}, category);
@@ -122,7 +125,8 @@ function assertGrants(role: RoleTemplate, roles: IndustryRoles, own: readonly st
         const problem = grantsProblem(source, { own });
         if (problem) throw new Error(source === role ? problem : `through "${source.key}": ${problem}`);
     }
-    const missing = NEEDED_PERMISSIONS.filter((needed) => !sources.some(({ permissions }) => permissions.includes(needed)));
+    const holds = (permission: string) => sources.some(({ permissions }) => permissions.includes(permission));
+    const missing = NEEDED_PERMISSIONS.filter((needed) => !holds(needed) && !(needed === "userTenants:read" && holds(OWN_MEMBERSHIP)));
     if (missing.length > 0) throw new Error(`it needs ${missing.join(" and ")}, or its people cannot open the dashboard`);
 }
 

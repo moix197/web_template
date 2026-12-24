@@ -140,7 +140,7 @@ const customIndustryRoles: Record<
       key: "trainer",
       rank: 50,
       label: "Trainer",
-      permissions: ["members:read", "sessions:update", "userPreferences:*"],
+      permissions: ["members:read", "sessions:update", "userTenants:readOwn", "userPreferences:*"],
     },
     subscriber: {
       key: "subscriber",
@@ -152,7 +152,7 @@ const customIndustryRoles: Record<
       key: "viewer",
       rank: 10,
       label: "Viewer",
-      permissions: ["tenants:read", "plans:read", "userPreferences:*"],
+      permissions: ["tenants:read", "plans:read", "userTenants:readOwn", "userPreferences:*"],
     },
   },
 };

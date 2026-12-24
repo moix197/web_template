@@ -322,7 +322,20 @@ function isParentScopedGrant(
     return !!fields && typeof fields === "object" && !Array.isArray(fields);
 }
 
+/**
+ * Lets someone read their own membership and nobody else's: what the dashboard
+ * needs to open. It is not `userTenants:read`, so checks on that still refuse;
+ * the list routes pin the query to the caller's row.
+ */
+const OWN_MEMBERSHIP_PERMISSION = "userTenants:readOwn";
+
+function readsOnlyOwnMembership(perms: Set<string>): boolean {
+    return perms.has(OWN_MEMBERSHIP_PERMISSION) && !holds(perms, "userTenants:read");
+}
+
 export {
+    OWN_MEMBERSHIP_PERMISSION,
+    readsOnlyOwnMembership,
     isParentScopedGrant,
     pickAllowedRoles,
     resolveAllowedRolesFromConfig,

@@ -155,6 +155,8 @@ export const weddingsRoles: readonly ProductRole[] = [
     rank: 50,
     label: "peroject lead",
     permissions: [
+      // Opens the dashboard with their own membership; the other members stay unseen
+      "userTenants:readOwn",
       "tasks:*",
       "notifications:*",
       "memberships:*",

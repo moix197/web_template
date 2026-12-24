@@ -218,6 +218,62 @@ describe("a role with limited access", () => {
     });
 });
 
+describe("a role that may read only its own membership", () => {
+    /** The rows GET /api/getData answers with for the members list, and the status. */
+    async function readMembers(person: Person, params: Record<string, string> = {}) {
+        const query = new URLSearchParams({ category: "userTenants", activeTenantId: String(kiosk._id), ...params });
+        const response = await getData(
+            new Request(`http://localhost/api/getData?${query}`, { headers: { cookie: await cookieFor(person) } }),
+        );
+        return { status: response.status, rows: (await response.json()).result?.value };
+    }
+    let kiosk: Workspace;
+
+    beforeEach(async () => {
+        kiosk = { ...makeWorkspace("corner"), industry: "kiosk" };
+        await collection("tenants").insertOne(kiosk);
+        await join(alice, kiosk, "owner");
+    });
+
+    it("opens the dashboard with its own row", async () => {
+        const own = await join(carla, kiosk, "viewer");
+        const seed = await open(carla, "/dashboard/corner");
+
+        expect(seed?.workspace?.slug).toBe("corner");
+        expect(rowsOf(seed, "userTenants")).toEqual([expect.objectContaining({ _id: String(own._id), role: "viewer" })]);
+        expect(JSON.stringify(seed)).not.toContain("alice");
+    });
+
+    it("never reads another member, whatever it asks for", async () => {
+        const own = await join(carla, kiosk, "viewer");
+        const others = await collection("usertenants").findOne({ userId: alice._id, tenantId: kiosk._id });
+        const otherId = String(others?._id);
+        const asked: Record<string, string>[] = [
+            {},
+            { filters: JSON.stringify({ userId: String(alice._id) }) },
+            { filters: JSON.stringify({ _id: otherId }) },
+            { data: JSON.stringify({ _id: otherId }) },
+            { filters: JSON.stringify({ $or: [{ role: "owner" }] }) },
+            { filters: JSON.stringify({ _search: "alice" }) },
+        ];
+        for (const params of asked) {
+            const { status, rows } = await readMembers(carla, params);
+            expect(status).toBe(200);
+            for (const row of rows) expect(row._id).toBe(String(own._id));
+        }
+    });
+
+    it("a role without the right is still refused, one that manages members still sees all", async () => {
+        await join(carla, kiosk, "cashierWithoutMembers");
+        expect((await readMembers(carla)).status).toBe(403);
+        expect((await readMembers(alice)).rows).toHaveLength(2);
+    });
+
+    it("someone who is not a member is refused", async () => {
+        expect((await readMembers(bob)).status).toBeGreaterThanOrEqual(400);
+    });
+});
+
 describe("a tampered workspace", () => {
     it.each([
         ["another workspace's slug", () => "/dashboard/rival"],

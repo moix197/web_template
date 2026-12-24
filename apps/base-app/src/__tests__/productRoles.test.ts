@@ -120,6 +120,9 @@ describe("startup stops on a product role", () => {
         ["that inherits a role that is not there", { inherits: ["doctor"] }, /"doctor", which is not a role/],
     ])("%s", async (_name, change, message) => refuse(change).toThrow(message));
 
+    it.each(["visits:readOwn", "tenants:readOwn"])("%s: only a membership can be one's own", async (permission) =>
+        refuse({ permissions: [permission] }).toThrow(/must look like/));
+
     it.each(Object.keys(PROTECTED_CATEGORIES))("that may only read %s", async (name) =>
         refuse({ permissions: [`${name}:read`] }).toThrow(`no role of the product may touch "${name}"`));
 

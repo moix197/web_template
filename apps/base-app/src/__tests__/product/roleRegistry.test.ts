@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { setAuthConfig } from "@moix197/auth/config";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
-import { expandPermissions, hasAll } from "@moix197/web_auth/src/server/helpers";
+import { expandPermissions, hasAll, readsOnlyOwnMembership } from "@moix197/web_auth/src/server/helpers";
 import { realtimeTenantRoles } from "@moix197/web_auth/src/server/realtimeSessions";
 import aiEmailDrafts from "@/data/config/aiEmailDrafts";
 import { reservedRoleNames } from "@/data/roles/productRoles";
@@ -25,6 +25,16 @@ describe("wedding and gym roles", () => {
         const perms = weddings!.editor!.permissions;
         expect(perms).toEqual(expect.arrayContaining(["tenants:read", "userTenants:read"]));
         expect(perms.filter((p) => /^(tenants|userTenants):(?!read$)/.test(p))).toEqual([]);
+    });
+
+    // The dashboard asks for the person's own membership; without it, it never opened for these.
+    it("the roles that see only themselves among the members are these, and only these", () => {
+        const roles = Object.entries(industryRoleRegistry).flatMap(([industry, set]) =>
+            Object.keys(set).filter((role) => readsOnlyOwnMembership(expandPermissions(industry, role))).map((role) => `${industry} ${role}`));
+        expect(roles.sort()).toEqual(["gyms trainer", "gyms viewer", "weddings projectLead"]);
+        for (const [industry = "", role] of roles.map((name) => name.split(" "))) {
+            expect(hasAll(expandPermissions(industry, role), ["userTenants:read"])).toBe(false);
+        }
     });
 
     it("admin manages members but cannot delete the tenant", () => {

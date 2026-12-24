@@ -1,5 +1,8 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { getRequestContext } from "@moix197/next-server";
+import type { AuthenticatedUserTenant } from "@moix197/auth/src/types";
+import { ForbiddenError } from "@moix197/web_auth/src/server/forbiddenError";
+import { expandPermissions, hasAny, OWN_MEMBERSHIP_PERMISSION } from "@moix197/web_auth/src/server/helpers";
 import {
     fetchCategoryData,
     SKIPPED_CATEGORIES,
@@ -40,6 +43,8 @@ async function getDataRoute(): Promise<{ result: FetchCategoryDataResult }> {
         };
     }
 
+    if (category === MEMBERS) assertReadsMembers(userTenant);
+
     const { value, allowed, message } = await fetchCategoryData({
         category,
         data,
@@ -52,6 +57,17 @@ async function getDataRoute(): Promise<{ result: FetchCategoryDataResult }> {
     });
 
     return { result: { message, value, allowed } };
+}
+
+const MEMBERS = "userTenants";
+
+/** All members, or (`fetchCategoryData` then limits the rows) only the caller's own membership. */
+function assertReadsMembers(userTenant: AuthenticatedUserTenant | null | undefined): void {
+    const industry = userTenant?.tenantId?.industry;
+    const permissions = industry ? expandPermissions(industry, userTenant?.role) : new Set<string>();
+    if (!hasAny(permissions, [`${MEMBERS}:read`, OWN_MEMBERSHIP_PERMISSION])) {
+        throw new ForbiddenError("You don't have the required permissions to perform that action");
+    }
 }
 
 /** Skipped categories (tenants) and a missing category are answered without a workspace. */
@@ -67,8 +83,11 @@ export const GET = apiHandler(
             systemRoles: ["owner", "user", "viewer"],
             permissionsFrom: (ctx) => {
                 const cat = ctx.searchParams.get("category");
-                return needsMembership(cat) ? [`${cat}:read`] : [];
+                // Two rights open the members list: `assertReadsMembers` checks them.
+                return needsMembership(cat) && cat !== MEMBERS ? [`${cat}:read`] : [];
             },
+            // For the members list this only looks the membership up.
+            tenantRolesFrom: (ctx) => (ctx.searchParams.get("category") === MEMBERS ? ["*"] : []),
             // No permission to check means no membership check: pass no tenant.
             tenantIdFrom: (ctx) =>
                 needsMembership(ctx.searchParams.get("category"))
