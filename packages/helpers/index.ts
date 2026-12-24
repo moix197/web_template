@@ -32,6 +32,7 @@ export * from "./src/types/statusTypes";
 export * from "./src/types/aiEmailTypes";
 export * from "./src/types/dataTypes";
 export * from "./src/types/config";
+export * from "./src/types/industryTypes";
 export * from "./src/types/productTypes";
 export * from "./src/configHelpers/defineCategoryConfig";
 export * from "./src/configHelpers/readFormFields";

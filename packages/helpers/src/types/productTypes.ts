@@ -3,6 +3,7 @@
  * A field added later must be optional, so an app that does not set it still builds.
  */
 import type { ConfigIcon } from "./config";
+import type { IndustryDefinition, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
     /** The app's name: sign-in page, dashboard, emails and the installed app. */
@@ -41,10 +42,25 @@ export interface ProductLanguage {
 }
 
 /**
+ * An industry of the app's own: core's shape, with these defaults. It gets the
+ * standard owner / member / viewer roles, plus the ones `server.ts` adds.
+ */
+export interface ProductIndustry extends Omit<IndustryDefinition, "roles" | "visibility"> {
+    /** `"public"` when left out: people can choose it for a new workspace. */
+    readonly visibility?: IndustryVisibility;
+    /**
+     * Categories whose data model core builds from the config: all of them when
+     * left out. A category that needs more has its model in `server.ts`.
+     */
+    readonly generatedModels?: readonly string[];
+}
+
+/**
  * Settings core reads in the browser and on the server (`@moix197/product`).
  * Nothing secret. Leave out what the app does not need.
  */
 export interface ProductSettings {
+    readonly industries?: readonly ProductIndustry[];
     /** Languages to add (`fr`), or core texts to replace (`en`, `es`). */
     readonly languages?: Readonly<Record<string, ProductLanguage>>;
 }

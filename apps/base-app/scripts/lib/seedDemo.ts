@@ -15,7 +15,7 @@
  * driver errors through `sanitizeError`.
  */
 import { Types } from "mongoose";
-import { createFormValues, type CategoryConfig } from "@moix197/helpers";
+import { createFormValues, type CategoryConfigMap } from "@moix197/helpers";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
 import type { DemoSeed, DemoSeedItem } from "../../src/industries/_seed/defineDemoSeed";
 import { INDUSTRY_KEY_RULE } from "./scaffoldIndustry";
@@ -35,7 +35,7 @@ export interface SeedRow {
 /** The registry entry fields the seed needs. */
 export interface SeedIndustry {
     readonly key: string;
-    readonly categories: Readonly<Record<string, CategoryConfig>>;
+    readonly categories: CategoryConfigMap;
 }
 
 export interface SeedDemoDeps {
