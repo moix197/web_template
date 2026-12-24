@@ -12,6 +12,7 @@ import type {
     CanonicalPaymentEvent,
     CreateSubscriptionParams,
     BillablePlan,
+    SubscriptionPlanInput,
     WebhookHeaders,
 } from "../interface";
 import { isRecord, readJsonProperty, readStringField } from "../documents";
@@ -147,6 +148,16 @@ function readApprovalUrl(response: unknown, source: "order" | "result"): string 
     );
     const href = approvalLink === undefined ? undefined : readJsonProperty(approvalLink, "href");
     return typeof href === "string" ? href : "";
+}
+
+interface PayPalFrequency {
+    interval_unit: "DAY" | "MONTH" | "YEAR";
+    interval_count: number;
+}
+
+/** How often a plan is charged. */
+function paypalFrequency(plan: SubscriptionPlanInput): PayPalFrequency {
+    return { interval_unit: plan.interval === "year" ? "YEAR" : "MONTH", interval_count: plan.intervalCount || 1 };
 }
 
 export class PayPalProvider implements PaymentProvider {
@@ -325,9 +336,15 @@ export class PayPalProvider implements PaymentProvider {
     ): Promise<{ billingPlanId: string | undefined; productId?: string }> {
         const { updateItemFromDb, models } = deps;
         const billingPlanIdKey = "paypal_billing_plan_id";
+        const billingPlanTermsKey = "paypal_billing_plan_terms";
         const productIdKey = "paypal_product_id";
 
-        const existingBillingPlanId = readStringField(plan.meta, billingPlanIdKey);
+        // A PayPal plan keeps the terms it was created with: after a change of price or period a new one is needed.
+        const frequency = paypalFrequency(plan);
+        const currency = (plan.currency || "USD").toUpperCase();
+        const terms = `${plan.price.toFixed(2)} ${currency} ${frequency.interval_count} ${frequency.interval_unit}`;
+        const sameTerms = readStringField(plan.meta, billingPlanTermsKey) === terms;
+        const existingBillingPlanId = sameTerms ? readStringField(plan.meta, billingPlanIdKey) : undefined;
         const existingProductId = readStringField(plan.meta, productIdKey);
 
         // Both cached — return immediately
@@ -363,22 +380,16 @@ export class PayPalProvider implements PaymentProvider {
             return { billingPlanId: existingBillingPlanId, productId };
         }
 
-        const intervalMapping: Record<string, "MONTH" | "YEAR"> = {
-            month: "MONTH",
-            year: "YEAR",
-        };
-        const interval = intervalMapping[plan.interval ?? ""] || "MONTH";
-
         const billingPlanId = await this.createBillingPlan({
             productId,
             name: plan.name,
             description: paypalPlanDescriptions(plan).billingPlan,
             amount: plan.price,
-            currency: plan.currency || "USD",
-            interval,
+            currency,
+            frequency,
         });
 
-        const updatedMeta = { ...plan.meta, [billingPlanIdKey]: billingPlanId };
+        const updatedMeta = { ...plan.meta, [billingPlanIdKey]: billingPlanId, [billingPlanTermsKey]: terms };
         await updateItemFromDb({
             category: "plans",
             id: plan._id.toString(),
@@ -439,6 +450,7 @@ export class PayPalProvider implements PaymentProvider {
                             sequence: 2,
                             tenure_type: "REGULAR",
                             total_cycles: 0,
+                            frequency: paypalFrequency(params.plan),
                             pricing_scheme: {
                                 fixed_price: {
                                     value: params.plan.price.toFixed(2),
@@ -961,7 +973,7 @@ export class PayPalProvider implements PaymentProvider {
         description: string;
         amount: number;
         currency: string;
-        interval: "MONTH" | "YEAR";
+        frequency: PayPalFrequency;
     }): Promise<string | undefined> {
         try {
             const accessToken = await this.getAccessToken();
@@ -973,10 +985,7 @@ export class PayPalProvider implements PaymentProvider {
                 status: "ACTIVE",
                 billing_cycles: [
                     {
-                        frequency: {
-                            interval_unit: params.interval,
-                            interval_count: 1,
-                        },
+                        frequency: params.frequency,
                         tenure_type: "REGULAR",
                         sequence: 1,
                         total_cycles: 0, // Infinite
@@ -1036,10 +1045,7 @@ export class PayPalProvider implements PaymentProvider {
             sequence: number;
             tenure_type: "TRIAL" | "REGULAR";
             total_cycles: number;
-            frequency?: {
-                interval_unit: string;
-                interval_count: number;
-            };
+            frequency: PayPalFrequency;
             pricing_scheme: {
                 fixed_price: {
                     value: string;
@@ -1051,21 +1057,12 @@ export class PayPalProvider implements PaymentProvider {
         try {
             const accessToken = await this.getAccessToken();
 
-            // Map billing cycles to include required frequency fields
-            const mappedCycles = params.billingCycles.map((cycle) => ({
-                ...cycle,
-                frequency: cycle.frequency || {
-                    interval_unit: "MONTH",
-                    interval_count: 1,
-                },
-            }));
-
             const billingPlanData = {
                 product_id: params.productId,
                 name: params.name,
                 description: params.description,
                 status: "ACTIVE",
-                billing_cycles: mappedCycles,
+                billing_cycles: params.billingCycles,
                 payment_preferences: {
                     auto_bill_outstanding: true,
                     setup_fee_failure_action: "CONTINUE",
