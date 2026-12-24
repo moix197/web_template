@@ -64,7 +64,8 @@ LLM client is created via `createLlmClient()` from `@moix197/ai/server`.
 | an industry's record, e.g. `repairs` | `contactRef` | `{ "contacts.contactId": senderContact._id }` |
 | something on that record, e.g. `applied_plans` | `scopedTo: repairs` | `{ scope: "repairs", scopeId: { $in: <sender's repair ids> } }` |
 
-- The sender contact is looked up by `{ tenantId, email: senderEmail }`. Unknown sender → no CRM context (only `catalog` categories).
+- The sender contact is looked up by `tenantId` and the address, ignoring capitals. Unknown sender → no CRM context (only `catalog` categories). Several contacts with the address: the one spelled exactly the same, or none; `scopedTo` records are then never read.
+- A `scopedTo` rule with `fields` sends only those: `"status"`, or `"sessions.label"` for a value inside a list, which becomes one text (entries with `isActive: false` are left out). Ids, whole lists and nested records are never copied. `details: { category, idField, fields }` adds fields of the `catalog` record whose id is in `idField` (what a sold plan includes); any other category is not read.
 - A category with no rule is not queried (fail closed, logs a warning). `applied_plans` and other records on a parent need a rule from their industry.
 - Thread history is limited to the same mailbox (`integrationId`) and to messages from the sender.
 - In the prompt, Contact Info, Context Data and Thread History are `trusted: false` blocks: wrapped in `[BEGIN UNTRUSTED CONTENT <nonce> — …]` markers (random per-prompt nonce of fixed length, so budget fitting stays deterministic), with marker look-alikes inside data neutralized, and system rules telling the model not to follow instructions inside them and not to reveal other people's details (see `@moix197/ai` `buildGenerationPrompt`).

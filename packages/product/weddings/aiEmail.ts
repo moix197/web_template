@@ -15,7 +15,18 @@ export const weddingsAiEmail: ProductAiEmail = {
     },
     scopes: {
         weddings: { kind: "contactRef", field: "contacts.contactId" },
-        applied_plans: { kind: "scopedTo", parentCategory: "weddings" },
+        // A wedding's client is stored on its project
+        projects: { kind: "contactRef", field: "client" },
+        applied_plans: {
+            kind: "scopedTo",
+            parentCategory: "projects",
+            fields: ["planName", "status", "totalPrice", "currency"],
+            details: {
+                category: "plans",
+                idField: "planId",
+                fields: ["includedSessions.label", "includedSessions.kind", "includedSessions.count", "includedDeliverables.name", "features.description"],
+            },
+        },
         tasks: { kind: "scopedTo", parentCategory: "weddings" },
     },
 };

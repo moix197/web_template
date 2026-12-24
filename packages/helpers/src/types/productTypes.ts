@@ -299,8 +299,19 @@ export type ProductEmailScope =
     | { readonly kind: "contactRef"; readonly field: string }
     /** `field` holds the sender's email address. */
     | { readonly kind: "senderEmail"; readonly field: string }
-    /** Hangs, by `scope` and `scopeId`, from the sender's records of another of the industry's categories. */
-    | { readonly kind: "scopedTo"; readonly parentCategory: string }
+    /**
+     * Hangs, by `scope` and `scopeId`, from the sender's records of another of the industry's categories.
+     * Nothing is sent when several contacts have the sender's address. With `fields` a draft gets only those:
+     * `"status"`, or `"sessions.label"` for a value inside a list (an entry with `isActive: false` is left out).
+     * A core category must have them. `details` adds fields of the `catalog` record whose id is in `idField`:
+     * a sold plan stores its name and price, the plan says what it includes.
+     */
+    | {
+        readonly kind: "scopedTo";
+        readonly parentCategory: string;
+        readonly fields?: readonly string[];
+        readonly details?: { readonly category: string; readonly idField: string; readonly fields: readonly string[] };
+    }
     /** Every record, whoever writes: only for what the business shows to everybody. */
     | { readonly kind: "catalog" };
 
@@ -310,7 +321,7 @@ export interface ProductAiEmail {
     readonly tone?: string;
     /** The categories a draft may use, by what the email is about. Core has rules for `contacts`, `invoices`, `plans` and `addons`; any other needs one in `scopes`. */
     readonly context?: Readonly<Partial<Record<AiIntent, readonly string[]>>>;
-    /** By category. A core category can only hang from one of the industry's own (`scopedTo`). */
+    /** By category. A core category can only hang from one of the industry's own (`scopedTo`), with its `fields`. */
     readonly scopes?: Readonly<Record<string, ProductEmailScope>>;
 }
 

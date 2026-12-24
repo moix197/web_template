@@ -6,7 +6,7 @@ The industry of this app: `industry.ts` is its entry, registered in `../settings
 - `models/`: Mongoose models, each built with the tools core passes in (`finishedModels.ts` lists them)
 - `roles.ts`: the whole role set
 - `extras.ts`, `planFields.ts`: plans, expenses and add-ons are sold on projects, and what a plan includes
-- `aiEmail.ts`: what AI email drafts may use
+- `aiEmail.ts`: what AI email drafts may use. Sold plans: name, contents, price and status, found through the projects whose client wrote the email
 - `home.ts`: dashboard widgets
 
 ## From a plan to tasks

@@ -321,7 +321,42 @@ describe("buildContext", () => {
         await buildContext(makeParams({ senderEmail: "vip@example.com" }), makeConfig(), deps);
 
         const lookup = callsFor(mockGetDataFromDb, "contacts").find((a) => a.data.email);
-        expect(lookup?.data).toMatchObject({ tenantId: TENANT_ID, email: "vip@example.com" });
+        expect(lookup?.data).toMatchObject({ tenantId: TENANT_ID, email: { $regex: "^vip@example\\.com$", $options: "i" } });
+    });
+
+    it("with several contacts for the address, uses the one spelled the same, and follows no links", async () => {
+        const other = makeContact({ _id: "contact_2", email: "Client@example.com" });
+        routeDb(mockGetDataFromDb, { contact: [other, makeContact()], categories: { repairs: [{ _id: "w1" }], applied_plans: [{ _id: "leak" }] } });
+        const result = await buildContextData(makeParams(), makeConfig(), deps);
+        expect(result.contactInfo).toMatchObject({ _id: CONTACT_ID });
+        expect(callsFor(mockGetDataFromDb, "applied_plans")).toHaveLength(0);
+
+        routeDb(mockGetDataFromDb, { contact: [other, makeContact({ email: "CLIENT@example.com" })] });
+        expect((await buildContextData(makeParams(), makeConfig(), deps)).contactInfo).toBeNull();
+    });
+
+    // ── Only the named fields ────────────────────────────────────────────────
+
+    describe("fields and details", () => {
+        const sale = { _id: "ap1", planId: "p1", name: "Gold", total: 88, notes: "secret", buyer: { name: "secret" }, tags: ["secret"] };
+        const plans = [{ _id: "p1", cost: "secret", items: [{ _id: "i1", label: "Day", count: 2 }, { label: "Off", count: 1, isActive: false }] }, { _id: "p2", items: [{ label: "Other" }] }];
+        const build = (details: { category: string; idField: string; fields: string[] }) => {
+            routeDb(mockGetDataFromDb, { contact: [makeContact()], categories: { repairs: [{ _id: "w1" }], applied_plans: [sale], plans, tasks: plans } });
+            const applied_plans = { kind: "scopedTo", parentCategory: "repairs", fields: ["name", "total", "buyer", "tags", "missing"], details } as const;
+            return buildContextData(makeParams(), makeConfig({ industryContextScopes: { workshop: { repairs: { kind: "contactRef", field: "customer" }, applied_plans } } }), deps);
+        };
+
+        it("sends those and what the catalog record says, never a whole group, list or id", async () => {
+            const result = await build({ category: "plans", idField: "planId", fields: ["items.label", "items.count"] });
+            expect(itemsOf(result, "applied_plans")).toEqual([{ items: "label: Day, count: 2", name: "Gold", total: 88 }]);
+            expect(callsFor(mockGetDataFromDb, "plans")[0]!.data).toEqual({ _id: { $in: ["p1"] }, tenantId: TENANT_ID });
+        });
+
+        it("reads no details from a category that is not a catalog", async () => {
+            const result = await build({ category: "tasks", idField: "planId", fields: ["items.label"] });
+            expect(itemsOf(result, "applied_plans")).toEqual([{ name: "Gold", total: 88 }]);
+            expect(callsFor(mockGetDataFromDb, "tasks")).toHaveLength(0);
+        });
     });
 
     it("does not look up a contact when the sender email is empty", async () => {

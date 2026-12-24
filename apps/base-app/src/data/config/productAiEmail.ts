@@ -15,7 +15,22 @@ export interface ResolvedAiEmail {
     contextScopes: Record<string, Record<string, ContextScopeRule>>;
 }
 
+/** A field, or one inside a list or group. */
+const LISTED_FIELD_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/;
+
 type Scopes = Readonly<Record<string, ProductEmailScope>>;
+type ScopedTo = Extract<ProductEmailScope, { kind: "scopedTo" }>;
+
+function fieldsProblem({ fields, details }: ScopedTo, isOwn: boolean, scopes: Scopes): string | null {
+    if (!fields && !isOwn) return "a category that is not the industry's own needs `fields`: what a draft may use of it";
+    if (details && !fields) return "`details` need `fields`";
+    const wrong = [...(fields ?? []), ...(details?.fields ?? []), ...(details ? [details.idField] : [])].find((field) => !LISTED_FIELD_PATTERN.test(field));
+    if (wrong !== undefined) return `"${wrong}" is not a field name`;
+    if (!details) return null;
+    const rules: Readonly<Record<string, ContextScopeRule>> = { ...scopes, ...DEFAULT_CONTEXT_SCOPES };
+    const isCatalog = Object.hasOwn(rules, details.category) && rules[details.category]?.kind === "catalog";
+    return isCatalog ? null : `details "${details.category}": only a catalog, which everybody may see`;
+}
 
 function scopeProblem(category: string, rule: ProductEmailScope, scopes: Scopes, own: readonly string[]): string | null {
     if (Object.hasOwn(DEFAULT_CONTEXT_SCOPES, category)) return "core already limits it to the sender";
@@ -25,7 +40,8 @@ function scopeProblem(category: string, rule: ProductEmailScope, scopes: Scopes,
     if (rule.kind !== "scopedTo") return FIELD_PATTERN.test(rule.field) ? null : `"${rule.field}" is not a field name`;
     const parent = Object.hasOwn(scopes, rule.parentCategory) ? scopes[rule.parentCategory] : undefined;
     const tiedToSender = parent?.kind === "contactRef" || parent?.kind === "senderEmail";
-    return own.includes(rule.parentCategory) && tiedToSender ? null : `its parent "${rule.parentCategory}" must be one of the industry's own, with a contactRef or senderEmail rule`;
+    if (own.includes(rule.parentCategory) && tiedToSender) return fieldsProblem(rule, own.includes(category), scopes);
+    return `its parent "${rule.parentCategory}" must be one of the industry's own, with a contactRef or senderEmail rule`;
 }
 
 function industryProblem({ context = {}, scopes = {} }: ProductAiEmail, own: readonly string[]): string | null {

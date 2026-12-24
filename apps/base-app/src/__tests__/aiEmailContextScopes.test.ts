@@ -30,6 +30,12 @@ it("reads the app's own records, the sender's only", async () => {
     expect(aiEmailConfig.toneInstructions.workshop).toBe("Short and practical.");
 });
 
+it("accepts the named fields of a core category, with details from a catalog", () => {
+    const comments = { kind: "scopedTo", parentCategory: "repairs", fields: ["text"], details: { category: "plans", idField: "planId", fields: ["features.description"] } } as const;
+    const { contextScopes } = resolveProductAiEmail({ workshop: { scopes: { repairs: { kind: "contactRef", field: "customer" }, comments } } }, settings.industries);
+    expect(contextScopes.workshop!.comments).toEqual(comments);
+});
+
 describe("refused AI email settings", () => {
     const customer = { kind: "contactRef", field: "customer" } as const;
     it.each<[string, Record<string, ProductAiEmail>, RegExp]>([
@@ -40,6 +46,10 @@ describe("refused AI email settings", () => {
         ["credentials", { workshop: { scopes: { repairs: customer, merchantAccounts: { kind: "scopedTo", parentCategory: "repairs" } } } }, /core protects/],
         ["every record of a core category", { workshop: { scopes: { comments: { kind: "catalog" } } } }, /can only hang from one that is/],
         ["a parent open to everybody", { workshop: { scopes: { repairs: { kind: "catalog" }, appointments: { kind: "scopedTo", parentCategory: "repairs" } } } }, /with a contactRef or senderEmail rule/],
+        ["a core category sent whole", { workshop: { scopes: { repairs: customer, comments: { kind: "scopedTo", parentCategory: "repairs" } } } }, /needs `fields`/],
+        ["a query in a listed field", { workshop: { scopes: { repairs: customer, comments: { kind: "scopedTo", parentCategory: "repairs", fields: ["$where"] } } } }, /not a field name/],
+        ["details of customers", { workshop: { scopes: { repairs: customer, comments: { kind: "scopedTo", parentCategory: "repairs", fields: ["text"], details: { category: "contacts", idField: "contactId", fields: ["email"] } } } } }, /only a catalog/],
+        ["details without fields", { workshop: { scopes: { repairs: customer, appointments: { kind: "scopedTo", parentCategory: "repairs", details: { category: "plans", idField: "planId", fields: ["name"] } } } } }, /need `fields`/],
         ["a query in a field name", { workshop: { scopes: { repairs: { kind: "contactRef", field: "$where" } } } }, /not a field name/],
     ])("%s", (_name, aiEmail, message) => {
         expect(() => resolveProductAiEmail(aiEmail, settings.industries)).toThrow(message);
