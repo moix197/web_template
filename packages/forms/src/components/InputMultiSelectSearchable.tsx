@@ -13,6 +13,7 @@ import {
     validateEmail,
 } from "@moix197/validation";
 import { readProperty } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { toDisplayText } from "../utils";
 import type {
     ConfigKeyValuePath,
@@ -67,6 +68,7 @@ function InputMultiSelectSearchable({
     validation,
     allowedTransitions,
 }: InputMultiSelectSearchableProps) {
+    const { locale } = useLocale();
     const [selectedOptions, setSelectedOptions] = useState<OptionItem[]>([]);
     const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
@@ -246,6 +248,7 @@ function InputMultiSelectSearchable({
                                     onClick={() =>
                                         removeSelectedOption(optionValue)
                                     }
+                                    aria-label={`${uiStrings.common.remove[locale]} ${toDisplayText(readProperty(option, keyToDisplay))}`}
                                     className="ml-1 hover:bg-red-200 rounded-full p-0.5"
                                     disabled={disable}
                                 >

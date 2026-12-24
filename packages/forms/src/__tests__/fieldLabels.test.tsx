@@ -17,6 +17,8 @@ vi.mock("@moix197/base-ui", async () => {
         ...(await import("@moix197/base-ui/src/hooks/useAutoSave")),
         LoadingCont: () => null,
         SaveStatusIndicator: () => null,
+        TrueFalseWithIcons: () => null,
+        ...(await import("@moix197/base-ui/src/components/ui/switch")),
         SolidButton: ({ children, ...props }: ComponentProps<"button"> & { children: ReactNode }) => <button {...props}>{children}</button>,
     };
 });
@@ -24,10 +26,12 @@ vi.mock("@moix197/dashboard", () => ({ useDashboardData: () => undefined }));
 vi.mock("../components/LazyFormModal", () => ({ default: () => null }));
 
 import InputDate from "../components/InputDate";
+import InputMultiSelectSearchable from "../components/InputMultiSelectSearchable";
 import InputSelect from "../components/InputSelect";
 import InputSelectSearchable from "../components/InputSelectSearchable";
 import InputText from "../components/InputText";
 import InputTextArea from "../components/InputTextArea";
+import { SimpleToggle } from "../components/SimpleToggle";
 
 const setValue = () => undefined;
 const options = [{ value: "a", name: "First" }];
@@ -67,5 +71,17 @@ describe("field labels", () => {
             </>,
         );
         expect(screen.getAllByRole("textbox", { name: "Title" })).toHaveLength(2);
+    });
+
+    // Regression: a screen reader read "switch" and "button", without what they switch or remove.
+    it("name a switch and the button that removes a chosen option", () => {
+        render(
+            <>
+                <SimpleToggle value label={["Open", "Closed"]} />
+                <InputMultiSelectSearchable name="roles" label="Roles" value={["a"]} setValue={setValue} options={options} keyToUseAsValue="value" />
+            </>,
+        );
+        expect(screen.getByRole("switch", { name: "Open" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Remove First" })).toBeTruthy();
     });
 });
