@@ -4,6 +4,13 @@ import Counter from "./Counter.model";
 import { getNextSeqId } from "@moix197/db";
 import { PaymentStatusValues } from "@moix197/helpers";
 import { recheckFields } from "../../lib/recheckFields";
+import {
+    ITEM_INVOICE_KEYS,
+    OTHER_ITEM_INVOICE_INDEXES,
+    PLAN_INVOICE_FILTER,
+    PLAN_INVOICE_INDEX_NAME,
+    PLAN_INVOICE_KEYS,
+} from "./invoiceItemIndexes";
 
 const invoiceSchema = new Schema(
     {
@@ -103,11 +110,10 @@ const invoiceSchema = new Schema(
     { timestamps: true }
 );
 
-// Uniqueness: one invoice per tenant+parent for one_time
-invoiceSchema.index(
-    { tenantId: 1, kind: 1, parentModel: 1, parent_id: 1 },
-    { unique: true, partialFilterExpression: { kind: "one_time" } }
-);
+// Uniqueness for one_time: one invoice per item, and per customer for a plan
+for (const { name, partialFilterExpression } of OTHER_ITEM_INVOICE_INDEXES) {
+    invoiceSchema.index(ITEM_INVOICE_KEYS, { name, unique: true, partialFilterExpression });
+}
 
 // Abandoned captures, over all tenants (the check-unfinished-payments job).
 invoiceSchema.index(
@@ -123,6 +129,14 @@ invoiceSchema.index(
 
 // Per-tenant seqId uniqueness
 invoiceSchema.index({ tenantId: 1, seqId: 1 }, { unique: true });
+
+// Last: until the migration `plan-invoice-per-customer` has run, the index of 1.0.0
+// holds this name and the build fails, which would skip the ones after it.
+invoiceSchema.index(PLAN_INVOICE_KEYS, {
+    name: PLAN_INVOICE_INDEX_NAME,
+    unique: true,
+    partialFilterExpression: PLAN_INVOICE_FILTER,
+});
 
 /** Fields the seqId hook reads: `type: Types.ObjectId` (the bson class) defeats mongoose's path inference. */
 type InvoiceSeqIdFields = { tenantId: Types.ObjectId; seqId?: number };

@@ -314,3 +314,30 @@ describe("the price or the provider changes while an invoice is unpaid", () => {
         expect(await invoices()).toHaveLength(1);
     });
 });
+
+describe("several customers of a workspace", () => {
+    /** Another member, with a contact of their own. */
+    async function nextCustomer() {
+        userTenantId = newId();
+        await mongoose.connection.collection("contacts").insertOne({ _id: newId(), tenantId, userTenantId, displayName: "Next", email: "next@example.com" });
+    }
+
+    it("each buys the same one-time plan, and has one invoice for it", async () => {
+        await capture(await checkout());
+        await nextCustomer();
+        const order = await checkout();
+        await checkout();
+        expect(await capture(order)).toMatchObject({ data: { invoiceStatus: "paid" } });
+        expect((await invoices()).map(({ status }) => status)).toEqual(["paid", "paid"]);
+        expect(paidOrders()).toBe(2);
+    });
+
+    it("a record of the app still has one invoice, whoever pays", async () => {
+        await checkout();
+        await Invoice.updateMany({}, { $set: { parentModel: "Repair" } });
+        const [invoice] = await invoices();
+        const { _id, seqId, ...copy } = invoice ?? {};
+        void _id;
+        await expect(Invoice.create({ ...copy, seqId: Number(seqId) + 1, payerCustomerId: newId() })).rejects.toThrow(/E11000/);
+    });
+});
