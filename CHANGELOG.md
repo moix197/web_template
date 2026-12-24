@@ -4,6 +4,29 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
+## Unreleased
+
+### New
+
+- **Unfinished payments are looked up by themselves.** When the app stops in the middle of a payment, or the provider's message never arrives, a job asks PayPal what became of it and records the answer. It covers workspaces with their own PayPal app, which get no messages. It never charges, refunds or cancels anything.
+
+### Repaired
+
+- **A price, currency or payment provider that changes** while an invoice is unpaid no longer breaks the checkout: the invoice follows. An order started at the old price is not charged any more; the payer is asked to start again.
+- **Several customers of a workspace can buy the same one-time plan.** Before, the first one kept everybody else from buying it. The same customer can still buy it once.
+- **Several payments on hold for one invoice** are all looked up before anything new is charged, not only the newest.
+- **Changing to another PayPal app** no longer hides a payment that was not finished.
+- **Scheduled downgrades:** an app that stops while one is scheduled or cancelled leaves no plan that ends with nothing after it. A scheduled plan waits while the workspace still has another plan, for example a free one you gave it, instead of making the workspace read-only. A plan renewed by hand gets its own end back when a downgrade is cancelled.
+- **MercadoPago:** a partial refund of an upgrade payment is recorded.
+
+**New settings**
+
+- `ENABLE_UNFINISHED_PAYMENTS_CHECK` (default `true`) and `SCHEDULED_JOBS_UNFINISHED_PAYMENTS_CRON` (default every 15 minutes): the new job.
+
+**Migrations**
+
+- `2026-12-25-plan-invoice-per-customer`: replaces one index of the invoices. It changes no invoice.
+
 ## 1.0.0 (December 2026)
 
 The first version that apps can start from and be updated from.
