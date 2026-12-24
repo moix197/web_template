@@ -242,6 +242,19 @@ describe("createTransport", () => {
         );
     });
 
+    // Regression: the SDK makes three attempts by default, so one summary could arrive three times
+    it("lets the SES client try once, with a time limit, only for a send that must not repeat", async () => {
+        useMailConfig(fullSes);
+        const mail = { to: "to@example.com", subject: "Hi", html: "<p>x</p>" };
+        await sendCustomEmail({ ...mail, sendOnce: true });
+        await sendCustomEmail(mail);
+        expect(sesConstructed.mock.calls[0]![0]).toMatchObject({
+            maxAttempts: 1,
+            requestHandler: { connectionTimeout: 10_000, requestTimeout: 20_000, throwOnRequestTimeout: true },
+        });
+        expect(sesConstructed.mock.calls[1]![0]).not.toHaveProperty("maxAttempts");
+    });
+
     it("constructs nothing when an invalid SMTP_URL throws", () => {
         expect(() => createTransport(makeMailConfig({ smtpUrl: "http://x" }))).toThrow(INVALID_URL);
         expect(createTransportMock).not.toHaveBeenCalled();

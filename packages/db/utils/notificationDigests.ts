@@ -11,7 +11,7 @@ export const MAX_DIGEST_ATTEMPTS = 5;
 const RETRY_AFTER_MS = 10 * 60_000;
 /** Notifications this fresh wait for the next summary: another instance's clock may be a little behind. */
 const CUTOFF_MARGIN_MS = 60_000;
-/** A `pending` summary older than this belongs to a run that died: it is not waited for. */
+/** A `pending` summary older than this belongs to a run that died; a younger one may still be on its way. */
 const PENDING_LEASE_MS = 10 * 60_000;
 /** Both records are renewed on use; a person's own keeps where their last summary ended. */
 const RETENTION_MS = 30 * 24 * 60 * 60_000;
@@ -137,9 +137,15 @@ export function createNotificationDigestStore({
 
         async claim(userId, period, since) {
             try {
-                // Matches only an older period, so a successful write means this call owns the new one
+                // Matches only an older period, so a successful write means this call owns the new one.
+                // Not while a run of that older period is still sending, or has sent since `since` was read.
                 await recipientModel.findOneAndUpdate(
-                    { ...recipientOf(userId), period: { $lt: period } },
+                    {
+                        ...recipientOf(userId),
+                        period: { $lt: period },
+                        coveredUntil: { $lte: since },
+                        $or: [{ status: { $ne: status("pending") } }, { claimedAt: { $lte: ago(PENDING_LEASE_MS) } }],
+                    },
                     {
                         $set: { period, status: status("pending"), attempts: 0, claimedAt: now(), expiresAt: expiresAt() },
                         $setOnInsert: { coveredUntil: since },
@@ -148,7 +154,7 @@ export function createNotificationDigestStore({
                 );
                 return true;
             } catch (error) {
-                // Already claimed for this period → the upsert collides
+                // Not free → the upsert collides with the person's record
                 if (isDuplicateKeyError(error)) return false;
                 throw error;
             }

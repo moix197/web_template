@@ -53,7 +53,7 @@ The URL and credentials are never logged; an invalid `SMTP_URL` throws the gener
 |---|---|
 | `resolveTransportKind(config)` | Pure: `"ses"` or `"smtp"`, throws when neither is configured |
 | `parseSmtpUrl(url)` | Pure: `SMTP_URL` → nodemailer SMTP options (port, `secure`, `requireTLS`, decoded `auth`, timeouts) |
-| `createTransport(config)` | Builds a fresh SES or SMTP nodemailer transporter |
+| `createTransport(config, { sendOnce? })` | Builds a fresh SES or SMTP nodemailer transporter. `sendOnce` (also on `sendCustomEmail`) stops the AWS SDK from repeating a send whose answer got lost (three attempts by default) and limits the wait to 10 s for the connection and 20 s for the request; SMTP never repeats |
 
 ---
 
@@ -80,7 +80,7 @@ One email per person and UTC day with their unread notifications. Safe to call a
 | `findSetupProblem()` | Why nothing can be sent (email or public address missing); checked before anyone is claimed |
 | `store` | `createNotificationDigestStore` (`@moix197/db/server`): claims and progress |
 | `listUserIds(after, limit)` | People in id order |
-| `loadDigests({ since, cutoff, minNotifications })` | The summaries of those who have something to read and may receive it |
+| `loadDigests({ since, cutoff, minNotifications })` | The summaries of those who have something to read and may receive it. Called for each batch, and again for each group of ten right before it is sent |
 | `maxRunMs?` | Stop starting sends after this long; the next run goes on (serverless) |
 
 `initializeScheduledJobWorkers` takes them as `notificationDigest`. The job throws when the mail server can't be used, so the queue retries it; single refused summaries are retried by a later run.

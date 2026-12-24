@@ -1,16 +1,16 @@
 import type * as nodemailer from "nodemailer";
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { getMailConfig } from "./config";
-import { createTransport, resolveTransportKind } from "./transport";
+import { createTransport, resolveTransportKind, type TransportOptions } from "./transport";
 
 /** SES or SMTP per the stored config; throws "not configured" at send time only. */
-function getMailer() {
-    return createTransport(getMailConfig());
+function getMailer(options?: TransportOptions) {
+    return createTransport(getMailConfig(), options);
 }
 
 /** Sends one message and always closes the per-send transport (no socket outlives the call). */
-async function deliverMail(message: nodemailer.SendMailOptions) {
-    const transporter = getMailer();
+async function deliverMail(message: nodemailer.SendMailOptions, options?: TransportOptions) {
+    const transporter = getMailer(options);
     try {
         const info = await transporter.sendMail(message);
         return { messageId: info.messageId, response: info.response };
@@ -135,12 +135,15 @@ type CustomEmailParams = {
     to: string;
     subject: string;
     html: string;
+    /** For a caller that decides itself whether to try again: the mail library must not repeat the send. */
+    sendOnce?: boolean;
 };
 
 async function sendCustomEmail({
     to,
     subject,
     html,
+    sendOnce,
 }: CustomEmailParams) {
     const { emailFrom } = getMailConfig();
 
@@ -151,7 +154,7 @@ async function sendCustomEmail({
         to,
         subject,
         html,
-    });
+    }, { sendOnce });
 }
 
 export {

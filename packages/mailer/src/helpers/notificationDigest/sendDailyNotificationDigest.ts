@@ -41,8 +41,12 @@ function result(run: Pick<DigestRun, "sent" | "failed">, duration: number, messa
     return { success, emailsSent: run.sent, emailsFailed: run.failed, duration, message };
 }
 
-function outOfTime({ deps, startedAt, now }: DigestRun): boolean {
-    return deps.maxRunMs !== undefined && now().getTime() - startedAt >= deps.maxRunMs;
+const periodOf = (date: Date) => date.toISOString().slice(0, 10);
+
+/** Also at the end of the day: from then on people belong to the next day's run. */
+function outOfTime({ deps, period, startedAt, now }: DigestRun): boolean {
+    const time = now();
+    return periodOf(time) !== period || (deps.maxRunMs !== undefined && time.getTime() - startedAt >= deps.maxRunMs);
 }
 
 /** Where each person's summary starts; people already covered up to the cutoff are left out. */
@@ -71,7 +75,7 @@ async function sendOne(run: DigestRun, userId: string, digest: NotificationDiges
     const email = buildNotificationDigestEmail(digest);
     if (!(await claim(userId))) return "skipped";
     try {
-        await sendCustomEmail({ to: digest.to, ...email });
+        await sendCustomEmail({ to: digest.to, ...email, sendOnce: true });
     } catch (error) {
         return settleFailure(run, userId, error);
     }
@@ -97,25 +101,29 @@ function stopWhenServerIsDown(outcomes: readonly Outcome[]): void {
 }
 
 /**
- * Sends in small groups, by user id, at a steady pace. `onReached` hears after
- * each group up to whom it got. False when the time was up before the end.
+ * Sends in small groups, by user id, at a steady pace. Each group is read again
+ * right before it is sent: someone banned, removed or done reading since the
+ * batch was read gets nothing. `onReached` hears after each group up to whom it
+ * got. False when the time was up before the end.
  */
 async function sendAll(
     run: DigestRun,
-    digests: ReadonlyMap<string, NotificationDigest>,
+    candidates: Iterable<string>,
+    since: ReadonlyMap<string, Date>,
     claim: Claim,
     onReached: (userId: string) => Promise<void> = async () => {},
 ): Promise<boolean> {
     const { sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = run.deps;
-    const entries = [...digests].sort(([a], [b]) => (a < b ? -1 : 1));
+    const userIds = [...candidates].sort();
     if (outOfTime(run)) return false;
-    for (let i = 0; i < entries.length; i += SENDS_PER_SECOND) {
+    for (let i = 0; i < userIds.length; i += SENDS_PER_SECOND) {
         if (outOfTime(run)) return false;
-        const group = entries.slice(i, i + SENDS_PER_SECOND);
+        const group = userIds.slice(i, i + SENDS_PER_SECOND);
         const pause = sleep((1000 * group.length) / SENDS_PER_SECOND);
-        stopWhenServerIsDown(await sendGroup(run, group, claim));
+        const digests = await loadDigests(run, new Map([...since].filter(([userId]) => group.includes(userId))));
+        stopWhenServerIsDown(await sendGroup(run, [...digests], claim));
         const last = group.at(-1);
-        if (last) await onReached(last[0]);
+        if (last) await onReached(last);
         await pause;
     }
     return true;
@@ -152,7 +160,8 @@ async function scanEveryone(run: DigestRun): Promise<boolean> {
         const claim: Claim = (userId) => deps.store.claim(userId, period, since.get(userId) ?? state.cutoff);
         const { lap } = next.position;
         const onReached = (userId: string) => deps.store.advanceRun(period, { lap, userId });
-        if (!(await sendAll(run, await loadDigests(run, since), claim, onReached))) return false;
+        const candidates = (await loadDigests(run, since)).keys();
+        if (!(await sendAll(run, candidates, since, claim, onReached))) return false;
         await deps.store.advanceRun(period, next.position);
         position = next.position;
     }
@@ -168,19 +177,20 @@ async function retryFailed(run: DigestRun): Promise<boolean> {
         const userIds = await store.listFailed(run.period, cursor, USERS_PER_BATCH);
         cursor = userIds.at(-1);
         if (cursor === undefined) return true;
-        const digests = await loadDigests(run, await resolveWindows(run, userIds));
+        const since = await resolveWindows(run, userIds);
+        const digests = await loadDigests(run, since);
         const claim: Claim = (userId) => store.claimRetry(userId, run.period);
         for (const userId of userIds.filter((id) => !digests.has(id))) {
             if (await claim(userId)) await store.markSkipped(userId, run.period);
         }
-        if (!(await sendAll(run, digests, claim))) return false;
+        if (!(await sendAll(run, digests.keys(), since, claim))) return false;
     }
 }
 
 async function openRun(deps: NotificationDigestDeps, minNotifications: number): Promise<DigestRun> {
     const now = deps.now ?? (() => new Date());
     const startedAt = now();
-    const period = startedAt.toISOString().slice(0, 10);
+    const period = periodOf(startedAt);
     const state = await deps.store.openRun(period);
     return { deps, period, state, minNotifications, startedAt: startedAt.getTime(), now, sent: 0, failed: 0 };
 }

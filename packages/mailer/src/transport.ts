@@ -12,6 +12,17 @@ interface MailTransporter {
     close(): void;
 }
 
+interface TransportOptions {
+    /** Never hand the same message over twice: the SES client repeats a request whose answer got lost. */
+    sendOnce?: boolean;
+}
+
+/** One attempt, and no waiting forever for an answer (the SDK has no time limit of its own). */
+const SES_SEND_ONCE = {
+    maxAttempts: 1,
+    requestHandler: { connectionTimeout: 10_000, requestTimeout: 20_000, throwOnRequestTimeout: true },
+};
+
 // @types/nodemailer only models the SES v1 transport options, so the SESv2
 // shape (`sesClient` + `SendEmailCommand`) is declared here.
 interface SesV2TransportOptions extends nodemailer.TransportOptions {
@@ -87,20 +98,24 @@ function parseSmtpUrl(smtpUrl: string): SMTPTransport.Options {
     };
 }
 
-function createSesTransport({ awsAccessKeyId, awsSecretAccessKey, awsRegion }: MailConfig): MailTransporter {
+function createSesTransport(
+    { awsAccessKeyId, awsSecretAccessKey, awsRegion }: MailConfig,
+    { sendOnce }: TransportOptions,
+): MailTransporter {
     const sesClient = new SESv2Client({
         region: awsRegion,
         credentials: { accessKeyId: awsAccessKeyId, secretAccessKey: awsSecretAccessKey },
+        ...(sendOnce ? SES_SEND_ONCE : {}),
     });
     const transportOptions: SesV2TransportOptions = { SES: { sesClient, SendEmailCommand } };
     return nodemailer.createTransport(transportOptions);
 }
 
 /** Builds a fresh transport per call (never cached: safe across serverless freezes). */
-function createTransport(config: MailConfig): MailTransporter {
-    if (resolveTransportKind(config) === "ses") return createSesTransport(config);
+function createTransport(config: MailConfig, options: TransportOptions = {}): MailTransporter {
+    if (resolveTransportKind(config) === "ses") return createSesTransport(config, options);
     return nodemailer.createTransport(parseSmtpUrl(config.smtpUrl));
 }
 
 export { resolveTransportKind, parseSmtpUrl, createTransport };
-export type { TransportKind, MailTransporter };
+export type { TransportKind, TransportOptions, MailTransporter };

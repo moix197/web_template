@@ -32,6 +32,7 @@ export interface NotificationDigestStore {
     completeRun(period: string): Promise<void>;
     /** Where each person's last summary ended. */
     readCovered(userIds: readonly string[]): Promise<Map<string, Date>>;
+    /** `since`: where the summary starts. False too when an earlier period's one is on its way or reaches past it. */
     claim(userId: string, period: string, since: Date): Promise<boolean>;
     /** Again within `period`, for a `failed` one; a refused one only after a while. */
     claimRetry(userId: string, period: string): Promise<boolean>;

@@ -139,6 +139,7 @@ describe("classifySendError", () => {
         ["a connection lost while sending", { code: "ECONNECTION", command: "CONN" }, "unknown"],
         ["a route lost while sending", { code: "ESOCKET", originalCode: "EHOSTUNREACH", syscall: "write" }, "unknown"],
         ["an SES server error", { name: "InternalFailure", $metadata: { httpStatusCode: 500 } }, "unknown"],
+        ["an SES answer that did not come in time", { name: "TimeoutError", $metadata: { attempts: 1 } }, "unknown"],
         ["anything else", "boom", "unknown"],
     ])("%s", (_what, error, expected) => {
         expect(classifySendError(error)).toBe(expected);
@@ -203,6 +204,20 @@ describe("sendDailyNotificationDigest", () => {
         expect(deps.store.advanceRun).toHaveBeenLastCalledWith("2026-12-24", { lap: 0, userId: "u20" });
         expect(deps.store.finishScan).not.toHaveBeenCalled();
         expect(deps.store.completeRun).not.toHaveBeenCalled();
+    });
+
+    it("stops at midnight UTC: the people left belong to the next day's run", async () => {
+        let time = new Date("2026-12-24T23:59:59Z").getTime();
+        const deps = makeDeps(25, { now: () => new Date(time), sleep: async (ms) => void (time += ms) });
+        await sendDailyNotificationDigest(deps);
+        expect(sendCustomEmail).toHaveBeenCalledTimes(10);
+        expect(deps.store.finishScan).not.toHaveBeenCalled();
+        expect(deps.store.completeRun).not.toHaveBeenCalled();
+    });
+
+    it("asks the mail library not to repeat a send by itself", async () => {
+        await sendDailyNotificationDigest(makeDeps(1));
+        expect(sendCustomEmail).toHaveBeenCalledWith(expect.objectContaining({ sendOnce: true }));
     });
 
     it("sends nothing to someone another run has claimed", async () => {

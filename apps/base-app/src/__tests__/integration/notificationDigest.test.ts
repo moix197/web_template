@@ -234,6 +234,49 @@ describe("at most one summary per person and day", () => {
         expect(recipients()).toEqual([other.user.account]);
     });
 
+    describe("a run that goes on past midnight", () => {
+        const NIGHT = new Date("2026-12-24T23:59:30Z");
+        const MORNING = new Date("2026-12-25T00:00:30Z");
+
+        it("the next day's run leaves alone a summary that is still being sent", async () => {
+            vi.setSystemTime(NIGHT);
+            const { user } = await makeReader();
+            let finishSend = (_result: object) => {};
+            sendMail.mockImplementationOnce(() => new Promise((resolve) => (finishSend = resolve)));
+            const slowRun = trigger();
+            await vi.waitFor(() => expect(sendMail).toHaveBeenCalledOnce());
+
+            vi.setSystemTime(MORNING);
+            await (await startInstance())();
+            finishSend({});
+            await slowRun;
+            expect(recipients()).toEqual([user.account]);
+            expect(await NotificationDigestRecipient.findOne()).toMatchObject({ period: "2026-12-24", status: "sent" });
+        });
+
+        it("does not send again what the day before sent after the next day's run had read it", async () => {
+            vi.setSystemTime(NIGHT);
+            const { user } = await makeReader();
+            vi.setSystemTime(MORNING);
+            const deps = createNotificationDigestDeps({ systemTenantId: SYSTEM_TENANT_ID, isEnabled: () => true });
+            let overtaken = false;
+            const nextDay = await startInstance({
+                loadDigests: async (params) => {
+                    const digests = await deps.loadDigests(params);
+                    if (!overtaken) {
+                        overtaken = true;
+                        vi.setSystemTime(NIGHT);
+                        await trigger();
+                        vi.setSystemTime(MORNING);
+                    }
+                    return digests;
+                },
+            });
+            await nextDay();
+            expect(recipients()).toEqual([user.account]);
+        });
+    });
+
     it("sends to everyone once the mail server is back", async () => {
         const people = [await makeReader(), await makeReader()];
         sendMail.mockRejectedValueOnce(smtpError({ code: "ECONNREFUSED" })).mockRejectedValueOnce(smtpError({ code: "ECONNREFUSED" }));
@@ -297,6 +340,36 @@ describe("who gets no summary", () => {
         await Tenant.collection.deleteOne({ _id: closed.tenant._id });
         await trigger();
         expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    const changes: [string, (reader: Awaited<ReturnType<typeof makeReader>>) => Promise<unknown>][] = [
+        ["banned", ({ user }) => User.updateOne({ _id: user._id }, { role: "banned" })],
+        ["removed from the workspace", ({ membership }) => UserTenant.deleteOne({ _id: membership._id })],
+        ["paused in the workspace", ({ membership }) => UserTenant.updateOne({ _id: membership._id }, { status: "paused" })],
+        ["left without a workspace", ({ tenant }) => Tenant.collection.deleteOne({ _id: tenant._id })],
+    ];
+    it.each(changes)("someone %s while the run is already sending to others", async (_what, change) => {
+        const first = [];
+        for (let i = 0; i < 10; i++) first.push(await makeReader());
+        const late = await makeReader();
+        sendMail.mockImplementationOnce(async () => {
+            await change(late);
+            return {};
+        });
+        await trigger();
+        expect(recipients()).toEqual(first.map(({ user }) => user.account).sort());
+        expect(await NotificationDigestRecipient.countDocuments({ userId: late.user._id })).toBe(0);
+    });
+
+    it("someone banned before a refused one is tried again", async () => {
+        const { user } = await makeReader();
+        sendMail.mockRejectedValueOnce(smtpError(REFUSED));
+        await trigger();
+        await User.updateOne({ _id: user._id }, { role: "banned" });
+        vi.setSystemTime(START.getTime() + QUARTER);
+        await trigger();
+        expect(mails()).toHaveLength(1);
+        expect(await NotificationDigestRecipient.findOne()).toMatchObject({ status: "skipped" });
     });
 
     it("members of an industry this deployment does not serve", async () => {
