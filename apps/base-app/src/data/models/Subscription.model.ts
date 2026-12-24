@@ -64,6 +64,10 @@ const subscriptionSchema = new Schema(
             default: () => ({}), // flexible bag
         },
 
+        // What the plan included when it was agreed (lib/soldPlanContents.ts); renewals keep it.
+        // Server-only: in no form.
+        planContents: { type: Schema.Types.Mixed },
+
         // Trial tracking (sparse data - only free plan uses this)
         meta: {
             type: Schema.Types.Mixed,

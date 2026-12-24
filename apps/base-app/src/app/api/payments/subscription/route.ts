@@ -1,5 +1,6 @@
 import { requireSystemTenantId } from "@/lib/systemTenant";
 import { withPlanChangeLock } from "@/lib/planChangeLock";
+import { copyPlanContents } from "@/lib/soldPlanContents";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { activeTenantIdFromBody } from "@/lib/routeContext";
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
@@ -225,6 +226,7 @@ async function scheduleDowngrade({ plan, userToken, systemTenantId, userTenantId
         intervalCount: plan.intervalCount || 1,
         appliedEntitlements: plan.entitlements || [],
         appliedLimits: plan.limits || {},
+        planContents: copyPlanContents(plan),
         billToDisplay: {
             name: userToken.name,
             email: userToken.email,
@@ -533,6 +535,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             intervalCount: plan.intervalCount || 1,
             appliedEntitlements: plan.entitlements || [],
             appliedLimits: plan.limits || {},
+            planContents: copyPlanContents(plan),
             billingAccountCustomerId: userTenantId,
             billToDisplay: {
                 name: userToken.name,

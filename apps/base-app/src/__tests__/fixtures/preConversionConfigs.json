@@ -1489,6 +1489,10 @@
       "rule": "now"
      },
      {
+      "name": "planContents.savedAt",
+      "rule": "now"
+     },
+     {
       "name": "meta.trial.endDate",
       "rule": "futureDate",
       "params": {
@@ -1533,6 +1537,38 @@
        {
         "key": "intervalCount",
         "value": "intervalCount"
+       },
+       {
+        "key": "planContents.desc",
+        "value": "desc"
+       },
+       {
+        "key": "planContents.features",
+        "value": "features"
+       },
+       {
+        "key": "planContents.entitlements",
+        "value": "entitlements"
+       },
+       {
+        "key": "planContents.limits",
+        "value": "limits"
+       },
+       {
+        "key": "planContents.interval",
+        "value": "interval"
+       },
+       {
+        "key": "planContents.intervalCount",
+        "value": "intervalCount"
+       },
+       {
+        "key": "planContents.allowedAddons",
+        "value": "allowedAddons"
+       },
+       {
+        "key": "planContents.includedInspections",
+        "value": "includedInspections"
        }
       ]
      }
@@ -2456,7 +2492,11 @@
     "es": "Facturas"
    },
    "icon": "[Function FaFileInvoiceDollar]",
-   "hideFromNav": true
+   "hideFromNav": true,
+   "privateFields": [
+    "planName",
+    "planContents"
+   ]
   },
   "preventDelete": true,
   "access": {
@@ -9780,7 +9820,10 @@
     "en": "Subscriptions",
     "es": "Suscripciones"
    },
-   "hideFromNav": true
+   "hideFromNav": true,
+   "privateFields": [
+    "planContents"
+   ]
   },
   "itemsTable": {
    "values": [

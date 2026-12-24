@@ -301,3 +301,19 @@ describe("a new plan and a downgrade", () => {
         await expectConsistent();
     });
 });
+
+describe("what a scheduled plan includes", () => {
+    const include = (planId: Types.ObjectId, description: string) =>
+        mongoose.connection.collection("plans").updateOne({ _id: planId }, { $set: { features: [{ description, isActive: true }] } });
+    const copy = async () => (await Subscription.collection.findOne({ status: "scheduled" }))?.planContents;
+
+    it("is kept from the moment it is scheduled, and follows another choice", async () => {
+        await include(cheap, "Five seats");
+        await include(cheaper, "One seat");
+        await downgrade(cheap);
+        await include(cheap, "Nothing");
+        expect(await copy()).toEqual({ features: [{ description: "Five seats", isActive: true }], interval: "month", intervalCount: 1, savedAt: expect.any(Date) });
+        await downgrade(cheaper);
+        expect(await copy()).toMatchObject({ features: [{ description: "One seat" }] });
+    });
+});

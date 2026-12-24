@@ -1,6 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { paymentParents } from "@/lib/productPayments";
+import { copyPlanContents } from "@/lib/soldPlanContents";
 import { requirePaymentIndexes } from "@/lib/requirePaymentIndexes";
 import { getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -179,12 +180,14 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
         parentModel: parent.parentModel,
         parent_id: parent.parentId,
     };
+    const planCopy = { planName: plan.name, planContents: copyPlanContents(plan) };
     const prepareInvoice = (invoiceId?: string) =>
         findOrCreatePaymentInvoice({
             tenantId,
             invoiceId,
             contactId: contact._id.toString(),
             plan,
+            planCopy,
             parentModel: parent.parentModel,
             parentId: parent.parentId,
             appParents: paymentParents.checkout,
@@ -196,7 +199,7 @@ async function createCheckout(req: Request): Promise<CheckoutResponse> {
     const unpaidInvoice = invoiceIdToUse ? undefined : await findUnpaidInvoice(item);
     if (unpaidInvoice) {
         const update = await updateUnpaidInvoice(
-            { tenantId, invoice: unpaidInvoice, price: invoicePriceOf(plan), provider: providerName },
+            { tenantId, invoice: unpaidInvoice, price: invoicePriceOf(plan), planCopy, provider: providerName },
             { getDataFromDb, addItemToDb, updateItemFromDb, models: basicModels },
         );
         if (update.state === "busy") {

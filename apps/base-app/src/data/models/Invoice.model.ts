@@ -75,6 +75,11 @@ const invoiceSchema = new Schema(
         discount: { type: Number, default: 0 },
         currency: { type: String, default: "USD" },
 
+        // The plan a one-time invoice sells, and what it included (lib/soldPlanContents.ts).
+        // Server-only: in no form.
+        planName: { type: String },
+        planContents: { type: Schema.Types.Mixed },
+
         // status derived from transactions
         status: {
             type: String,

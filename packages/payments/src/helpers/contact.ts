@@ -8,8 +8,9 @@
  * @package @moix197/payments
  */
 
-import { createHash } from "crypto";
+import { createHmac } from "crypto";
 import { getDataFromDb, addItemToDb, isDuplicateKeyError } from "@moix197/db/server";
+import { getSessionSecret } from "@moix197/helpers/src/server/appSecrets";
 import type { ContactDoc, DbId, ModelRegistry } from "../documents";
 
 export interface FindOrCreateContactParams {
@@ -108,7 +109,12 @@ export async function findOrCreatePaymentContact(
 /**
  * The same id for every request of a member, so that two at once cannot make
  * two contacts: an invoice is unique per contact, and each could be charged.
+ * Keyed, because members see contact ids: a plain hash would tell which
+ * member a contact belongs to. A changed secret only matters to two requests
+ * at that very moment; an existing contact is found by its member.
  */
 function memberContactId(tenantId: string, userTenantId: string): string {
-    return createHash("sha256").update(`contact:${tenantId}:${userTenantId}`).digest("hex").slice(0, 24);
+    const secret = getSessionSecret();
+    if (!secret) throw new Error("No session secret is set");
+    return createHmac("sha256", secret).update(`contact:${tenantId}:${userTenantId}`).digest("hex").slice(0, 24);
 }

@@ -218,6 +218,9 @@ export interface InvoiceDoc extends TenantScopedDoc {
     subscriptionId?: DbId | null;
     amountDue: number;
     currency?: string;
+    /** The plan a one-time invoice sells, as it was then (`PlanCopy`). */
+    planName?: string | null;
+    planContents?: Record<string, unknown> | null;
     status: PaymentStatus;
     transactions?: DbId[];
     periodStart?: DbDate | null;
@@ -226,6 +229,12 @@ export interface InvoiceDoc extends TenantScopedDoc {
     meta?: Record<string, unknown> | null;
     /** The capture in progress (or left behind), see captureInvoice.ts. */
     captureClaim?: CaptureClaim | null;
+}
+
+/** What a one-time invoice keeps of its plan; the app decides which contents. */
+export interface PlanCopy {
+    planName: string;
+    planContents: Record<string, unknown> & { savedAt: DbDate };
 }
 
 /** When the unfinished-payments job looks again (unfinishedPayments.ts). */

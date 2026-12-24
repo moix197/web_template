@@ -1,5 +1,5 @@
 /**
- * What a sale of a plan (`applied_plans`) keeps of the plan, so a later change
+ * What a sale of a plan (`applied_plans`, a one-time invoice, a subscription) keeps of the plan, so a later change
  * of the plan does not change what was sold. Name and prices have fields of
  * their own on the sale. Client-safe.
  */
@@ -18,6 +18,12 @@ export const SOLD_PLAN_FIELDS: readonly string[] = [
     "desc", "features", "entitlements", "limits", "interval", "intervalCount", "allowedAddons",
     ...ADDED_PLAN_FIELDS,
 ];
+
+/** The copy for a sale that code makes (a checkout, a subscription). Fields the plan does not have are left out. */
+export function copyPlanContents(plan: object): Record<string, unknown> & { savedAt: Date } {
+    const values = Object.entries(plan).filter(([name, value]) => SOLD_PLAN_FIELDS.includes(name) && value !== undefined && value !== null);
+    return { ...Object.fromEntries(values), savedAt: new Date() };
+}
 
 /** For the sale's lookup of the plan. */
 export const planContentsValues: readonly ConfigKeyValuePath[] = SOLD_PLAN_FIELDS.map((name) => ({ key: `${PLAN_CONTENTS}.${name}`, value: name }));

@@ -4,6 +4,7 @@
  * its documented rules: one capture per order, declined or not, and
  * INSTRUMENT_DECLINED leaves the order open for another way to pay.
  */
+import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { type Types } from "mongoose";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
@@ -107,6 +108,7 @@ beforeEach(async () => {
     orderAmounts.clear();
     captureStatus = "paid";
     orders = 0;
+    vi.stubEnv("NEXTAUTH_SECRET", "integration-test-session-secret-0123456789");
     vi.spyOn(console, "error").mockImplementation(() => {});
     [tenantId, planId, accountId, userTenantId] = [newId(), newId(), newId(), newId()];
     await mongoose.connection.collection("plans").insertOne({
@@ -119,6 +121,7 @@ beforeEach(async () => {
     vi.spyOn(providerRegistry, "resolve").mockReturnValue(() => provider as PaymentProvider);
 });
 afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
 });
 
@@ -447,4 +450,78 @@ describe("several customers of a workspace", () => {
         void _id;
         await expect(Invoice.create({ ...copy, seqId: Number(seqId) + 1, payerCustomerId: newId() })).rejects.toThrow(/E11000/);
     });
+});
+
+describe("what a one-time plan included when it was sold", () => {
+    const CONTENTS = { features: [{ description: "Pick-up", isActive: true }], includedInspections: [{ kind: "Brakes", times: 2 }], limits: { visits: 3 } };
+    const LATER = { features: [{ description: "Nothing", isActive: true }], includedInspections: [], limits: { visits: 1 } };
+    const change = (values: Record<string, unknown>) => mongoose.connection.collection("plans").updateOne({ _id: planId }, { $set: values });
+    const kept = async () => {
+        const [invoice] = await mongoose.connection.collection("invoices").find().toArray();
+        return { planName: invoice?.planName, planContents: invoice?.planContents };
+    };
+    const copyOf = (name: string, contents: object) => ({ planName: name, planContents: { interval: "once", ...contents, savedAt: expect.any(Date) } });
+    const changeLater = () => change({ ...LATER, name: "Pack 2" });
+    beforeEach(() => change({ ...CONTENTS, notes: "Costs us 40", meta: { cost: 40 } }));
+
+    it("is kept with the invoice: a later change of the plan does not reach a paid one", async () => {
+        await capture(await checkout());
+        await changeLater();
+        expect((await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) })).err).toBe(true);
+        expect(await kept()).toEqual(copyOf("Pack", CONTENTS));
+    });
+
+    it("is the plan's, whatever the browser sends", async () => {
+        await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId), planName: "Free", planContents: { features: ["A free car"] } });
+        expect(await kept()).toEqual(copyOf("Pack", CONTENTS));
+    });
+
+    it("an unpaid invoice opened again gets what the plan includes now, also at the same price", async () => {
+        const first = await checkout();
+        await changeLater();
+        expect(await checkout()).toBe(first);
+        expect(await kept()).toEqual(copyOf("Pack 2", LATER));
+        expect(await invoices()).toHaveLength(1);
+    });
+
+    it("an unpaid invoice of version 1.0.0 gets its copy when it is opened again", async () => {
+        await checkout();
+        await Invoice.collection.updateMany({}, { $unset: { planName: "", planContents: "" } });
+        await checkout();
+        expect(await kept()).toEqual(copyOf("Pack", CONTENTS));
+    });
+
+    it("opened again unchanged, nothing is written", async () => {
+        await checkout();
+        const before = await Invoice.collection.findOne();
+        await checkout();
+        expect(await Invoice.collection.findOne()).toEqual(before);
+    });
+
+    it("a payment on its way keeps what was bought", async () => {
+        const order = await checkout();
+        captureStatus = "pending";
+        await capture(order);
+        await changeLater();
+        await checkout();
+        expect(await kept()).toEqual(copyOf("Pack", CONTENTS));
+    });
+
+    it("a payment recorded just before the app stopped keeps what was bought", async () => {
+        await capture(await checkout());
+        await Invoice.updateMany({}, { $set: { status: "pending" } });
+        await changeLater();
+        expect((await call(checkoutRoute, { planId: String(planId), merchantAccountId: String(accountId) })).message).toContain("already settled");
+        expect(await kept()).toEqual(copyOf("Pack", CONTENTS));
+        expect((await invoices())[0]?.status).toBe("paid");
+    });
+});
+
+it("the id of a customer's own contact does not tell which member it is", async () => {
+    await mongoose.connection.collection("contacts").deleteMany({});
+    await checkout();
+    const contact = await mongoose.connection.collection("contacts").findOne();
+    const plain = createHash("sha256").update(`contact:${tenantId}:${userTenantId}`).digest("hex").slice(0, 24);
+    expect(String(contact?.userTenantId)).toBe(String(userTenantId));
+    expect(String(contact?._id)).not.toBe(plain);
 });

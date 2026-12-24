@@ -364,3 +364,26 @@ describe.each<ProviderName>(["paypal", "mercadopago"])("%s, after the checkout r
         expect((await Subscription.findById(id).lean())!.providerSubscription).toMatchObject({ provider, id: "SUB-1" });
     });
 });
+
+describe("what a subscription included when it was bought", () => {
+    it("stays with it when the plan changes, also after a renewal", async () => {
+        await mongoose.connection.collection("tenants").insertOne({ _id: workspaceId, name: "W", slug: "w", industry: "kiosk", status: "active" });
+        await mongoose.connection.collection("merchantaccounts").insertOne({ _id: accountId, tenantId: systemTenantId, provider: "paypal", status: "connected", credentials: {} });
+        const planId = await seedPlan("paypal", 10);
+        const change = (values: Record<string, unknown>) => mongoose.connection.collection("plans").updateOne({ _id: planId }, { $set: values });
+        await change({ features: [{ description: "Five seats", isActive: true }], limits: { seats: 5 }, notes: "Costs us 4" });
+        const { id } = await checkout(planId, "SUB-1");
+        await change({ features: [], limits: { seats: 1 } });
+        await activate("paypal", "SUB-1");
+        for (const saleId of ["SALE-1", "SALE-2"]) {
+            await dispatch("paypal", {
+                type: "subscription.payment_completed", providerSubscriptionId: "SUB-1", captureId: saleId, amount: 10, currency: "USD",
+            });
+        }
+        const row = await Subscription.collection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+        expect(row?.status).toBe("active");
+        expect(row?.planContents).toEqual({
+            features: [{ description: "Five seats", isActive: true }], limits: { seats: 5 }, interval: "month", intervalCount: 1, savedAt: expect.any(Date),
+        });
+    });
+});
