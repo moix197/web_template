@@ -1,6 +1,5 @@
 import {
   config,
-  getIndustryRoleRegistry,
   type CategoryConfigRegistry,
 } from "../../config";
 import { getVerifiedSessionUser } from "./sessionUser";
@@ -12,6 +11,7 @@ import {
   getFieldWhitelist,
   hasAll,
   hasAnyPerm,
+  isParentScopedGrant,
   pickAllowedRoles,
   roleAllowed,
   Roles,
@@ -171,7 +171,7 @@ async function requireUserWithRole({
     // Security is maintained by allowedFieldsForAction, which checks the actual scope
     const isExcused = (permission: string) =>
       (permission.endsWith(`:${action}`) || scopedGrantCovers.includes(permission)) &&
-      hasScopedGrant(industry, roleKey, permission.split(":")[0] ?? "", action);
+      isParentScopedGrant(industry, roleKey, permission.split(":")[0] ?? "", action);
     if (!missing.every(isExcused)) {
       throw new ForbiddenError(
         "You don't have the required permissions to perform that action",
@@ -185,12 +185,6 @@ async function requireUserWithRole({
     roles: { systemRole, tenantRole },
     enforced: { system: sysAllowed, tenant: tenAllowed, action },
   };
-}
-
-/** The role holds `category:action` only under some parents, e.g. `{ tasks: ["*"], projects: [] }`. */
-function hasScopedGrant(industry: string, roleKey: unknown, category: string, action: Action): boolean {
-  const grant = getIndustryRoleRegistry()[industry]?.[String(roleKey)]?.fieldPermissions?.[category]?.[action];
-  return Boolean(grant) && typeof grant === "object" && !Array.isArray(grant);
 }
 
 async function findMembershipForTenant({

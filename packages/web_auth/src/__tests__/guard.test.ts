@@ -190,6 +190,7 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
                 permissions: [],
                 fieldPermissions: { comments: { read: { tasks: ["*"], projects: [] } } },
             },
+            heirReader: { key: "heirReader", inherits: ["scopedReader"], permissions: [] },
         },
     };
     setAuthConfig({
@@ -256,6 +257,17 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
 
     it("a grant limited to some parents passes for exactly that permission", async () => {
         await expect(requireUserWithRole(asScopedReader(["comments:read"]))).resolves.toMatchObject({ userTenant: { role: "scopedReader" } });
+    });
+
+    // Regression: only the role's own field limits were read, so a role that inherits them was refused.
+    it("admits a role that inherits the parent-limited right, and only for that action", async () => {
+        const asHeir = (requiredPermissions: string[]) => ({
+            ...asScopedReader(requiredPermissions),
+            checkIfItemExistsOnDb: makeLookup({ membership: guardMembership("heirReader") }),
+        });
+        await expect(requireUserWithRole(asHeir(["comments:read"]))).resolves.toMatchObject({ userTenant: { role: "heirReader" } });
+        expectForbidden(await refusal(asHeir(["comments:delete"])), /required permissions/);
+        expectForbidden(await refusal(asHeir(["visits:read"])), /required permissions/);
     });
 
     it.each([[["comments:read", "visits:delete"]], [["visits:delete", "comments:read"]], [["comments:delete"]]])(
