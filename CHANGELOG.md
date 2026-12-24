@@ -2,23 +2,41 @@
 
 What each template version brings to the apps built on it. Newest first. The version rules and how to make a release: [docs/template-updates.md](docs/template-updates.md).
 
-An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
+An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **Check in your app**, **New settings** and **Migrations**.
 
 ## Unreleased (1.2.0)
 
 ### New
 
+- **Everybody sees their own notifications.** The bell now works for every role, not only for the owner: each person reads their own notifications and marks them as read. Nobody reads or changes another person's, and no role can create one. It counts for the standard roles and for every role an app wrote itself, also in a role set; there is nothing to add to a role. A role without any right stays without. Only the owner, and a role that has `notifications:delete` (also through `notifications:*` or an inherited role), can still delete their own; the others do not see that button.
+- **The daily summary email reaches these people too**, because it goes to everyone who may read notifications: members, viewers and the app's own roles, when they have unread ones. The first one can cover up to the last 7 days (24 hours if the app never sent a summary before). Each person can switch it off in their settings or with the link in the email.
 - **Browser tests.** `npm run test:e2e` builds the app and uses it in a real browser: signing in, workspaces, roles, payments with a stand-in for PayPal, English and Spanish, a phone and basic accessibility. It uses a throwaway database and made-up settings, never your own. CI runs it in a job of its own. Your app adds tests of its own pages in `apps/e2e/tests/product/`; if it requires environment variables or contact fields of its own, name made-up values in `settings.ts` there. See "Browser tests" in the README.
 
 ### Repaired
 
+- **The home page no longer logs refused requests** (403) for members, viewers and other roles without the right to notifications.
+- **The bell is right at once after "mark read"**, also without the live-updates server (for example on Vercel), where it kept the old count until the page was reloaded. If saving fails, the count goes back to what is stored.
+- **`npm run template:update` is clearer.** It names the branch it merges into before it starts, and says at the end to read "Check in your app" in this file. The commit no longer lists conflicts in files the command settled itself; only those left to you are named. The command runs your app's own copy, so this shows from the update after this one.
 - **Subscribing with PayPal works again.** The PayPal button gave PayPal the app's own number of the subscription instead of PayPal's, so PayPal could not open it.
 - **Lists inside a record show what you added, changed or deleted at once,** also in an app without live updates (such as on Vercel). A changed row shows when its form is closed. (Lists of your own with `showListInput` or `renderGroup` still need live updates to show a row changed in place.) The choice of plans is read again after a plan is added or changed.
 - **The home page of the platform's owner** no longer asks for books, which that role may not read.
 - **Screen readers can name** form fields, switches, the icon buttons of lists and of the side menu, and the button that removes a chosen option. The page also says which language it is in; before, it always said English.
 
+### Updated
+
+- `cron-parser` 5.11. Schedules work as before.
+- `fitty` is gone: nothing in the template used it.
+- The GitHub actions behind the checks and both deploy workflows: `checkout` 7, `setup-node` 7, `docker/login-action` 4, `docker/metadata-action` 6, `appleboy/ssh-action` 1.2.
+
 **Check in your app**
 
+- **Do you deploy with these workflows?** Deploy to staging first and look at the log. The actions need a GitHub runner of version 2.327.1 or newer (GitHub's own are; one you host yourself may not be), and the deploy step now downloads its ssh program from GitHub.
+- **Should the daily summary not go to members, viewers or your own roles?** `ENABLE_NOTIFICATION_DIGEST=false` switches it off for everybody. There is no switch per role. If you deploy with the workflows, set it as a variable of the GitHub repository: they write it on the server at every deploy, and until now always as `true`.
+- **Does your own code import `fitty`?** Add it to your app: `npm install fitty -w web_template`.
+- **Do you show `TopBar` or `NotificationCenter` in a layout of your own?** Pass `onNotificationsReadChange` (`onReadChange`), as `app/dashboard/[tenantSlug]/layout.tsx` does with `useOwnNotifications`. Without it the bell works as before.
+- **Do your notifications say something a member may not know?** They were stored for that person before, but the bell did not show them. Look at whom your `sendNotification` hooks name as `recipients`.
+- **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays in the app, but the summary email always shows title and message. To mark as read it needs `read` and `readAt` under `update`.
+- The list in `__tests__/product/` of what each role can read gains `notifications` for every role that did not have it. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`. A test of your own that expects a role to be refused its notifications has to change too.
 - Do your own tests look for a form field or an icon button by its name? They now find it by its label.
 - Does your code call `POST /api/payments/subscription` for PayPal itself? The answer has a new field, `paypalSubscriptionId`: that is the one to give to PayPal's button.
 

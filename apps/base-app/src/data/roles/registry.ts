@@ -2,6 +2,7 @@
 // Relative imports: the MCP server `require`s this file without the `@/` alias.
 import { serverSettings } from "@moix197/product/server";
 import { industryRegistry } from "../../industries/registry";
+import { withOwnNotifications } from "./ownNotifications";
 import { addProductRoles } from "./productRoles";
 import { buildProductRoleSets } from "./productRoleSets";
 import { buildIndustryRoleRegistry } from "./standardRoles";
@@ -91,14 +92,18 @@ const customIndustryRoles: Record<
   },
 };
 
-export const industryRoleRegistry: Record<
-  string,
-  IndustryRoles
-> = addProductRoles(
+const listedRoles = addProductRoles(
   buildIndustryRoleRegistry(industryRegistry, {
     ...customIndustryRoles,
     ...buildProductRoleSets(serverSettings.roleSets, industryRegistry, customIndustryRoles),
   }),
   industryRegistry,
   serverSettings.roles,
+);
+
+export const industryRoleRegistry: Record<
+  string,
+  IndustryRoles
+> = Object.fromEntries(
+  Object.entries(listedRoles).map(([industry, roles]) => [industry, withOwnNotifications(roles)]),
 );

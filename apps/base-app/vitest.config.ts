@@ -63,6 +63,11 @@ export default defineConfig({
                 find: /^@moix197\/file_explorer(?=\/|$)/,
                 replacement: path.resolve(__dirname, "../../packages/filex_explorer"),
             },
+            // @moix197/text-editor lives in packages/text_editor.
+            {
+                find: /^@moix197\/text-editor(?=\/|$)/,
+                replacement: path.resolve(__dirname, "../../packages/text_editor"),
+            },
             { find: "@/", replacement: path.resolve(__dirname, "./src") + "/" },
             {
                 find: /^@moix197\//,

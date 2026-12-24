@@ -22,6 +22,7 @@ import { uiStrings, useLocale } from "@moix197/i18n";
 import { useRouter, useParams } from "next/navigation";
 import { PwaInstallBanner } from "@/components/PwaInstallBanner";
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
+import { useOwnNotifications } from "@/hooks/useOwnNotifications";
 
 export default function TenantLayout({
     children,
@@ -36,9 +37,6 @@ export default function TenantLayout({
  * can read from the context. Bridges `locale` and `setLocale` down to TopBar
  * as plain props — TopBar itself has no context import.
  */
-/** Notification rows as the top bar lists them (the fetched `notifications` category). */
-type TopBarNotifications = NonNullable<React.ComponentProps<typeof TopBar>["notifications"]>;
-
 function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const params = useParams();
@@ -50,7 +48,7 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     // is still required to populate the cache that `useCategoryStatus` reads for
     // the error guard.
     const [, setCurrentUserTenant] = useState<unknown>(null);
-    const [notifications, setNotifications] = useState<TopBarNotifications | null>(null);
+    const { notifications, setRead } = useOwnNotifications();
     const [isPaletteOpen, setIsPaletteOpen] = useState(false);
     const { locale } = useLocale();
 
@@ -83,11 +81,6 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
     );
 
     const userTenantsStatus = useCategoryStatus("userTenants", userTenantFilter);
-
-    // Fetch notifications for current userTenant
-    // Uses dashboard data context: auto-caching + websocket updates via RealtimeDashboardBridge
-    // Always provide a filter (never null) to ensure we fetch from API, not empty main array
-    useDashboardData("notifications", setNotifications, false, null, {});
 
     // Create completely stable prefetch function using ref
     // No dependencies = function never changes = NavigationProvider stable
@@ -138,7 +131,9 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                 <TopBar
                     activeTenantId={activeTenant?._id}
                     tenantSlug={activeTenant?.slug}
-                    notifications={notifications || []}
+                    notifications={notifications}
+                    onNotificationsReadChange={setRead}
+                    canDeleteNotifications={dashboardContext?.config?.notifications?.perm?.notifications?.delete === true}
                     onCommandPaletteOpen={() => setIsPaletteOpen(true)}
                     user={session?.user ? {
                         name: session.user.name,

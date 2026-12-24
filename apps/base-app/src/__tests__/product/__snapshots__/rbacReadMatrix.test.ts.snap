@@ -3,11 +3,13 @@
 exports[`roles of the registered industries > readable categories per role 1`] = `
 {
   "services/assistant": [
+    "notifications",
     "userPreferences",
     "visits",
   ],
   "services/member": [
     "contacts",
+    "notifications",
     "orders",
     "userPreferences",
     "userTenants",
@@ -45,6 +47,7 @@ exports[`roles of the registered industries > readable categories per role 1`] =
     "visits",
   ],
   "services/viewer": [
+    "notifications",
     "orders",
     "userPreferences",
     "visits",
@@ -57,6 +60,7 @@ exports[`roles of the registered industries > readable categories per role 1`] =
     "invoices",
     "memberships",
     "merchantAccounts",
+    "notifications",
     "plans",
     "queueJobHistory",
     "subscriptions",
@@ -67,6 +71,7 @@ exports[`roles of the registered industries > readable categories per role 1`] =
   "system/user": [
     "filterPresets",
     "invites",
+    "notifications",
     "plans",
     "userPreferences",
   ],

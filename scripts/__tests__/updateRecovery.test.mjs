@@ -6,6 +6,8 @@ import { describeProblem } from "../template/messages.mjs";
 import { updateHere } from "../template/update.mjs";
 import { BRAND, CORE, PATCHES, accept, commit, isGreen, lines, lock, next, read, release, setUp } from "./gitRepos.mjs";
 
+const textOf = (log) => log.mock.calls.flat().join("\n");
+
 describe("an update after something unusual", () => {
     it("keeps a deleted Dependabot file deleted, also when the template changes it", () => {
         const repos = setUp();
@@ -85,7 +87,7 @@ describe("an update after something unusual", () => {
         const log = vi.fn();
         updateHere(app, log);
         // It may have put the template's line back over the app's choice.
-        expect(log.mock.calls[0][0]).toContain("packages/helpers/c.ts");
+        expect(textOf(log)).toContain("packages/helpers/c.ts");
         expect(read(app, "packages/helpers/c.ts")).toBe(lines([2, "fix"], [20, "Acme"]));
         accept(app, next(repos));
         expect([read(app, CORE), isGreen(app)]).toEqual([lines([2, "two"]), true]);
@@ -230,8 +232,11 @@ describe("an update after something unusual", () => {
         fetchTemplate(app, template);
         const log = vi.fn();
         updateHere(app, log);
-        expect(log.mock.calls[0][0]).toContain(CORE);
-        expect(log.mock.calls[0][0]).not.toContain(BRAND);
+        expect(textOf(log)).toContain(CORE);
+        expect(textOf(log)).not.toContain(BRAND);
+        const prepared = read(app, ".git/MERGE_MSG");
+        expect(prepared).toContain(`# Conflicts:\n#\t${CORE}\n`);
+        expect(prepared).not.toContain(BRAND);
         fs.writeFileSync(path.join(app, CORE), lines([2, "both"]));
         git(app, ["add", CORE]);
         git(app, ["commit", "--quiet", "--no-edit"]);
@@ -256,6 +261,39 @@ describe("an update after something unusual", () => {
         fetchTemplate(app, template);
         updateHere(app, vi.fn());
         expect([read(app, "packages/helpers"), isGreen(app)]).toEqual(["now a file\n", true]);
+    });
+
+    it("names no conflicts when it settled them all itself, not in the commit either", () => {
+        const { app, template } = setUp();
+        release(template, "v1.1.0", { [CORE]: lines([2, "new"]), [BRAND]: "Conflict\n" });
+        fetchTemplate(app, template);
+        const log = vi.fn();
+        updateHere(app, log);
+        expect(git(app, ["show", "--no-patch", "--format=%B"]).trim()).toBe("Merge template v1.1.0");
+        expect(textOf(log)).not.toMatch(/conflict|settle/i);
+        expect([isGreen(app), read(app, BRAND)]).toEqual([true, "Acme\n"]);
+    });
+
+    it.each([["merged", {}], ["left to settle", { [CORE]: lines([2, "Acme"]), [PATCHES]: JSON.stringify({ edits: { [CORE]: "why" } }) }]])("says into which branch it merges, and what to read at the end, when %s", (_name, own) => {
+        const { app, template } = setUp();
+        git(app, ["switch", "--quiet", "-c", "try/update"]);
+        commit(app, own);
+        release(template, "v1.1.0", { [CORE]: lines([2, "new"]) });
+        fetchTemplate(app, template);
+        const log = vi.fn();
+        updateHere(app, log);
+        expect(log.mock.calls[0][0]).toBe('Merging template v1.1.0 into the branch "try/update".');
+        expect(log.mock.calls.at(-1)[0]).toMatch(/CHANGELOG\.md.*after v1\.0\.0.*"Check in your app"/);
+    });
+
+    it("says so when no branch is checked out", () => {
+        const { app, template } = setUp();
+        git(app, ["switch", "--quiet", "--detach"]);
+        release(template, "v1.1.0", { [CORE]: lines([2, "new"]) });
+        fetchTemplate(app, template);
+        const log = vi.fn();
+        updateHere(app, log);
+        expect(log.mock.calls[0][0]).toContain("no branch is checked out");
     });
 
     it("refuses to start by hand over unsaved changes", () => {

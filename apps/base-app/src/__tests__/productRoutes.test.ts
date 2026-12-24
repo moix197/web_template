@@ -116,7 +116,7 @@ describe("the product's routes", () => {
             problems.push(...routeProblems(route).map((problem) => `${folderOf(file)}: ${problem}`));
         }
         expect(problems).toEqual([]);
-    });
+    }, 30_000); // loads every real route module: over the default 5 s when the whole suite runs
 
     it("are plain route files in folders whose path is the address", () => {
         const served = listFiles(PRODUCT_API).filter((file) => SERVED_FILE.test(path.basename(file)));

@@ -48,7 +48,9 @@ export async function openWorkspace(industry: string, plan: Record<string, unkno
         await join(person, role);
         return person;
     };
-    return { owner, tenantId, rivalId: rival._id, catalog, addPerson, add };
+    const setStatus = (person: Row, status: string) => rows("usertenants").updateOne({ userId: person._id, tenantId }, { $set: { status } });
+    const remove = (person: Row) => rows("usertenants").deleteOne({ userId: person._id, tenantId });
+    return { owner, tenantId, rivalId: rival._id, catalog, addPerson, setStatus, remove, add };
 }
 
 /** The cookie header of this person's session. */

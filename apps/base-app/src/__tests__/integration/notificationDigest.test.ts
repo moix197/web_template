@@ -27,6 +27,7 @@ import Tenant from "@/data/models/Tenants.model";
 import User from "@/data/models/Users.model";
 import UserPreferences from "@/data/models/UserPreferences.model";
 import UserTenant from "@/data/models/UserTenants";
+import { industryRoleRegistry } from "@/data/roles/registry";
 import { saveDailySummaryChoice } from "@/lib/dailySummaryChoice";
 import { readUnsubscribeToken } from "@/lib/dailySummaryUnsubscribe";
 import { createNotificationDigestDeps } from "@/lib/notificationDigest";
@@ -321,7 +322,6 @@ describe("who gets no summary", () => {
         ["a paused member", { member: { status: "paused" } }],
         ["a banned member", { member: { status: "banned" } }],
         ["someone invited who has not joined", { member: { status: "invited" } }],
-        ["a role that may not read notifications", { member: { role: "cashier" }, tenant: { industry: "kiosk" } }],
         ["a role that no longer exists", { member: { role: "gone" } }],
     ];
     it.each(cases)("%s", async (_who, parts) => {
@@ -329,6 +329,21 @@ describe("who gets no summary", () => {
         const control = await makeReader();
         await trigger();
         expect(recipients()).toEqual([control.user.account]);
+    });
+
+    it("a role without any right", async () => {
+        const kiosk = industryRoleRegistry.kiosk!;
+        const cashier = kiosk.cashier!;
+        await makeReader({ member: { role: "cashier" }, tenant: { industry: "kiosk" } });
+        kiosk.cashier = { ...cashier, permissions: [] };
+        await trigger().finally(() => (kiosk.cashier = cashier));
+        expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it.each(["member", "viewer", "cashier"])("but a %s does get one: every role with a right reads its own notifications", async (role) => {
+        const { user } = await makeReader({ member: { role }, tenant: { industry: "kiosk" } });
+        await trigger();
+        expect(recipients()).toEqual([user.account]);
     });
 
     it("someone without notifications", async () => {

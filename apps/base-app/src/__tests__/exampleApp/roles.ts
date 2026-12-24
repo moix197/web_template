@@ -5,6 +5,7 @@
  * Pass it to `setAuthConfig` in place of `industryRoleRegistry`.
  */
 import { industryRoleRegistry, type IndustryRoles } from "@/data/roles/registry";
+import { withOwnNotifications } from "@/data/roles/ownNotifications";
 
 /** What a person may change on an email and on a draft: the rest is the pipeline's. */
 const emailFields = { incomingEmails: { update: ["mailboxStatus"] }, aiEmailDrafts: { update: ["editedReply", "status"] } };
@@ -42,5 +43,5 @@ export const writtenRoles = {
 
 export const exampleRoleRegistry: Record<string, IndustryRoles> = {
     ...industryRoleRegistry,
-    workshop: { ...industryRoleRegistry.workshop, ...writtenRoles },
+    workshop: { ...industryRoleRegistry.workshop, ...withOwnNotifications(writtenRoles) },
 };

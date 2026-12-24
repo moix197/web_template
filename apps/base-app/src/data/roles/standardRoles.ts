@@ -18,7 +18,7 @@ export const OWNER_FIELD_LIMITS = {
  * owner: everything, on every item of the workspace. member: create/read/update on the industry's own
  * categories, read the workspace, its members and all its contacts (to pick a customer), own preferences. viewer:
  * read-only on own categories and the workspace, own membership and preferences. Only owner
- * manages members, roles, invites and the workspace.
+ * manages members, roles, invites and the workspace. `ownNotifications.ts` adds everyone's own notifications.
  */
 export function buildStandardRoles(ownCategoryKeys: readonly string[]): IndustryRoles {
     return {
