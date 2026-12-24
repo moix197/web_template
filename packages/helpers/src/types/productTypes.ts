@@ -41,10 +41,26 @@ export interface ProductSitemapEntry {
 }
 
 /**
+ * An environment variable the app needs. It adds to core's checks and cannot
+ * switch one off. An error stops startup in production and is a warning elsewhere.
+ */
+export interface ProductEnvRule {
+    readonly name: string;
+    /** Report it when it is not set. */
+    readonly required?: boolean;
+    /** Report it when it is set to something else. */
+    readonly pattern?: RegExp;
+    /** Why it is needed, or what it should look like. Shown in the report; the value never is. */
+    readonly message: string;
+}
+
+/**
  * Settings only the server reads (`@moix197/product/server`). They never reach
  * the browser. Leave out what the app does not need.
  */
 export interface ProductServerSettings {
     /** Public pages to list next to core's home and sign-in pages. */
     readonly sitemap?: readonly ProductSitemapEntry[];
+    /** Environment variables to check at startup, after core's own. */
+    readonly envRules?: readonly ProductEnvRule[];
 }

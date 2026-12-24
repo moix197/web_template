@@ -11,8 +11,8 @@ import * as path from "path";
 dotenv.config({ path: path.resolve(__dirname, "../../../.env"), quiet: true });
 
 import { formatEnvReport } from "../src/config/env/report";
-import { validateEnv } from "../src/config/env/schema";
+import { startupEnvRules, validateEnv } from "../src/config/env/schema";
 
-const report = validateEnv(process.env);
+const report = validateEnv(process.env, { rules: startupEnvRules });
 process.stdout.write(`${formatEnvReport(report)}\n`);
 process.exit(report.errors.length > 0 ? 1 : 0);

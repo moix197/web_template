@@ -3,6 +3,7 @@
  * Hand-written, no dependency. Extend by adding a rule file under `rules/` and
  * one entry in `envRules`; existing rules stay unchanged.
  */
+import { serverSettings } from "@moix197/product/server";
 import { deploymentFeaturesFromEnv } from "../../lib/industryFeatures";
 import type { IndustryFeature } from "../../industries/_core/features";
 import { DERIVED_SECRETS_AVAILABLE, SYSTEM_IDS_REQUIRED } from "./flags";
@@ -12,12 +13,16 @@ import { featureRules } from "./rules/features";
 import { industryRules } from "./rules/industries";
 import { knobRules } from "./rules/knobs";
 import { modeRules } from "./rules/modes";
+import { buildProductEnvRules } from "./rules/product";
 import { systemIdRules } from "./rules/systemIds";
 import { isSet, type EnvContext, type EnvFlags, type EnvIssue, type EnvMap, type EnvMode, type EnvRule } from "./ruleKit";
 
 export * from "./ruleKit";
 
 export const envRules: EnvRule[] = [...coreRules, ...modeRules, ...capabilityRules, ...systemIdRules, ...knobRules, ...industryRules, ...featureRules];
+
+/** What startup and `npm run env:check` apply: core's rules, always all of them, then the product's. */
+export const startupEnvRules: readonly EnvRule[] = [...envRules, ...buildProductEnvRules(serverSettings.envRules ?? [])];
 
 export interface EnvReport {
     issues: readonly EnvIssue[];
