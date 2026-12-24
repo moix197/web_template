@@ -41,6 +41,7 @@ import type {
 import { WorkspaceLoadErrorAlert } from "@/components/WorkspaceLoadErrorAlert";
 import { buildCategoryHref } from "@/components/dashboard/buildCategoryHref";
 import { useSeedOnce } from "@/components/dashboard/useSeedOnce";
+import { workspaceLoadErrorText } from "@/components/dashboard/workspaceLoadErrorText";
 import { ThemeSyncer } from "@/components/ThemeSyncer";
 import { BrandingSyncer } from "@/components/BrandingSyncer";
 import { DashboardLocaleBridge } from "@/components/DashboardLocaleBridge";
@@ -135,7 +136,7 @@ function DashboardLayoutContent({
     return (
       <div className="flex h-screen bg-primary items-center justify-center p-6">
         <WorkspaceLoadErrorAlert
-          error={userTenantsStatus.error}
+          error={workspaceLoadErrorText(configState, userTenantsStatus.error)}
           className="max-w-xl"
         />
       </div>
