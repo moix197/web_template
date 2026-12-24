@@ -1,7 +1,9 @@
 /** @type {import('next').NextConfig} */
 import path from "path";
 import { fileURLToPath } from "url";
+import { headers as productHeaders } from "@moix197/product/headers";
 import { getImageRemotePatterns } from "./imageRemotePatterns.mjs";
+import { mergeHeaders } from "./productHeaders.mjs";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -65,7 +67,7 @@ const nextConfig = {
         remotePatterns: getImageRemotePatterns(process.env),
     },
     async headers() {
-        return [{ source: "/:path*", headers: securityHeaders }];
+        return [{ source: "/:path*", headers: mergeHeaders(securityHeaders, productHeaders) }];
     },
     // The app's icons live in its own `public/product/`; their public addresses stay the usual ones.
     async rewrites() {
