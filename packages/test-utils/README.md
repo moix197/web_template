@@ -282,7 +282,7 @@ block the PR and ask for a relocation.
 
 | Export                | Kind     | Purpose                                                                                          |
 | --------------------- | -------- | ------------------------------------------------------------------------------------------------ |
-| `setupTestDb()`       | function | Boots `MongoMemoryServer`, connects mongoose, returns a `TestDbHandle`.                          |
+| `setupTestDb()`       | function | Boots `MongoMemoryServer`, connects mongoose, returns a `TestDbHandle`. `{ transactions: true }`: a one-member replica set. |
 | `teardownTestDb(h)`   | function | Disconnects mongoose and stops the in-memory server. Must run with real timers installed.       |
 | `clearCollections()`  | function | `deleteMany({})` across every collection. Keeps indexes intact.                                  |
 | `verifyCompoundIndex` | function | Asserts a model has a compound index over the given ordered field list.                         |
