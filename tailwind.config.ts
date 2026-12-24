@@ -53,7 +53,8 @@ const config: Config = {
                 },
                 muted: {
                     DEFAULT: "hsl(var(--muted))",
-                    foreground: "hsl(var(--muted-foreground))",
+                    // A little of the text colour keeps it readable (4.5:1) on `primary` too.
+                    foreground: "color-mix(in srgb, hsl(var(--muted-foreground)) 85%, hsl(var(--foreground)))",
                 },
                 accent: {
                     DEFAULT: "hsl(var(--accent))",

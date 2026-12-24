@@ -13,12 +13,14 @@ describe("SideNav action buttons", () => {
     it("have a name, for screen readers", () => {
         window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
         const actions = [{ href: "/settings", label: "Email accounts" }, { onClick: () => {} }];
-        render(
+        const { container } = render(
             <SidebarProvider>
                 <SideNav navItems={[{ label: "Emails", categoryKey: "emails", actions }, { label: "Inbox", navParent: "emails" }]} />
             </SidebarProvider>,
         );
         expect(screen.getByRole("link", { name: "Email accounts" })).toBeTruthy();
+        // A screen reader counts the entries of a list only when nothing stands between them and it.
+        expect(container.querySelectorAll("ul > :not(li)")).toHaveLength(0);
         expect(screen.getAllByRole("button", { name: "Emails" }).at(-1)?.dataset.sidebar).toBe("menu-action");
     });
 

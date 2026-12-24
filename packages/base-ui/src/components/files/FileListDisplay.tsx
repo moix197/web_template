@@ -164,7 +164,7 @@ function FileListDisplay({
                                 </h4>
 
                                 {/* File Size - Smaller */}
-                                <p className="text-[10px] text-gray-500 text-center">
+                                <p className="text-[10px] text-muted-foreground text-center">
                                     {formatFileSize(file.size)}
                                 </p>
 

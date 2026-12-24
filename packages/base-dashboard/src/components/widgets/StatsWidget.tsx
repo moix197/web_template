@@ -104,7 +104,7 @@ export function StatsWidget({
                     <div className="flex items-center  text-8xl font-bold text-gray-900 dark:text-white">
                         {statValue.toLocaleString(locale)}
                     </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    <div className="text-sm text-muted-foreground mt-1">
                         {statType === "count" && uiStrings.common.totalItems[locale]}
                         {statType === "sum" && `Total ${field}`}
                         {statType === "average" && `Average ${field}`}

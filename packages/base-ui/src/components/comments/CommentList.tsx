@@ -48,7 +48,7 @@ export function CommentList({
     }
 
     if (!parentId) {
-        return <div className="text-gray-500">{uiStrings.common.loading[locale]}</div>;
+        return <div className="text-muted-foreground">{uiStrings.common.loading[locale]}</div>;
     }
 
     // Sort comments newest first
@@ -84,7 +84,7 @@ export function CommentList({
 
                 {/* Comments List */}
                 {sortedComments.length === 0 ? (
-                    <div className="text-center py-8 text-gray-500">
+                    <div className="text-center py-8 text-muted-foreground">
                         {uiStrings.comments.noCommentsYet[locale]}
                     </div>
                 ) : (

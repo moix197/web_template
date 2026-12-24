@@ -139,7 +139,7 @@ function DataFilter({
                                 : uiStrings.filters.filters[locale]}
                         </span>
                         {hasActiveFilters && (
-                            <span className="bg-blue-500 text-secondary rounded-full w-5 h-5 flex items-center justify-center text-xs">
+                            <span className="bg-blue-700 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">
                                 {
                                     Object.values(filters).filter(
                                         (v) => v && v.toString().trim()

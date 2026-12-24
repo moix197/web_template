@@ -3,18 +3,19 @@ import axe from "axe-core";
 import { expect } from "./test";
 
 /**
- * KNOWN GAPS of the dashboard, found when this check was written. The check
- * covers every other rule of WCAG 2 A and AA. Mend one, then take it off here.
+ * KNOWN GAPS: rules the pages break today, with what is wrong (`"color-contrast":
+ * "The menu is too pale"`). The check covers every other rule of WCAG 2 A and AA.
+ * Mend one, then take it off here.
  */
-const KNOWN_GAPS: Readonly<Record<string, string>> = {
-    "color-contrast": "Grey and green small texts, and the tabs that are not open, are too pale",
-    list: "The side menu has groups between the list and its items",
-    listitem: "The same groups of the side menu",
-    "nested-interactive": "The tabs of an item's page are links inside buttons",
-};
+const KNOWN_GAPS: Readonly<Record<string, string>> = {};
 
 /** Fails with what the page does wrong for people who use a screen reader or a keyboard. */
 export async function expectAccessible(page: Page, name: string): Promise<void> {
+    // A button in the middle of changing its colour would count as too pale. Endless animations never finish.
+    await page.evaluate(async () => {
+        const changes = document.getAnimations().filter(({ effect }) => effect?.getComputedTiming().iterations !== Infinity);
+        await Promise.allSettled(changes.map(({ finished }) => finished));
+    });
     await page.evaluate(axe.source);
     const problems = await page.evaluate(async (gaps) => {
         const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document, {

@@ -273,7 +273,7 @@ function LoginContent() {
                     <h2 className="text-3xl lg:text-4xl font-bold text-secondary mb-4">
                         {translateString(signInPanel.title, locale)}
                     </h2>
-                    <p className="text-secondary/60 text-base mb-8">
+                    <p className="text-secondary/75 text-base mb-8">
                         {translateString(signInPanel.subtitle, locale)}
                     </p>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -286,10 +286,10 @@ function LoginContent() {
                                 >
                                     <Icon className="h-5 w-5 text-third shrink-0 mt-0.5" />
                                     <div>
-                                        <p className="font-bold text-third text-sm">
+                                        <p className="font-bold text-third-dark dark:text-third text-sm">
                                             {translateString(feature.title, locale)}
                                         </p>
-                                        <p className="text-xs text-secondary/60">
+                                        <p className="text-xs text-secondary/75">
                                             {translateString(feature.description, locale)}
                                         </p>
                                     </div>

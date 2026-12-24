@@ -334,12 +334,12 @@ function SideNav({
                 <Collapsible
                   key={`nav-item-${index}`}
                   defaultOpen={hasActiveChild}
-                  className="group/collapsible cursor-pointer"
+                  asChild
                 >
-                  <SidebarMenuItem>
+                  <SidebarMenuItem className="group/collapsible cursor-pointer">
                     <CollapsibleTrigger
                       asChild
-                      className="border-l-2 border-transparent hover:border-third/40 rounded-l-none  data-[active=true]:bg-fourth/50 data-[active=true]:border-third/80 cursor-pointer"
+                      className="border-l-2 border-transparent hover:border-third/40 rounded-l-none data-[active=true]:border-third/80 cursor-pointer"
                     >
                       <SidebarMenuButton
                         isActive={hasActiveChild}

@@ -92,7 +92,7 @@ function FilePreviewModal({
             return (
                 <div className="flex items-center justify-center bg-fourth  rounded-lg p-4">
                     {isLoading && (
-                        <div className="text-gray-500">{uiStrings.files.loadingImage[locale]}</div>
+                        <div className="text-muted-foreground">{uiStrings.files.loadingImage[locale]}</div>
                     )}
                     <img
                         src={fileUrl}
@@ -122,7 +122,7 @@ function FilePreviewModal({
                         onLoad={() => setIsLoading(false)}
                     />
                     {isLoading && (
-                        <div className="text-center py-8 text-gray-500">
+                        <div className="text-center py-8 text-muted-foreground">
                             {uiStrings.files.loadingPdf[locale]}
                         </div>
                     )}
@@ -164,7 +164,7 @@ function FilePreviewModal({
                         onLoad={() => setIsLoading(false)}
                     />
                     {isLoading && (
-                        <div className="text-center py-8 text-gray-500">
+                        <div className="text-center py-8 text-muted-foreground">
                             Loading file...
                         </div>
                     )}
