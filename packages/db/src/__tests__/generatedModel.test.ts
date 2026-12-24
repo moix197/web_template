@@ -174,6 +174,22 @@ describe("rejections (Invariant row 2)", () => {
     });
 });
 
+describe("a model written by hand", () => {
+    const section = { name: "items", values: [makeField({ name: "x" })] };
+    const none = { values: [] };
+
+    it.each<[string, CategoryConfig["forms"]]>([
+        ["create fieldList", { create: { ...none, fieldList: [section] } }],
+        ["create arrayList", { create: { ...none, arrayList: [section] } }],
+        ["update fieldList", { update: { ...none, fieldList: [section] } }],
+        ["update arrayList", { update: { ...none, arrayList: [section] } }],
+    ])("must store the rows of a %s", (_name, forms) => {
+        const config = { ...makeConfig(), forms };
+        expect(() => buildGeneratedCategorySchema("notes", config, { fields: { name: String } })).toThrow('the form field "items" is not one of its fields');
+        expect(buildGeneratedCategorySchema("notes", config, { fields: { items: [{ x: String }] } }).path("items")).toBeDefined();
+    });
+});
+
 describe("tenant scoping (Invariant row 3)", () => {
     const category = nextCategory();
     const [model] = Object.values(buildGeneratedModels({

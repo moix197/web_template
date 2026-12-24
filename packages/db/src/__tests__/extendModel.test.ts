@@ -36,6 +36,12 @@ describe("addFieldsToModel", () => {
         expect(addFieldsToModel(extended, "samples", [nickname])).toBe(extended);
     });
 
+    it("refuses the same name with another type, from a category stored in the same model", () => {
+        const extended = addFieldsToModel(sample().model, "samples", [nickname]);
+        expect(() => addFieldsToModel(extended, "otherSamples", [{ name: "nickname", type: "number", validation: "number" }])).toThrow(/"otherSamples" adds "nickname" with another type/);
+        expect(addFieldsToModel(extended, "otherSamples", [{ ...nickname, type: "textarea" }])).toBe(extended);
+    });
+
     it.each(["title", "address", "shout", "save", "_id"])("refuses the name %s, which the model already uses", (name) => {
         const { model } = sample();
         expect(() => addFieldsToModel(model, "samples", [{ ...nickname, name }])).toThrow(`already uses the name "${name}"`);

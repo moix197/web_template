@@ -183,7 +183,9 @@ function assertWrittenModel(category: string, config: CategoryConfig, { fields }
     assertTenantScoped(category, config);
     for (const name of Object.keys(fields)) assertFieldName(category, name);
     const { create, update, read } = config.forms ?? {};
-    const used = [...(createFormValues(create) ?? []), ...(update?.values ?? []), ...(read?.values ?? [])];
+    const createForm = createFormValues(create) ? (create as FormFieldsDef) : undefined;
+    const sections = [createForm, update].flatMap((form) => [...(form?.fieldList ?? []), ...(form?.arrayList ?? [])]);
+    const used = [...(createForm?.values ?? []), ...(update?.values ?? []), ...sections, ...(read?.values ?? [])];
     for (const { name } of used) {
         const root = name.split(".")[0] ?? name;
         if (!Object.hasOwn(fields, root) && !RESERVED_FIELD_NAMES.has(root)) {
