@@ -69,3 +69,6 @@ ecosystem*.config.js
 **/tmp
 **/temp
 **/*.tmp
+
+# Browser tests: reports and saved sessions
+apps/e2e/.output

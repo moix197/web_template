@@ -63,3 +63,6 @@ plans/.research/
 
 # Build output (rebuilt by Dockerfile.realtime)
 dist/
+
+# Browser tests: reports, pictures and the app's log
+apps/e2e/.output/

@@ -7,6 +7,7 @@ Each startup ("app") is a private repository of its own that shares its git hist
 | Place | Template | App |
 |---|---|---|
 | `packages/product/`, `apps/base-app/src/app/(product)/`, `apps/base-app/src/app/api/product/`, `apps/base-app/public/product/`, `apps/base-app/src/__tests__/product/`, `apps/base-app/src/__tests__/integration/product/` | never after v1 | freely |
+| `apps/e2e/tests/product/` (browser tests of the app's own pages, since 1.2.0) | never creates it | freely |
 | `.github/README.md` (GitHub shows it as the front page), `.github/workflows/app-*.yml` | never creates them | freely |
 | `package-lock.json` | yes | yes: npm keeps one lockfile for all workspaces, so the app's own npm packages are listed in it. No package in it may be older than in the template, unless recorded |
 | `plans/` | yes | yes: working notes, one file per plan |

@@ -12,14 +12,14 @@ const CORE_MAY_IMPORT = ["@moix197/product", "@moix197/product/server", "@moix19
 /** App modules (not in a package) that product pages and routes may use. */
 const PUBLIC_APP_MODULES = ["@/lib/customApiHandler", "@/lib/siteUrl", "@/lib/workspaceItems"];
 
-const SKIPPED_FOLDERS = new Set(["node_modules", ".next", "dist", ".turbo", "coverage"]);
+const SKIPPED_FOLDERS = new Set(["node_modules", ".next", "dist", ".turbo", "coverage", ".output"]);
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|css)$/;
 /** What may stand before the quoted path: static, dynamic and mocked imports, and Tailwind's CSS directives. */
 const SPECIFIER =
     /(?:\b(?:from|import|require|require\.resolve|mock|doMock|importActual)|@(?:import|config|reference|source|plugin)(?:\s+not)?)\s*(?:<[^>]*>\s*)?(?:url)?\(?\s*(?:\/\*.*?\*\/\s*)?["'`]([^"'`]+)["'`]/g;
 
 /** Tests of what this app put in the folder look inside it. */
-const PRODUCT_TESTS = /^apps\/base-app\/src\/__tests__\/(integration\/)?product\//;
+const PRODUCT_TESTS = /^apps\/(base-app\/src\/__tests__\/(integration\/)?|e2e\/tests\/)product\//;
 
 const isProduct = (file: string) => PRODUCT_FOLDERS.some((folder) => file.startsWith(folder));
 

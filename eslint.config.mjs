@@ -23,7 +23,7 @@ const banTsComment = [
 	},
 ];
 
-const TEST_FILES = ["**/__tests__/**", "**/*.test.{ts,tsx}", "**/test-setup.ts", "packages/test-utils/**"];
+const TEST_FILES = ["**/__tests__/**", "**/*.test.{ts,tsx}", "**/test-setup.ts", "packages/test-utils/**", "apps/e2e/**"];
 
 const eslintConfig = [
 	{
@@ -34,6 +34,7 @@ const eslintConfig = [
 			"**/dist/**",
 			"**/.turbo/**",
 			"**/coverage/**",
+			"apps/e2e/.output/**",
 		],
 	},
 	...forBaseApp(nextCoreWebVitals),
@@ -44,7 +45,7 @@ const eslintConfig = [
 		...typescriptEslintBase,
 		plugins: { ...typescriptEslintBase.plugins, "react-hooks": reactHooksPlugin },
 		name: "workspaces/type-safety",
-		files: ["packages/**/*.{ts,tsx,mts,cts}", "apps/mcp-server/**/*.{ts,tsx,mts,cts}"],
+		files: ["packages/**/*.{ts,tsx,mts,cts}", "apps/mcp-server/**/*.{ts,tsx,mts,cts}", "apps/e2e/**/*.{ts,tsx,mts,cts}"],
 		// Disable comments there target the app-only rule sets this block does not run.
 		linterOptions: { reportUnusedDisableDirectives: "off" },
 		rules: {

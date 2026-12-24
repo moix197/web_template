@@ -1,0 +1,19 @@
+{
+    "name": "@moix197/e2e",
+    "type": "module",
+    "version": "0.0.1",
+    "private": true,
+    "description": "Browser tests: a real browser against the built app, with a throwaway database and stand-ins for email and payments",
+    "scripts": {
+        "lint": "eslint .",
+        "typecheck": "tsc --noEmit --incremental false -p .",
+        "test:e2e": "node run.mjs"
+    },
+    "devDependencies": {
+        "@moix197/i18n": "*",
+        "@moix197/test-utils": "*",
+        "@playwright/test": "^1.66.1",
+        "axe-core": "^4.11.0",
+        "mongoose": "^9.13.6"
+    }
+}
