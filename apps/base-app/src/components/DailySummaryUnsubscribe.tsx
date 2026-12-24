@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, postCall, SolidButton } from 
 import { readProperty } from "@moix197/helpers";
 import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 import { brand } from "@moix197/product";
+import "@/config/languages";
 
 const texts = uiStrings.dailySummary;
 
