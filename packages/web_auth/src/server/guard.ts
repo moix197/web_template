@@ -164,40 +164,9 @@ async function requireUserWithRole({
     const roleKey = userTenant?.role; // from your membership
     const permSet = expandPermissions(industry, roleKey);
 
-    if (!hasAll(permSet, requiredPermissions)) {
-      // Before throwing error, check if user has scope-based field permissions
-      // Extract category from permission (e.g., "comments:read" -> "comments")
-      const categoryMatch = requiredPermissions[0]?.match(/^([^:]+):/);
-      const category = categoryMatch?.[1];
-
-      if (category) {
-        const roleTemplate =
-          getIndustryRoleRegistry()[industry]?.[String(roleKey)];
-        const fieldPermsForCategory =
-          roleTemplate?.fieldPermissions?.[category]?.[action];
-
-        // If user has scope-based field permissions (object format), allow request to continue
-        // The actual field restrictions will be enforced by allowedFieldsForAction
-        if (
-          fieldPermsForCategory &&
-          typeof fieldPermsForCategory === "object" &&
-          !Array.isArray(fieldPermsForCategory)
-        ) {
-          // Scope-based permissions exist (e.g., { tasks: ["*"], projects: [] })
-          // Security is maintained by allowedFieldsForAction which checks actual scope access
-          return {
-            userToken: token,
-            userTenant,
-            roles: { systemRole, tenantRole },
-            enforced: {
-              system: sysAllowed,
-              tenant: tenAllowed,
-              action,
-            },
-          };
-        }
-      }
-
+    const missing = requiredPermissions.filter((permission) => !hasAll(permSet, [permission]));
+    // Security is maintained by allowedFieldsForAction, which checks the actual scope
+    if (!missing.every((permission) => hasScopedGrant(industry, roleKey, permission, action))) {
       throw new ForbiddenError(
         "You don't have the required permissions to perform that action",
       );
@@ -210,6 +179,14 @@ async function requireUserWithRole({
     roles: { systemRole, tenantRole },
     enforced: { system: sysAllowed, tenant: tenAllowed, action },
   };
+}
+
+/** The role holds this exact permission only under some parents, e.g. `{ tasks: ["*"], projects: [] }`. */
+function hasScopedGrant(industry: string, roleKey: unknown, permission: string, action: string): boolean {
+  const [category = "", permissionAction] = permission.split(":");
+  if (permissionAction !== action) return false;
+  const grant = getIndustryRoleRegistry()[industry]?.[String(roleKey)]?.fieldPermissions?.[category]?.[action];
+  return Boolean(grant) && typeof grant === "object" && !Array.isArray(grant);
 }
 
 async function findMembershipForTenant({

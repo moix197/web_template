@@ -185,6 +185,11 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
                 permissions: ["comments:delete"],
                 fieldPermissions: { comments: { delete: { tasks: ["*"], projects: [] } } },
             },
+            scopedReader: {
+                key: "scopedReader",
+                permissions: [],
+                fieldPermissions: { comments: { read: { tasks: ["*"], projects: [] } } },
+            },
         },
     };
     setAuthConfig({
@@ -240,6 +245,25 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
         });
         expectForbidden(await refusal(params), /^You don't have the required permissions to perform that action$/);
     });
+
+    const asScopedReader = (requiredPermissions: string[]) => makeParams({
+        checkIfItemExistsOnDb: makeLookup({ membership: guardMembership("scopedReader") }),
+        allowedSystemRoles: [],
+        action: "read",
+        requiredPermissions,
+        data: { tenantId: TENANT },
+    });
+
+    it("a grant limited to some parents passes for exactly that permission", async () => {
+        await expect(requireUserWithRole(asScopedReader(["comments:read"]))).resolves.toMatchObject({ userTenant: { role: "scopedReader" } });
+    });
+
+    it.each([[["comments:read", "visits:delete"]], [["visits:delete", "comments:read"]], [["comments:delete"]]])(
+        "a grant limited to some parents does not stand in for another permission: %j",
+        async (requiredPermissions) => {
+            expectForbidden(await refusal(asScopedReader(requiredPermissions)), /required permissions to perform that action$/);
+        },
+    );
 
     it("category delete refusal", () => {
         const error = (() => {
