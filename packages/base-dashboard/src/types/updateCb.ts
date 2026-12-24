@@ -11,6 +11,8 @@ export type UpdateCbOptions = {
         index: number;
         /** The entry as the form was opened with it: it may have moved since. */
         row?: unknown;
+        /** How many entries there were then. */
+        count?: number;
     };
     /**
      * Adds, removes or moves rows of an embedded array: gets the rows saved last and
@@ -26,6 +28,7 @@ export type UpdateCbOptions = {
     activeIndex?: number;
     /** The row the open form shows, with `activeIndex`. */
     activeRow?: unknown;
+    activeCount?: number;
 };
 
 /**

@@ -170,7 +170,7 @@ function CategoryTabs() {
             if (listName !== undefined) {
                 const lastRows = getRows(id, parentValues, listName);
                 if (arrayContext) {
-                    const position = findRow(lastRows, arrayContext.row, arrayContext.index);
+                    const position = findRow(lastRows, arrayContext.row, arrayContext.index, arrayContext.count);
                     rows = position === -1 ? null : mergeIntoRow(lastRows, data, position);
                 } else {
                     rows = changeRows?.change(lastRows) ?? null;

@@ -5,12 +5,12 @@ import React from "react";
 import type { UpdateCbFn } from "../types/updateCb";
 
 type RowChange = (row: { index: number; itemName: string }, direction?: "up" | "down") => Promise<void>;
-const seen = vi.hoisted(() => ({ deleteRow: null as unknown, moveRow: null as unknown, add: null as unknown }));
+const seen = vi.hoisted(() => ({ deleteRow: null as unknown, moveRow: null as unknown, add: null as unknown, open: null as unknown, form: null as unknown }));
 
 vi.mock("@moix197/base-ui", async () => {
     const none = () => null;
-    const list = ({ deleteItemCb, moveItemCb }: { deleteItemCb?: unknown; moveItemCb?: unknown }) => {
-        Object.assign(seen, { deleteRow: deleteItemCb, moveRow: moveItemCb });
+    const list = ({ deleteItemCb, moveItemCb, cb }: { deleteItemCb?: unknown; moveItemCb?: unknown; cb?: unknown }) => {
+        Object.assign(seen, { deleteRow: deleteItemCb, moveRow: moveItemCb, open: cb });
         return null;
     };
     return {
@@ -20,7 +20,12 @@ vi.mock("@moix197/base-ui", async () => {
         saveInOrder: (await import("@moix197/base-ui/src/hooks/saveInOrder")).saveInOrder,
     };
 });
-vi.mock("@moix197/forms/src/components/FormDrawer", () => ({ default: () => null }));
+vi.mock("@moix197/forms/src/components/FormDrawer", () => ({
+    default: ({ cb }: { cb: unknown }) => {
+        seen.form = cb;
+        return null;
+    },
+}));
 vi.mock("@moix197/forms/src/components/FormModal", () => ({
     default: ({ cb }: { cb: unknown }) => {
         seen.add = cb;
@@ -44,19 +49,23 @@ const change = (rows: unknown[]) => updateCb.mock.lastCall![0].changeRows!.chang
 const remove = (index: number) => act(() => (seen.deleteRow as RowChange)(row(index)));
 const move = (index: number, direction: "up" | "down") => act(() => (seen.moveRow as RowChange)(row(index), direction));
 
-function show(parts: unknown[]) {
-    render(
+function show(parts: unknown[], related = false) {
+    const list = (rows: unknown[]) => (
         <ArrayList
             arrayListItem={{ name: "parts", itemsTable: { values: [{ key: "Title", value: "title" }] } }}
-            existingValues={{ _id: "r1", title: "Not part of the change", parts }}
+            useDrawerToUpdate
+            isRelated={related}
+            existingValues={related ? (rows as { _id: string }[]) : { _id: "r1", title: "Not part of the change", parts: rows }}
             formValues={[]}
             category="repairs"
             parentCategory=""
             sectionTitle="Parts"
             updateCb={updateCb}
             activeTenantId="t1"
-        />,
+        />
     );
+    const { rerender } = render(list(parts));
+    return (rows: unknown[]) => rerender(list(rows));
 }
 
 beforeEach(() => void updateCb.mockReset().mockResolvedValue({ err: false }));
@@ -89,6 +98,17 @@ describe("rows inside a record", () => {
         await remove(0);
         expect(change(["x", "y changed"])).toEqual(["y changed"]);
         expect(change(["y"])).toBeNull();
+    });
+
+    it.each([["inside the record", false, "r1"], ["of a related list", true, "c"]])("saves the row the form was opened with, when the rows %s change under it", async (_label, related, itemId) => {
+        const showNow = show([a, b, c], related);
+        const open = (item: unknown, index: number) => act(() => (seen.open as (item: unknown, index: number) => void)(item, index));
+        open(c, 2);
+        const d = { _id: "d" };
+        showNow([b, c, d]);
+        open(d, 2); // what the tables do when their rows change
+        await act(async () => void (await (seen.form as UpdateCbFn)({ data: { title: "new" }, category: "", itemId: "" })));
+        expect(updateCb).toHaveBeenCalledWith(expect.objectContaining({ itemId, activeRow: c, activeCount: 3 }));
     });
 
     it("adds a row to whatever is saved", async () => {
