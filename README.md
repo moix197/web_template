@@ -104,7 +104,7 @@ Everything that makes this app a particular product lives in four reserved folde
 | Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
 | Icons (keep the file names) and own images | `apps/base-app/public/product/` |
 | Industries with their categories, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
-| Data models, roles, recurring jobs, migrations, the paid plans of a new database, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
+| Data models, roles, recurring jobs, migrations, paid plans, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
 | Response headers, stricter content security policy | `packages/product/headers.mjs` |
 | Own API routes | `apps/base-app/src/app/api/product/` (see its README) |
 
@@ -120,11 +120,11 @@ Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 **What the settings can and cannot do.** Every setting is optional; without it the app is as core makes it. A setting that is wrong stops startup with a message naming the file and the entry.
 
 - **Industries** get their own collections and the owner, member and viewer roles. Write the options of a select as `{ value, name }`: a plain text is accepted but shows blank. Core builds each data model from the forms; list `models` in `server.ts` for fields it cannot build (lists, nested values). A key core uses is refused.
-- **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, or add simple fields. They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
+- **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, or add simple fields (list sections keep core's texts). They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
 - **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, tasks, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; add `notifications:read` for the bell). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. What it does not list is refused.
-- **Jobs** run on their own queue with both queue drivers, in UTC. With `QUEUE_DRIVER=inline` each time slot runs once across instances. Write them so that running twice does no harm.
+- **Jobs** run on their own queue with both queue drivers, in UTC, on a five-part cron schedule. With `QUEUE_DRIVER=inline` each time slot runs once across instances. Write them so that running twice does no harm.
 - **Migrations** run once per database after core's, with ids like `product-2026-01-31-what-it-does`. See "Database migrations".
-- **Plans** replace core's example paid plan in a new database; `FREE` always exists. Existing databases change plans in the dashboard.
+- **Plans** replace core's example paid plan; `FREE` always exists. Each start creates the listed plans whose code is missing, also in an existing database, and never changes one that exists: change it in the dashboard. A plan deleted there comes back while it is listed, and one no longer listed stays. With `SYSTEM_TENANT_ID` set, nothing is created.
 - **Headers and environment rules** add to core's or tighten them; core's security headers and required variables stay.
 - **API routes** answer 404 until they are listed in `settings.ts`, and need sign-in, a workspace and a permission. A test fails when one forgets.
 - **Jobs, migrations, category hooks and direct database calls are trusted code:** nothing limits them to one workspace. Put `tenantId` in every read and write.
@@ -4367,7 +4367,7 @@ A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` 
 -   the owner user for `SYSTEM_OWNER_EMAIL` (`users.role: "owner"`) and its active `owner` membership,
 -   the system plans (`apps/base-app/src/lib/systemPlans.ts`): `FREE`, and the product folder's `plans` or, when it lists none, `PREMIUMT`.
 
-Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
+This runs on every start, so a deleted plan that is still listed comes back. Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
 
 **Explicit ids win.** With `SYSTEM_TENANT_ID` set (non-blank), bootstrap only verifies it: it must be an existing `isSystem` tenant and, when set, `SYSTEM_DEFAULT_PLAN_ID` must be a plan of that tenant. It never writes or creates anything. Blank values (`SYSTEM_TENANT_ID=`) count as unset.
 

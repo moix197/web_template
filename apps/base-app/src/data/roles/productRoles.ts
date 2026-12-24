@@ -71,7 +71,8 @@ function fieldPermissionsProblem({ fieldPermissions = {} }: Pick<RoleTemplate, "
     for (const [category, actions] of Object.entries(fieldPermissions)) {
         for (const [action, list] of Object.entries(actions)) {
             if (!ACTIONS.includes(action)) return `"${action}" is not an action`;
-            // Listed fields are granted even without the category's own permission
+            // A field list can grant fields without the category's own permission, so it is checked like one.
+            // The usual routes still ask for that permission, except with a list per parent category.
             const problem = categoryProblem(category, action, own) ?? fieldListProblem(list);
             if (problem) return `fieldPermissions "${category}": ${problem}`;
         }

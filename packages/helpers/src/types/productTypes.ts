@@ -198,9 +198,12 @@ export interface ProductMigration {
     readonly up: (context: ProductTaskContext) => Promise<void>;
 }
 
-/** A paid plan the app sells to its workspaces. Created once in a new database; later changes are made in the dashboard. */
+/**
+ * A paid plan the app sells to its workspaces. A start creates the listed plans whose `code` is missing and never
+ * changes an existing one: price and texts are changed in the dashboard. A plan deleted there comes back while listed.
+ */
 export interface ProductPlan {
-    /** Capital letters, digits and `_`; not `FREE`, which core always creates. */
+    /** Capital letters, digits and `_`; not `FREE`, which core always creates. Another code is another plan. */
     readonly code: string;
     readonly name: string;
     readonly description?: string;
@@ -231,6 +234,6 @@ export interface ProductServerSettings {
     readonly jobs?: readonly ProductJob[];
     /** In the order they run, new ones last. A failing one keeps the app from serving until it succeeds. */
     readonly migrations?: readonly ProductMigration[];
-    /** The paid plans a new database starts with, instead of core's example one. */
+    /** The paid plans to create when missing, instead of core's example one. None are created while `SYSTEM_TENANT_ID` is set. */
     readonly plans?: readonly ProductPlan[];
 }
