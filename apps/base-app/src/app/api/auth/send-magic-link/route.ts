@@ -8,6 +8,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError } from "@moix197/next-server";
 import { sendVerificationEmail } from "@moix197/mailer";
+import { brand } from "@moix197/product";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase, addItemToDb } from "@moix197/db/server";
 import crypto from "crypto";
@@ -112,7 +113,7 @@ async function sendMagicLink(req: Request) {
         magicLink: magicLink,
         otpCode: otpCode,
         expiresInMinutes: resolveMagicLinkTtlMs() / 60_000,
-        appName: process.env.SYSTEM_TENANT_NAME || "Timioo",
+        appName: process.env.SYSTEM_TENANT_NAME || brand.name,
     });
 
     return successResponse;

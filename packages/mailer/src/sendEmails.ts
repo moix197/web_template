@@ -8,6 +8,7 @@ import { processInBatchesWithProgress } from "@moix197/helpers/src/batchProcessi
 import { getUserEmail } from "@moix197/server-helpers";
 import { queueEmail, queueCustomEmail, queueWorkspaceInviteEmail, queueVerificationEmail } from "./queueAdapter";
 import type { EmailJobData } from "./workers/emailWorker";
+import { getMailConfig } from "./config";
 import { buildBrandedEmail } from "./emailTemplates";
 import { getErrorMessage } from "./errorMessage";
 
@@ -187,7 +188,7 @@ export async function sendEmails(
 				: "";
 			const appName = templateData?.appName
 				? interpolateString(templateData.appName, itemData)
-				: "Timioo";
+				: getMailConfig().appName;
 
 			return {
 				jobType: "verification",

@@ -1,6 +1,7 @@
 import { interpolateString } from "@moix197/helpers";
 import { interpolateHtml } from "@moix197/helpers/src/interpolateHtml";
 import { logger } from "@moix197/observability/server";
+import { getMailConfig } from "./config";
 import { getErrorMessage } from "./errorMessage";
 import {
 	queueWorkspaceInviteEmail,
@@ -66,7 +67,7 @@ export async function sendEmailFromHook(
 				: "";
 			const appName = emailConfig.templateData?.appName
 				? interpolateString(emailConfig.templateData.appName, itemData)
-				: "Timioo";
+				: getMailConfig().appName;
 
 			// Queue email (with sync fallback)
 			const result = await queueVerificationEmail({

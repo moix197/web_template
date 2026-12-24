@@ -76,7 +76,7 @@ async function sendVerificationEmail({
     magicLink,
     otpCode,
     expiresInMinutes,
-    appName = "Timioo",
+    appName = getMailConfig().appName,
 }: VerificationEmailParams) {
     const { emailFrom } = getMailConfig();
 

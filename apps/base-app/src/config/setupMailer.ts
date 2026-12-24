@@ -1,5 +1,6 @@
 // Import only config, not the entire package (avoids bundling BullMQ workers)
 import { setMailConfig } from "@moix197/mailer/src/config";
+import { brand } from "@moix197/product";
 
 type MailpitGuardEnv = Partial<Record<"SMTP_URL" | "NEXTAUTH_URL" | "BASE_URL", string>>;
 
@@ -45,6 +46,7 @@ function setupMailer() {
         awsRegion: process.env.AWS_SES_REGION,
         emailFrom: process.env.EMAIL_FROM,
         smtpUrl: process.env.SMTP_URL,
+        appName: brand.name,
     });
     warnIfMailpitOnPublicUrl();
 }

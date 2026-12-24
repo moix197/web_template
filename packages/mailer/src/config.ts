@@ -3,7 +3,9 @@ const config = {
 	awsSecretAccessKey: "",
 	awsRegion: "",
 	emailFrom: "",
-	smtpUrl: ""
+	smtpUrl: "",
+	/** Name shown in emails that are not given one; the app sets its brand. */
+	appName: "App",
 };
 
 type MailConfig = typeof config;
@@ -13,7 +15,8 @@ function setMailConfig({
 	awsSecretAccessKey = "",
 	awsRegion = "",
 	emailFrom = "",
-	smtpUrl = ""
+	smtpUrl = "",
+	appName = "",
 }) {
 	if (awsAccessKeyId) {
 		config.awsAccessKeyId = awsAccessKeyId;
@@ -33,6 +36,10 @@ function setMailConfig({
 
 	if (smtpUrl) {
 		config.smtpUrl = smtpUrl;
+	}
+
+	if (appName) {
+		config.appName = appName;
 	}
 }
 

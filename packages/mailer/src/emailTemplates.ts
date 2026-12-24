@@ -10,6 +10,7 @@
 
 import { escapeHtml, escapeHtmlUrl } from "@moix197/helpers/src/escapeHtml";
 import { sanitizeRichTextHtml } from "@moix197/helpers/src/sanitizeHtml";
+import { getMailConfig } from "./config";
 
 const DEFAULT_BRAND_COLOR = "#3b82f6";
 
@@ -37,7 +38,7 @@ function safeBrandColor(color?: string): string {
 export function buildBrandedEmail(
     content: string,
     options?: {
-        /** Custom app name (defaults to env APP_NAME or SYSTEM_TENANT_NAME) */
+        /** Custom app name (defaults to env SYSTEM_TENANT_NAME, then the mail config) */
         appName?: string;
         /** Primary brand color (hex) */
         brandColor?: string;
@@ -47,7 +48,7 @@ export function buildBrandedEmail(
         footerText?: string;
     }
 ): string {
-    const rawAppName = options?.appName || process.env.SYSTEM_TENANT_NAME || "Timioo";
+    const rawAppName = options?.appName || process.env.SYSTEM_TENANT_NAME || getMailConfig().appName;
     const appName = escapeHtml(rawAppName);
     const brandColor = safeBrandColor(options?.brandColor);
     const showFooterLinks = options?.showFooterLinks ?? true;

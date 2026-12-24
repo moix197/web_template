@@ -34,6 +34,7 @@ import {
     sendWorkspaceInviteEmail,
 } from "../mailer";
 import { queueEmail } from "../queueAdapter";
+import { buildBrandedEmail } from "../emailTemplates";
 
 type MailConfigShape = ReturnType<typeof getMailConfig>;
 
@@ -47,6 +48,7 @@ function makeMailConfig(overrides: Partial<MailConfigShape> = {}): MailConfigSha
         awsRegion: "",
         emailFrom: "from@example.com",
         smtpUrl: "",
+        appName: "App",
         ...overrides,
     };
 }
@@ -326,6 +328,18 @@ describe("queueEmail sync (inline) path over SMTP", () => {
             expect.objectContaining({ to: "to@example.com", subject: "Queued" })
         );
         expect(close).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("app name", () => {
+    it("emails without a name of their own use the configured one", async () => {
+        vi.stubEnv("SYSTEM_TENANT_NAME", "");
+        useMailConfig({ smtpUrl: "smtp://mailpit:1025" });
+        setMailConfig({ appName: "Acme" });
+        await sendVerificationEmail({ to: "to@example.com", magicLink: "https://app.example.com/l" });
+        expect(sendMail).toHaveBeenLastCalledWith(expect.objectContaining({ subject: "Sign in to Acme" }));
+        expect(buildBrandedEmail("<p>x</p>")).toContain("you're part of Acme.");
+        vi.unstubAllEnvs();
     });
 });
 
