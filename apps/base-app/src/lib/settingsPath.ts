@@ -2,7 +2,7 @@ import type { Types } from "mongoose";
 import { getDataFromDb } from "@moix197/db/server";
 import type { MembershipStatus } from "@moix197/helpers";
 import { basicModels } from "@/data/models/models";
-import { isIndustryDisabled } from "@/lib/industryFeatures";
+import { isIndustryAvailable } from "@/lib/industryFeatures";
 
 const ACTIVE: MembershipStatus = "active";
 
@@ -30,7 +30,7 @@ export async function findSettingsPath(userId: string | undefined): Promise<stri
         select: "slug industry",
         models: basicModels,
     });
-    const open = tenants.filter(({ industry }) => !isIndustryDisabled(industry));
+    const open = tenants.filter(({ industry }) => isIndustryAvailable(industry));
     const tenant = open.find(({ _id }) => String(_id) === String(user?.lastSelectedTenantId)) ?? open[0];
     return tenant ? `/dashboard/${encodeURIComponent(tenant.slug)}/settings/preferences` : "/dashboard";
 }
