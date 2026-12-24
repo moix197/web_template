@@ -13,18 +13,12 @@ import checkoutSessions from "./checkoutSessions";
 import contacts from "./contacts";
 import expenses from "./expenses";
 import expensesModels from "./expensesModels";
-import videography_projects from "./videography_projects";
-import wedding_videography_tasks from "./wedding_videography_tasks";
-import weddings from "./weddings";
 import comments from "./comments";
-import interests from "./interests";
 import memberships from "./memberships";
 import addons from "./addons";
 import applied_addons from "./applied_addons";
 import applied_expenses from "./applied_expenses";
 import applied_plans from "./applied_plans";
-import deliverables from "./deliverables";
-import applied_deliverables from "./applied_deliverables";
 import notifications from "./notifications";
 import filterPresets from "./filterPresets";
 import fileSystem from "./fileSystem";
@@ -34,7 +28,6 @@ import incomingEmails from "./incomingEmails";
 import aiEmailDrafts from "./aiEmailDrafts";
 import aiContexts from "./aiContexts";
 import discardedEmails from "./discardedEmails";
-import shoot_sessions from "./shoot_sessions";
 import queueJobHistory from "./queueJobHistory";
 import userActivity from "./userActivity";
 import userPreferences from "./userPreferences";
@@ -67,20 +60,14 @@ const basicConfigs: CategoryConfigMap = {
     checkoutSessions,
     contacts,
     expenses,
-    expensesModels,
-    videography_projects,
-    wedding_videography_tasks,
-    weddings,
-    comments,
-    interests,
+    expensesModels,
+    comments,
     memberships,
     notifications,
     addons,
     applied_addons,
     applied_expenses,
-    applied_plans,
-    deliverables,
-    applied_deliverables,
+    applied_plans,
     filterPresets,
     fileSystem,
     relationships,
@@ -88,8 +75,7 @@ const basicConfigs: CategoryConfigMap = {
     incomingEmails,
     aiEmailDrafts,
     aiContexts,
-    discardedEmails,
-    shoot_sessions,
+    discardedEmails,
     queueJobHistory,
     userActivity,
     userPreferences,
@@ -177,7 +163,7 @@ const homePageConfigs: Readonly<Partial<Record<string, HomeConfig>>> = industryR
 
 /**
  * Get home page configuration for a specific industry
- * @param industry - The industry identifier (e.g., "weddings", "gyms")
+ * @param industry - The industry identifier (an entry's `key`)
  * @returns HomeConfig object with dashboard widgets, or null if not configured
  */
 export function getHomeConfig(industry: string | undefined): HomeConfig | null {

@@ -18,9 +18,6 @@ export interface ContextBuilderParams {
 
 export const DEFAULT_CONTEXT_SCOPES: Record<string, ContextScopeRule> = {
     contacts: { kind: "contact" },
-    weddings: { kind: "contactRef", field: "contacts.contactId" },
-    applied_plans: { kind: "scopedTo", parentCategory: "weddings" },
-    tasks: { kind: "scopedTo", parentCategory: "weddings" },
     invoices: { kind: "senderEmail", field: "billToEmail" },
     plans: { kind: "catalog" },
     addons: { kind: "catalog" },

@@ -47,7 +47,7 @@ describe("isIndustryEnabled / listActiveIndustries (registry)", () => {
 
     it("enables every registry industry when unset", () => {
         vi.stubEnv("ENABLED_INDUSTRIES", undefined);
-        expect(listActiveIndustries().map((entry) => entry.key)).toEqual(["system", "workshop", "kiosk"]);
+        expect(listActiveIndustries().map((entry) => entry.key)).toEqual(["workshop", "kiosk", "system"]);
     });
 
     it("reads the env on every call (no memo)", () => {
@@ -56,7 +56,7 @@ describe("isIndustryEnabled / listActiveIndustries (registry)", () => {
         expect(isIndustryEnabled("system")).toBe(true);
         vi.stubEnv("ENABLED_INDUSTRIES", "kiosk");
         expect(isIndustryEnabled("kiosk")).toBe(true);
-        expect(listActiveIndustries().map((entry) => entry.key)).toEqual(["system", "kiosk"]);
+        expect(listActiveIndustries().map((entry) => entry.key)).toEqual(["kiosk", "system"]);
     });
 
     it("fails closed on an unknown key instead of enabling everything", () => {

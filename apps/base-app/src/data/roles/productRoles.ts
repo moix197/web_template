@@ -31,7 +31,7 @@ export const NEEDED_PERMISSIONS: readonly string[] = ["tenants:read", "userTenan
 /** Account roles and the word for someone without a role: never a workspace role. */
 export const ACCOUNT_ROLE_NAMES: readonly string[] = ["user", "banned", "visitor"];
 /** Names that mean something in core besides its role sets: account roles and names listed in category configs. */
-const OTHER_CORE_NAMES: readonly string[] = [...ACCOUNT_ROLE_NAMES, "admin", "power_admin", "poweradmin", "editor", "videographer"];
+const OTHER_CORE_NAMES: readonly string[] = [...ACCOUNT_ROLE_NAMES, "admin", "power_admin", "poweradmin"];
 /** Core compares names without case, so `Owner` would be `owner`. */
 export const ROLE_KEY_PATTERN = /^[a-z][A-Za-z0-9]*$/;
 /** `visits:read`, `visits:*`, `visits.fields:title:update`. */

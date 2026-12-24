@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "@moix197/i18n";
-import interests from "@/data/config/interests";
+import interests from "../../../../../packages/product/weddings/config/interests";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 type LocalizedText = { en: string; es: string };

@@ -4,5 +4,14 @@
  * nothing it imports may contain JSX.
  */
 import type { ProductServerSettings } from "@moix197/helpers";
+import { weddingsAiEmail } from "./weddings/aiEmail";
+import { weddingsModels } from "./weddings/finishedModels";
+import { weddingsRoles } from "./weddings/roles";
 
-export const serverSettings: ProductServerSettings = {};
+export const serverSettings: ProductServerSettings = {
+    roleSets: { weddings: weddingsRoles },
+    finishedModels: weddingsModels,
+    // Names stored on payments and invoices: never rename one.
+    payments: { checkoutParents: { Project: "projects" }, recordParents: ["weddings"] },
+    aiEmail: { weddings: weddingsAiEmail },
+};

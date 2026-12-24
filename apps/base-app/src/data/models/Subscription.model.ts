@@ -15,7 +15,7 @@ const subscriptionSchema = new Schema(
         parentModel: {
             type: String,
             required: true,
-            enum: ["Tenant", "Project", ...Object.keys(paymentParents.checkout)],
+            enum: ["Tenant", ...Object.keys(paymentParents.checkout)],
         },
 
         ownerType: {

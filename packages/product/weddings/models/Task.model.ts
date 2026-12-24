@@ -1,6 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
-import { basicModels } from "./models";
-import { getNextSeqId } from "@moix197/db";
+import type { ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export type TaskStatus =
     | "todo"
@@ -198,25 +198,8 @@ TaskSchema.index({ tenantId: 1, completedAt: 1, status: 1 });
 TaskSchema.index({ tenantId: 1, "meta.shootSessionId": 1 }, { sparse: true }); // Linked filming task lookup — sparse: only indexes docs with this field
 TaskSchema.index({ tenantId: 1, "meta.deliverableId": 1 }, { sparse: true }); // Linked edit task lookup — sparse: only indexes docs with this field
 
-// Pre-save hook to generate seqId for new documents
-TaskSchema.pre("validate", async function () {
-    try {
-        // Only generate seqId for new documents
-        if (this.isNew && !this.seqId) {
-            this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
-                category: "tasks",
-                counterModel: basicModels.counters,
-            });
-        }
-    } catch (error) {
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(`Failed to generate seqId for task: ${errorMessage}`);
-    }
-});
-
-const Task: Model<TaskDoc> =
-    models.Task || model<TaskDoc>("Task", TaskSchema);
-
-export default Task;
+export function taskModel(tools: ProductModelTools): Model<TaskDoc> {
+    if (models.Task) return models.Task;
+    numberItems(TaskSchema, "tasks", "task", tools);
+    return model<TaskDoc>("Task", TaskSchema);
+}

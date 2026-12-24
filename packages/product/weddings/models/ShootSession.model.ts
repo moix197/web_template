@@ -1,7 +1,7 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
-import { basicModels } from "./models";
-import { getNextSeqId } from "@moix197/db";
-import { computeShootSessionAggregates } from "@moix197/server-helpers";
+import { computeShootSessionAggregates } from "../shootSessionHelpers";
+import type { ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export type ShootSessionKind =
     | "prep"
@@ -168,25 +168,6 @@ ShootSessionSchema.index({ tenantId: 1, date: 1 });
 ShootSessionSchema.index({ tenantId: 1, seqId: 1 });
 ShootSessionSchema.index({ tenantId: 1, visibility: 1 });
 
-// SeqId generation
-ShootSessionSchema.pre("validate", async function () {
-    try {
-        if (this.isNew && !this.seqId) {
-            this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
-                category: "shoot_sessions",
-                counterModel: basicModels.counters,
-            });
-        }
-    } catch (error) {
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(
-                `Failed to generate seqId for shoot session: ${errorMessage}`,
-            );
-    }
-});
-
 // Auto-compute aggregates from stops
 ShootSessionSchema.pre("validate", function () {
     const aggregates = computeShootSessionAggregates(this.stops || []);
@@ -195,8 +176,8 @@ ShootSessionSchema.pre("validate", function () {
     this.totalHours = aggregates.totalHours;
 });
 
-const ShootSessionModel: Model<ShootSessionDoc> =
-    models.ShootSession ||
-    model<ShootSessionDoc>("ShootSession", ShootSessionSchema);
-
-export default ShootSessionModel;
+export function shootSessionModel(tools: ProductModelTools): Model<ShootSessionDoc> {
+    if (models.ShootSession) return models.ShootSession;
+    numberItems(ShootSessionSchema, "shoot_sessions", "shoot session", tools);
+    return model<ShootSessionDoc>("ShootSession", ShootSessionSchema);
+}

@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
+import mongoose from "mongoose";
 import type { CategoryConfig, FieldDef, ProductCategoryChange, ProductSettings } from "@moix197/helpers";
 import { basicConfigs, getConfigByCategory } from "@/data/config/configs";
+import { extendCoreModels } from "@/data/models/productModels";
 import { applyCategoryChanges, buildCategoryChanges } from "@/lib/categoryChanges";
 import { PROTECTED_CATEGORIES } from "@/lib/protectedCategories";
 import { settings as exampleSettings } from "./exampleApp/settings";
@@ -83,6 +85,14 @@ describe("buildCategoryChanges", () => {
         expect(locked.length).toBeGreaterThan(10);
         for (const key of locked) expect(() => change(key, { addFields: [birthday] }), key).toThrow("protected records");
     });
+});
+
+it("an added field reaches the stored model of a category whose records have another name", () => {
+    mongoose.model("CategoryChangeRecord", new mongoose.Schema({ title: String }));
+    const configs = { jobs: { data: { name: "jobs", model: "records", singularName: text("Job"), pluralName: text("Jobs") } } };
+    const extended = extendCoreModels({ records: mongoose.models.CategoryChangeRecord as mongoose.Model<never> }, configs, { jobs: { addFields: [birthday] } });
+    expect(Object.keys(extended)).toEqual(["records"]);
+    expect(extended.records!.schema.path("birthday")).toBeDefined();
 });
 
 describe("core's protection", () => {

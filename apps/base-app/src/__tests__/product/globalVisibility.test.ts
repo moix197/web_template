@@ -1,4 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// The app's own industries, without the example app of core's tests
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 import { setAuthConfig } from "@moix197/auth/config";
 import { buildDataScopeFilter } from "@moix197/helpers/src/dataScopeHelpers";
 import { prepareVisibilityContext } from "@moix197/helpers/src/visibilitySystem";

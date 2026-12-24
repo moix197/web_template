@@ -21,6 +21,7 @@
     },
     "dependencies": {
         "@moix197/helpers": "*",
-        "@react-icons/all-files": "^4.1.0"
+        "@react-icons/all-files": "^4.1.0",
+        "mongoose": "^9.13.6"
     }
 }

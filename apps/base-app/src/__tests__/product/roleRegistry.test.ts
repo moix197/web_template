@@ -9,8 +9,8 @@ import { reservedRoleNames } from "@/data/roles/productRoles";
 import { industryRoleRegistry } from "@/data/roles/registry";
 
 // The app's own industries only, without the example app of core's tests
-vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
-vi.mock("@moix197/product/server", () => ({ serverSettings: {} }));
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 
 setAuthConfig({ checkIfItemExistsOnDb: null, basicModels: null, basicConfigs: null, industryRoleRegistry, secret: "" });
 
@@ -18,7 +18,7 @@ const weddings = industryRoleRegistry.weddings;
 
 describe("wedding and gym roles", () => {
     it("the role sets are core's system one, weddings and gyms", () => {
-        expect(Object.keys(industryRoleRegistry)).toEqual(["system", "weddings", "gyms"]);
+        expect(Object.keys(industryRoleRegistry).sort()).toEqual(["gyms", "system", "weddings"]);
     });
 
     it("editor holds read-only access to tenants and memberships", () => {
@@ -62,7 +62,7 @@ describe("aiEmailDrafts", () => {
     it("only owner/admin roles can update drafts", () => {
         const roles = Object.entries(industryRoleRegistry).flatMap(([industry, set]) =>
             Object.keys(set).filter((role) => passesUpdateGate(industry, role)).map((role) => [industry, role]));
-        expect(roles).toEqual(MAY_UPDATE);
+        expect(roles.sort()).toEqual([...MAY_UPDATE].sort());
     });
 
     it.each(MAY_UPDATE)("%s %s may update only editedReply and status", (industry, role) => {

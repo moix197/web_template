@@ -88,19 +88,19 @@ const coreKeys: MetaSchemaKey[] = [
         required: true,
         description:
             "Core metadata for the category: name, labels, icon, navigation placement, and scoping. Always present.",
-        usedByCount: 41,
-        exampleConfigs: ["addons", "weddings", "contacts"],
+        usedByCount: 33,
+        exampleConfigs: ["addons", "contacts", "books"],
         subKeys: [
-            { name: "name", type: "string", required: true, description: "Unique category identifier (matches filename)", usedByCount: 41 },
-            { name: "singularName", type: "string", required: true, description: "UI label, singular form", usedByCount: 41 },
-            { name: "pluralName", type: "string", required: true, description: "UI label, plural form", usedByCount: 41 },
-            { name: "icon", type: "component", required: false, description: "React icon component (stubbed as () => null in MCP)", usedByCount: 30 },
-            { name: "scope", type: "string", required: false, description: "Scope context: 'all' | 'related' | 'userOnly'", usedByCount: 13 },
-            { name: "hideFromNav", type: "boolean", required: false, description: "Hide from sidebar navigation", usedByCount: 28 },
-            { name: "navOrder", type: "number", required: false, description: "Navigation sort order", usedByCount: 11 },
-            { name: "navParent", type: "string", required: false, description: "Parent nav group key", usedByCount: 12 },
-            { name: "navParentDef", type: "object", required: false, description: "Inline parent nav definition (label, icon, navOrder)", usedByCount: 7 },
-            { name: "model", type: "string", required: false, description: "Alternate model name when config name differs from model name", usedByCount: 10 },
+            { name: "name", type: "string", required: true, description: "Unique category identifier (matches filename)", usedByCount: 33 },
+            { name: "singularName", type: "string", required: true, description: "UI label, singular form", usedByCount: 33 },
+            { name: "pluralName", type: "string", required: true, description: "UI label, plural form", usedByCount: 33 },
+            { name: "icon", type: "component", required: false, description: "React icon component (stubbed as () => null in MCP)", usedByCount: 23 },
+            { name: "scope", type: "string", required: false, description: "Scope context: 'all' | 'related' | 'userOnly'", usedByCount: 10 },
+            { name: "hideFromNav", type: "boolean", required: false, description: "Hide from sidebar navigation", usedByCount: 24 },
+            { name: "navOrder", type: "number", required: false, description: "Navigation sort order", usedByCount: 6 },
+            { name: "navParent", type: "string", required: false, description: "Parent nav group key", usedByCount: 9 },
+            { name: "navParentDef", type: "object", required: false, description: "Inline parent nav definition (label, icon, navOrder)", usedByCount: 6 },
+            { name: "model", type: "string", required: false, description: "Alternate model name when config name differs from model name", usedByCount: 6 },
             { name: "configName", type: "string", required: false, description: "Alternate config name (used by discardedEmails)", usedByCount: 1 },
             { name: "menuPosition", type: "string", required: false, description: "Menu position override", usedByCount: 1 },
             { name: "scopeField", type: "string", required: false, description: "Field to use for scoping (e.g. notifications -> recipientId)", usedByCount: 1 },
@@ -116,12 +116,12 @@ const presentationKeys: MetaSchemaKey[] = [
         required: false,
         description:
             "Form definitions for read/create/update views. Missing only in configs that are table-only (e.g. expensesModels).",
-        usedByCount: 40,
+        usedByCount: 32,
         exampleConfigs: ["addons", "contacts", "plans"],
         subKeys: [
-            { name: "read", type: "object", required: false, description: "Read-only display fields", usedByCount: 36 },
-            { name: "create", type: "object", required: false, description: "Create form fields + validation", usedByCount: 32 },
-            { name: "update", type: "object", required: false, description: "Update form fields + validation", usedByCount: 37 },
+            { name: "read", type: "object", required: false, description: "Read-only display fields", usedByCount: 28 },
+            { name: "create", type: "object", required: false, description: "Create form fields + validation", usedByCount: 24 },
+            { name: "update", type: "object", required: false, description: "Update form fields + validation", usedByCount: 30 },
             { name: "new", type: "object", required: false, description: "Create-form variant keyed 'new' instead of 'create' (legacy alias used by transactions).", usedByCount: 1 },
             { name: "defaultValues", type: "object", required: false, description: "Default values for form fields", usedByCount: 4 },
             { name: "readFull", type: "object", required: false, description: "Extended read view (admin variant)", usedByCount: 1 },
@@ -135,20 +135,20 @@ const presentationKeys: MetaSchemaKey[] = [
         required: false,
         description:
             "Table/list display configuration. Missing only in configs that are form-only (e.g. fileSystem).",
-        usedByCount: 37,
+        usedByCount: 30,
         exampleConfigs: ["addons", "contacts", "invoices"],
         subKeys: [
-            { name: "values", type: "array", required: true, description: "Column definitions array", usedByCount: 37 },
+            { name: "values", type: "array", required: true, description: "Column definitions array", usedByCount: 30 },
             { name: "indexValueName", type: "string", required: false, description: "Index column label", usedByCount: 7 },
             { name: "displayMode", type: "string", required: false, description: "Display mode: 'list', 'timeline', etc.", usedByCount: 6 },
             { name: "allowDisplayModeToggle", type: "boolean", required: false, description: "Allow user to switch display modes", usedByCount: 6 },
-            { name: "groupBy", type: "string", required: false, description: "Group rows by this field", usedByCount: 1 },
-            { name: "groupOrder", type: "array", required: false, description: "Sort order for groups", usedByCount: 1 },
+            { name: "groupBy", type: "string", required: false, description: "Group rows by this field", usedByCount: 0 },
+            { name: "groupOrder", type: "array", required: false, description: "Sort order for groups", usedByCount: 0 },
             { name: "allowGroupToggle", type: "boolean", required: false, description: "Allow user to toggle grouping", usedByCount: 1 },
-            { name: "customActions", type: "array", required: false, description: "Custom row/toolbar actions", usedByCount: 3 },
-            { name: "initialLimit", type: "number", required: false, description: "Initial row limit", usedByCount: 1 },
+            { name: "customActions", type: "array", required: false, description: "Custom row/toolbar actions", usedByCount: 2 },
+            { name: "initialLimit", type: "number", required: false, description: "Initial row limit", usedByCount: 0 },
             { name: "highlight", type: "array", required: false, description: "Row highlight rules", usedByCount: 1 },
-            { name: "pageSize", type: "number", required: false, description: "URL-driven server pagination page size. When set, dashboard category page renders Prev/Next controls and forwards _limit/_offset to the API. Orthogonal to initialLimit (client-side slice in TableHover). Set to a positive integer (e.g. 25); falsy values are ignored.", usedByCount: 4 },
+            { name: "pageSize", type: "number", required: false, description: "URL-driven server pagination page size. When set, dashboard category page renders Prev/Next controls and forwards _limit/_offset to the API. Orthogonal to initialLimit (client-side slice in TableHover). Set to a positive integer (e.g. 25); falsy values are ignored.", usedByCount: 2 },
         ],
     },
 ];
@@ -169,7 +169,7 @@ const lifecycleKeys: MetaSchemaKey[] = [
         tier: "lifecycle",
         required: false,
         description: "Hooks that run before creating a new item. Most common: addValue for injecting tenantId/createdBy.",
-        usedByCount: 27,
+        usedByCount: 19,
         exampleConfigs: ["addons", "aiContexts", "applied_addons"],
     },
     {
@@ -178,8 +178,8 @@ const lifecycleKeys: MetaSchemaKey[] = [
         tier: "lifecycle",
         required: false,
         description: "Hooks that run after creating a new item. Used for side effects: creating related items, sending notifications, scheduling jobs.",
-        usedByCount: 14,
-        exampleConfigs: ["applied_addons", "applied_plans", "interests"],
+        usedByCount: 7,
+        exampleConfigs: ["applied_addons", "applied_plans", "tenants"],
     },
     {
         name: "afterUpdate",
@@ -187,9 +187,9 @@ const lifecycleKeys: MetaSchemaKey[] = [
         tier: "lifecycle",
         required: false,
         description:
-            "Hooks that run after updating an item. Valid platform lifecycle phase, but currently used ONLY nested inside customActions/customActionHooks (e.g. aiEmailDrafts, applied_deliverables, shoot_sessions) — NOT at the top level of any enumerated config. Top-level usedByCount is therefore 0; allowlisted via KNOWN_TOP_LEVEL_ZERO_USE in the guard test.",
+            "Hooks that run after updating an item. Valid platform lifecycle phase, but currently used ONLY nested inside customActions/customActionHooks (e.g. aiEmailDrafts) — NOT at the top level of any enumerated config. Top-level usedByCount is therefore 0; allowlisted via KNOWN_TOP_LEVEL_ZERO_USE in the guard test.",
         usedByCount: 0,
-        exampleConfigs: ["aiEmailDrafts", "applied_deliverables", "shoot_sessions"],
+        exampleConfigs: ["aiEmailDrafts"],
     },
     {
         name: "afterDelete",
@@ -197,8 +197,8 @@ const lifecycleKeys: MetaSchemaKey[] = [
         tier: "lifecycle",
         required: false,
         description: "Hooks that run after deleting an item. deleteItem cascades run inside the delete transaction; every other hook (broadcastRefetch, disconnectRealtimeUser) runs after commit via runAfterDeleteHooks.",
-        usedByCount: 11,
-        exampleConfigs: ["applied_addons", "comments", "interests"],
+        usedByCount: 9,
+        exampleConfigs: ["applied_addons", "comments", "users"],
     },
     {
         name: "beforeUpdate",
@@ -219,8 +219,8 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         tier: "ui-extensions",
         required: false,
         description: "Controls UI behavior after item creation: redirect, toast, form clearing, delay.",
-        usedByCount: 7,
-        exampleConfigs: ["addons", "contacts", "deliverables"],
+        usedByCount: 4,
+        exampleConfigs: ["addons", "contacts", "plans"],
     },
     {
         name: "preventNewItemFromCategoryPage",
@@ -228,7 +228,7 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         tier: "ui-extensions",
         required: false,
         description: "When true, hides the 'New' button on the category list page. Used for items created from parent context only.",
-        usedByCount: 7,
+        usedByCount: 4,
         exampleConfigs: ["aiContexts", "emailIntegrations", "queueJobHistory"],
     },
     {
@@ -237,8 +237,8 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         tier: "ui-extensions",
         required: false,
         description: "Enables view toggle (e.g. list vs. board) on the category page.",
-        usedByCount: 4,
-        exampleConfigs: ["shoot_sessions", "videography_projects", "wedding_videography_tasks"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "defaultFilters",
@@ -255,8 +255,8 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         tier: "ui-extensions",
         required: false,
         description: "Command palette behavior: parent relationship, search scoping.",
-        usedByCount: 2,
-        exampleConfigs: ["wedding_videography_tasks", "weddings"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "filters",
@@ -264,8 +264,8 @@ const uiExtensionKeys: MetaSchemaKey[] = [
         tier: "ui-extensions",
         required: false,
         description: "Filter configuration for the category list page.",
-        usedByCount: 3,
-        exampleConfigs: ["videography_projects", "wedding_videography_tasks", "weddings"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "statusColors",
@@ -329,8 +329,8 @@ const accessControlKeys: MetaSchemaKey[] = [
         tier: "access-control",
         required: false,
         description: "Role-based visibility rules that filter items by ownership or assignment.",
-        usedByCount: 4,
-        exampleConfigs: ["shoot_sessions", "videography_projects", "weddings"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "accessMirroring",
@@ -338,8 +338,8 @@ const accessControlKeys: MetaSchemaKey[] = [
         tier: "access-control",
         required: false,
         description: "Cascade access grants from a parent item to its children (e.g. project -> tasks).",
-        usedByCount: 4,
-        exampleConfigs: ["videography_projects", "wedding_videography_tasks", "weddings"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "disableBulkUpdate",
@@ -365,8 +365,8 @@ const accessControlKeys: MetaSchemaKey[] = [
         tier: "access-control",
         required: false,
         description: "Require the user to be a member of the item (via an assignment field) to update it.",
-        usedByCount: 1,
-        exampleConfigs: ["wedding_videography_tasks"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "skipRoleCheckForCreate",
@@ -419,8 +419,8 @@ const rareKeys: MetaSchemaKey[] = [
         tier: "rare",
         required: false,
         description: "PDF field extraction configuration with pattern matching rules.",
-        usedByCount: 1,
-        exampleConfigs: ["videography_projects"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "afterPdfExtraction",
@@ -428,8 +428,8 @@ const rareKeys: MetaSchemaKey[] = [
         tier: "rare",
         required: false,
         description: "Lifecycle hooks triggered after PDF extraction completes.",
-        usedByCount: 1,
-        exampleConfigs: ["videography_projects"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
     {
         name: "customActionHooks",
@@ -437,8 +437,8 @@ const rareKeys: MetaSchemaKey[] = [
         tier: "rare",
         required: false,
         description: "Custom button action handlers for table row or detail page actions.",
-        usedByCount: 1,
-        exampleConfigs: ["wedding_videography_tasks"],
+        usedByCount: 0,
+        exampleConfigs: [],
     },
 ];
 
@@ -450,8 +450,8 @@ export const hookTypeEnums: HookTypeEnum[] = [
     {
         phase: "beforeNew",
         types: [
-            { name: "addValue", count: 26, exampleConfigs: ["addons", "aiContexts", "contacts"] },
-            { name: "preventDuplicateCreate", count: 3, exampleConfigs: ["aiContexts", "interests"] },
+            { name: "addValue", count: 18, exampleConfigs: ["addons", "aiContexts", "contacts"] },
+            { name: "preventDuplicateCreate", count: 2, exampleConfigs: ["aiContexts", "userPreferences"] },
             { name: "validateItemsLimit", count: 1, exampleConfigs: ["filterPresets"] },
             { name: "validateProviderCurrencyConstraint", count: 1, exampleConfigs: ["merchantAccount"] },
         ],
@@ -459,14 +459,14 @@ export const hookTypeEnums: HookTypeEnum[] = [
     {
         phase: "afterNew",
         types: [
-            { name: "newItem", count: 10, exampleConfigs: ["applied_addons", "applied_plans"] },
-            { name: "sendNotification", count: 5, exampleConfigs: ["comments", "interests"] },
-            { name: "updateItem", count: 3, exampleConfigs: ["applied_plans", "videography_projects"] },
-            { name: "addValue", count: 2, exampleConfigs: ["interests", "memberships"] },
+            { name: "newItem", count: 5, exampleConfigs: ["applied_addons", "applied_plans"] },
+            { name: "sendNotification", count: 3, exampleConfigs: ["comments", "memberships"] },
+            { name: "updateItem", count: 0, exampleConfigs: [] },
+            { name: "addValue", count: 1, exampleConfigs: ["memberships", "applied_plans"] },
             { name: "newItemsFromArray", count: 1, exampleConfigs: ["applied_plans"] },
             { name: "scheduleJob", count: 1, exampleConfigs: ["incomingEmails"] },
             { name: "broadcastRefetch", count: 1, exampleConfigs: ["memberships"] },
-            { name: "sendEmail", count: 1, exampleConfigs: ["interests"] },
+            { name: "sendEmail", count: 0, exampleConfigs: [] },
         ],
     },
     {
@@ -477,7 +477,7 @@ export const hookTypeEnums: HookTypeEnum[] = [
             // Nested in forms.update.beforeUpdate (count 0 at top level).
             { name: "validateProviderCurrencyConstraint", count: 0, exampleConfigs: ["merchantAccount"] },
             // Valid hook type; currently only nested inside customActions (count 0 at top level).
-            { name: "validateStatusTransition", count: 0, exampleConfigs: ["applied_deliverables", "aiEmailDrafts"] },
+            { name: "validateStatusTransition", count: 0, exampleConfigs: ["aiEmailDrafts"] },
             // Nested in forms.update.beforeUpdate (count 0 at top level).
             { name: "validateMembershipChange", count: 0, exampleConfigs: ["userTenants"] },
             // Nested in forms.update.beforeUpdate: per-key cap (consumeRateLimit), 429 when exceeded.
@@ -496,10 +496,10 @@ export const hookTypeEnums: HookTypeEnum[] = [
             // No enumerated config uses afterUpdate at the top level (top-level usedByCount 0);
             // afterUpdate hooks currently live only nested inside customActions. These hook
             // types remain documented so validate_config still recognises them when present.
-            { name: "updateItem", count: 0, exampleConfigs: ["aiEmailDrafts", "applied_deliverables"] },
-            { name: "broadcastRefetch", count: 0, exampleConfigs: ["aiEmailDrafts", "shoot_sessions"] },
+            { name: "updateItem", count: 0, exampleConfigs: ["aiEmailDrafts"] },
+            { name: "broadcastRefetch", count: 0, exampleConfigs: ["aiEmailDrafts"] },
             { name: "scheduleJob", count: 0, exampleConfigs: ["aiEmailDrafts"] },
-            { name: "atomicVersionCreate", count: 0, exampleConfigs: ["applied_deliverables"] },
+            { name: "atomicVersionCreate", count: 0, exampleConfigs: [] },
             // Nested in forms.update.afterUpdate: post-commit POST /disconnect to the realtime server.
             { name: "disconnectRealtimeUser", count: 0, exampleConfigs: ["userTenants"] },
         ],
@@ -507,7 +507,7 @@ export const hookTypeEnums: HookTypeEnum[] = [
     {
         phase: "afterDelete",
         types: [
-            { name: "deleteItem", count: 9, exampleConfigs: ["applied_addons", "comments", "interests"] },
+            { name: "deleteItem", count: 6, exampleConfigs: ["applied_addons", "comments", "memberships"] },
             { name: "broadcastRefetch", count: 1, exampleConfigs: ["memberships"] },
             { name: "disconnectRealtimeUser", count: 3, exampleConfigs: ["users", "userTenants", "tenants"] },
         ],
@@ -574,8 +574,8 @@ export const registrationTouchpoints: RegistrationTouchpoint[] = [
 
 export const categoryConfigMetaSchema: CategoryConfigMetaSchema = {
     version: "1.1.0",
-    surveyDate: "2026-06-13",
-    totalCategoryConfigs: 40,
+    surveyDate: "2026-12-24",
+    totalCategoryConfigs: 33,
     tiers: ["core", "presentation", "lifecycle", "ui-extensions", "access-control", "rare"],
     keys: [
         ...coreKeys,

@@ -1,7 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
-import { getNextSeqId } from "@moix197/db";
-import { LifecycleStatus, LifecycleStatusValues } from "@moix197/helpers";
-import { basicModels } from "./models";
+import { LifecycleStatus, LifecycleStatusValues, type ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export interface DeliverableDoc {
     _id: Types.ObjectId;
@@ -45,25 +44,8 @@ const DeliverableSchema = new Schema<DeliverableDoc>(
 DeliverableSchema.index({ tenantId: 1, seqId: 1 });
 DeliverableSchema.index({ tenantId: 1, status: 1 });
 
-DeliverableSchema.pre("validate", async function () {
-    try {
-        if (this.isNew && !this.seqId) {
-            this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
-                category: "deliverables",
-                counterModel: basicModels.counters,
-            });
-        }
-    } catch (error) {
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(
-                `Failed to generate seqId for deliverable: ${errorMessage}`,
-            );
-    }
-});
-
-const Deliverable: Model<DeliverableDoc> =
-    models.Deliverable || model<DeliverableDoc>("Deliverable", DeliverableSchema);
-
-export default Deliverable;
+export function deliverableModel(tools: ProductModelTools): Model<DeliverableDoc> {
+    if (models.Deliverable) return models.Deliverable;
+    numberItems(DeliverableSchema, "deliverables", "deliverable", tools);
+    return model<DeliverableDoc>("Deliverable", DeliverableSchema);
+}

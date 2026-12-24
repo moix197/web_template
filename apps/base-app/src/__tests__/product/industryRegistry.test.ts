@@ -2,22 +2,22 @@
 import { describe, expect, it, vi } from "vitest";
 import { basicConfigs, getConfigByCategory, getHomeConfig } from "@/data/config/configs";
 import books from "@/data/config/books";
-import videography_projects from "@/data/config/videography_projects";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
-import weddings from "@/data/config/weddings";
-import interests from "@/data/config/interests";
-import deliverables from "@/data/config/deliverables";
-import applied_deliverables from "@/data/config/applied_deliverables";
-import shoot_sessions from "@/data/config/shoot_sessions";
-import homeWeddings from "@/data/config/home_weddings";
+import videography_projects from "../../../../../packages/product/weddings/config/videography_projects";
+import wedding_videography_tasks from "../../../../../packages/product/weddings/config/wedding_videography_tasks";
+import weddings from "../../../../../packages/product/weddings/config/weddings";
+import interests from "../../../../../packages/product/weddings/config/interests";
+import deliverables from "../../../../../packages/product/weddings/config/deliverables";
+import applied_deliverables from "../../../../../packages/product/weddings/config/applied_deliverables";
+import shoot_sessions from "../../../../../packages/product/weddings/config/shoot_sessions";
+import homeWeddings from "../../../../../packages/product/weddings/home";
 import homeGyms from "@/data/config/home_gyms";
 import homeSystem from "@/data/config/home_system";
 import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
 import { getIndustryFeatures } from "@/lib/industryFeatures";
 
 // The app's own industries only, without the example app of core's tests
-vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
-vi.mock("@moix197/product/server", () => ({ serverSettings: {} }));
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 
 const loadRegistry = () => import("@/industries/registry");
 
@@ -57,7 +57,7 @@ const COMMON_KEYS = [
     "userPreferences",
 ];
 
-/** `basicConfigs` keys today (the industry extras are empty for today's industries). */
+/** Core's own `basicConfigs` keys; the industries' categories follow under their map keys. */
 const BASIC_CONFIG_KEYS = [
     "books",
     "plans",
@@ -74,19 +74,13 @@ const BASIC_CONFIG_KEYS = [
     "contacts",
     "expenses",
     "expensesModels",
-    "videography_projects",
-    "wedding_videography_tasks",
-    "weddings",
     "comments",
-    "interests",
     "memberships",
     "notifications",
     "addons",
     "applied_addons",
     "applied_expenses",
     "applied_plans",
-    "deliverables",
-    "applied_deliverables",
     "filterPresets",
     "fileSystem",
     "relationships",
@@ -95,7 +89,6 @@ const BASIC_CONFIG_KEYS = [
     "aiEmailDrafts",
     "aiContexts",
     "discardedEmails",
-    "shoot_sessions",
     "queueJobHistory",
     "userActivity",
     "userPreferences",
@@ -168,9 +161,9 @@ describe("derived config map (pins: identical before and after the registry)", (
         );
     });
 
-    it("basicConfigs keeps every key (no industry extras today)", () => {
-        expect(Object.keys(basicConfigs)).toEqual(BASIC_CONFIG_KEYS);
-        expect(basicConfigs.wedding_videography_tasks).toBe(wedding_videography_tasks);
+    it("basicConfigs holds core's keys, then the wedding categories", () => {
+        expect(Object.keys(basicConfigs)).toEqual([...BASIC_CONFIG_KEYS, ...Object.keys(WEDDINGS_CATEGORIES)]);
+        expect(basicConfigs.tasks).toBe(wedding_videography_tasks);
     });
 
     it("getHomeConfig: per industry, null for legacy / unknown values", () => {

@@ -27,10 +27,10 @@ describe("a product industry", () => {
     beforeAll(async () => void (await load(clinic)));
     afterAll(() => vi.resetModules());
 
-    it("comes after core's, public, with generated models and the standard roles", async () => {
+    it("comes before core's, public, with generated models and the standard roles", async () => {
         const { industryRegistry } = await import("@/industries/registry");
         expect(industryRegistry.keys).toContain("system");
-        expect(industryRegistry.keys.at(-1)).toBe("clinic");
+        expect(industryRegistry.keys[0]).toBe("clinic");
         expect(industryRegistry.keys.filter((key) => key === "clinic")).toHaveLength(1);
         expect(industryRegistry.byKey.clinic).toEqual({ ...clinic, visibility: "public", roles: "standard", generatedModels: ["visits"] });
         const { publicIndustryOptions } = await import("@/industries/industryOptions");

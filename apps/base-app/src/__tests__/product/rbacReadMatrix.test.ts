@@ -2,8 +2,8 @@
 import { describe, it, expect, vi } from "vitest";
 
 // The app's own industries only, without the example app of core's tests
-vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
-vi.mock("@moix197/product/server", () => ({ serverSettings: {} }));
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 
 import { setAuthConfig } from "@moix197/auth/config";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";

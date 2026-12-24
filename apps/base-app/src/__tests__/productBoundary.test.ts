@@ -18,6 +18,9 @@ const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|css)$/;
 const SPECIFIER =
     /(?:\b(?:from|import|require|require\.resolve|mock|doMock|importActual)|@(?:import|config|reference|source|plugin)(?:\s+not)?)\s*(?:<[^>]*>\s*)?(?:url)?\(?\s*(?:\/\*.*?\*\/\s*)?["'`]([^"'`]+)["'`]/g;
 
+/** Tests of what this app put in the folder look inside it. */
+const PRODUCT_TESTS = /^apps\/base-app\/src\/__tests__\/(integration\/)?product\//;
+
 const isProduct = (file: string) => PRODUCT_FOLDERS.some((folder) => file.startsWith(folder));
 
 /** Repo path of a relative or `@/` import; `null` for a package. */
@@ -47,6 +50,7 @@ const publicEntries = readPublicEntries();
 function isAllowed(file: string, specifier: string): boolean {
     const target = localTarget(file, specifier);
     if (!isProduct(file)) {
+        if (PRODUCT_TESTS.test(file)) return true;
         if (target) return !isProduct(`${target}/`);
         // Core packages get product values from the app: importing them would close a package cycle.
         return !/^@moix197\/product(\/|$)/.test(specifier) || (file.startsWith("apps/") && CORE_MAY_IMPORT.includes(specifier));

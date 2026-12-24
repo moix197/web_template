@@ -68,7 +68,7 @@ export function buildFinishedModels(
         };
         if (!productCategories.includes(category)) refuse("no industry of the product has this category");
         if (Object.hasOwn(written, category)) refuse('it is also in "models"');
-        const model = build(tools);
+        const model = build(tools) as Model<never>;
         // Also models outside the app's registry, such as the record of migrations.
         const others = [...Object.values(coreModels), ...Object.values(built), ...Object.values(mongoose.models as Record<string, Model<never>>).filter((other) => other !== model)];
         const problem = finishedModelProblem(model, new Set(others.map((other) => other.collection.collectionName)));

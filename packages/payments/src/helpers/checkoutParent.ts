@@ -15,7 +15,6 @@ import { isObjectIdString } from "@moix197/helpers";
 /** Allowed checkout parent models -> the tenant-scoped category that holds them. */
 export const CHECKOUT_PARENT_CATEGORIES = {
     Plan: "plans",
-    Project: "projects",
 } as const;
 
 /** The app's own kinds: the name stored on the invoice -> the tenant-scoped category that holds the record. */

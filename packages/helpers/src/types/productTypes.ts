@@ -156,13 +156,16 @@ export interface ProductModelTools {
     readonly nextSeqId: (tenantId: Types.ObjectId, category: string) => Promise<number>;
 }
 
+/** A Mongoose model of any document. Core reads its schema and collection, and refuses to start when they are not safe. */
+export type ProductBuiltModel = Pick<Model<never>, "modelName" | "collection">;
+
 /**
  * Builds a whole Mongoose model, for a category that needs its own hooks,
  * methods or collection name; `ProductModel` is enough for the rest. Core adds
  * nothing to it: it must have a required `tenantId`, an index that starts with
  * it, and start every unique index with it.
  */
-export type ProductFinishedModel = (tools: ProductModelTools) => Model<never>;
+export type ProductFinishedModel = (tools: ProductModelTools) => ProductBuiltModel;
 
 /**
  * What a job or a migration works with. It runs for no one in particular, so

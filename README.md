@@ -213,15 +213,15 @@ A read that is denied, fails or is slow (`ESSENTIALS_DEADLINE_MS`, `LISTS_GRACE_
 Perfect for industry-specific workflows:
 
 ```typescript
-// Wedding planner projects
-const weddingPlannerProjects = {
+// Event planner projects
+const eventProjects = {
     data: {
-        name: "wedding-planner-projects",
+        name: "event-projects",
         model: "projects", // ← Same database table
     },
     forms: {
         create: [
-            { name: "weddingDate", type: "date" },
+            { name: "eventDate", type: "date" },
             { name: "venue", type: "text" },
             { name: "guestCount", type: "number" },
         ],
@@ -251,7 +251,7 @@ Create nested, expandable navigation menus with dual-purpose interaction and aut
 **Parent Configuration:**
 
 ```typescript
-// ./src/data/config/video_projects.ts
+// the industry's config/video_projects.ts
 const video_projects = {
     data: {
         name: "video_projects",
@@ -266,21 +266,21 @@ const video_projects = {
 **Child Configurations:**
 
 ```typescript
-// ./src/data/config/wedding_videography_tasks.ts
-const wedding_videography_tasks = {
+// the industry's config/video_tasks.ts
+const video_tasks = {
     data: {
-        name: "wedding_videography_tasks",
+        name: "video_tasks",
         pluralName: "Video Tasks",
         navParent: "video_projects", // ← Nest under parent
         navOrder: 1, // ← Order within parent (optional)
     },
 };
 
-// ./src/data/config/weddings.ts
-const weddings = {
+// the industry's config/events.ts
+const events = {
     data: {
-        name: "weddings",
-        pluralName: "Weddings",
+        name: "events",
+        pluralName: "Events",
         navParent: "video_projects", // ← Same parent
         navOrder: 2,
     },
@@ -293,7 +293,7 @@ const weddings = {
 🏠 Home
 📹 Video Projects [clickable + expandable]
   ✅ Video Tasks
-  💍 Weddings
+  📅 Events
 ⚙️ Settings
 ```
 
@@ -322,7 +322,7 @@ The dashboard widgets system provides:
 -   **Generic, reusable widgets** that work with any data category
 -   **Config-driven** - no code changes needed to add widgets
 -   **Role-based** - different roles see different widgets
--   **Industry-specific** - weddings industry shows different widgets than gyms
+-   **Industry-specific** - a workshop shows different widgets than a clinic
 -   **DRY architecture** - reuses existing components and patterns
 
 ### Available Widget Types
@@ -336,14 +336,14 @@ Shows the N most recent items from a category in a compact table.
     type: "recent",
     props: {
         title: "Recent Projects",
-        category: "wedding-projects",
+        category: "projects",
         limit: 5,
         displayFields: [
             { key: "clientName", label: "Client" },
             { key: "eventDate", label: "Date" },
             { key: "status", label: "Status" }
         ],
-        linkPattern: "/dashboard/{tenantSlug}/wedding-projects/{_id}",
+        linkPattern: "/dashboard/{tenantSlug}/projects/{_id}",
         filters: {} // Optional filters
     }
 }
@@ -358,7 +358,7 @@ Displays count, sum, or average statistics with optional icon.
     type: "stats",
     props: {
         title: "Active Projects",
-        category: "wedding-projects",
+        category: "projects",
         filters: { status: "active" },
         statType: "count", // "count" | "sum" | "average"
         field: "totalPrice", // Required for sum/average
@@ -376,7 +376,7 @@ Shows upcoming items sorted by a date field (future dates only).
     type: "upcoming",
     props: {
         title: "Upcoming Events",
-        category: "wedding-projects",
+        category: "projects",
         dateField: "eventDate",
         limit: 5,
         displayFields: [
@@ -384,26 +384,26 @@ Shows upcoming items sorted by a date field (future dates only).
             { key: "eventDate", label: "Date" },
             { key: "venue", label: "Venue" }
         ],
-        linkPattern: "/dashboard/{tenantSlug}/wedding-projects/{_id}"
+        linkPattern: "/dashboard/{tenantSlug}/projects/{_id}"
     }
 }
 ```
 
 ### Configuration
 
-Create a dedicated home config file for your industry (e.g., `src/data/config/home_weddings.ts`):
+Create a dedicated home config file for your industry (e.g., `packages/product/workshop/home.ts`):
 
 ```typescript
 import type { HomeConfig } from "@/types/configs";
 
-export const homeWeddingsConfig: HomeConfig = {
+export const homeWorkshopConfig: HomeConfig = {
     dashboardWidgets: {
         owner: [
             {
                 type: "stats",
                 props: {
-                    title: "Total Weddings",
-                    category: "weddings",
+                    title: "Total Repairs",
+                    category: "repairs",
                     statType: "count",
                     icon: "FaHeart",
                 },
@@ -412,7 +412,7 @@ export const homeWeddingsConfig: HomeConfig = {
                 type: "upcoming",
                 props: {
                     title: "Upcoming Events",
-                    category: "weddings",
+                    category: "repairs",
                     dateField: "eventDate",
                     limit: 5,
                     displayFields: [
@@ -450,14 +450,14 @@ export const homeWeddingsConfig: HomeConfig = {
     },
 };
 
-export default homeWeddingsConfig;
+export default homeWorkshopConfig;
 ```
 
 **Then set it as the `home` of the industry's registry entry** (see "Industry registry" below). `getHomeConfig(industry)` in `configs.ts` reads `industryRegistry.homeByIndustry` and returns `null` for an industry without a `home` or without an entry.
 
 ### Industry registry (adding an industry)
 
-Every industry is declared once, as an entry in `apps/base-app/src/industries/`. The config map and home configs are derived from the registry, so adding an industry no longer means editing `configs.ts`.
+Every industry is declared once, as an entry: core's in `apps/base-app/src/industries/`, the app's own in `packages/product/settings.ts` (see "Product folder"). The app's come first in every list. The config map and home configs are derived from the registry, so adding an industry no longer means editing `configs.ts`.
 
 **1. Write the entry** (convention: `src/industries/<key>/industry.ts`, next to that industry's own code):
 
@@ -501,7 +501,7 @@ export default defineIndustry({
 - The `Tenant.industry` enum and `Industry` type (`Tenants.model.ts`): every registry key plus the legacy keys. A deployment subset may filter the select, never the enum (stored tenants must stay valid).
 - `industryRoleRegistry` (`data/roles/registry.ts`, built by `buildIndustryRoleRegistry` in `data/roles/standardRoles.ts`): the hand-written sets first, then the preset for each `standard` entry. It throws `Role registry: …` at module load when a `custom` entry has no hand-written set, a hand-written set has no entry, or a `standard` entry also has a hand-written set.
 - The dashboard nav (`DashboardContext.tsx`, via `industries/_core/dashboardNav.ts`): `common` (`COMMON_NAV_CATEGORIES`) plus one bucket per registry key, filtered by `navCategories ?? Object.keys(categories)` in config order. The empty and loading configs have one empty bucket per key. Adding an industry needs no edit in `DashboardContext.tsx`.
-- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses`, `applied_addons` and `applied_deliverables` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
+- The nav metadata (`buildConfigMetadata`): the icon is read from each category's own `data.icon` for the active industry (the API cannot send components). This is an intended change: `applied_plans`, `applied_expenses` and `applied_addons` now show the icon their config declares. Local `itemsTable.customActions` are merged back only when an action holds a function value (today: weddings `tasks`).
 
 **Standard role preset** (`buildStandardRoles(ownCategoryKeys)`; "own" = the keys of the entry's `categories`). Only `owner` has `globalVisibility` and field limits:
 
@@ -552,7 +552,7 @@ export default defineIndustry({
 - **Read-only gate.** Mutating routes call `assertWorkspaceWritable(userTenant, category?, skipCategories?)` (`apps/base-app/src/lib/workspaceWritable.ts`), never `assertTenantActive` directly (`writeGuardInventory.test.ts` scans `app/api`). It fails closed first (an unpopulated tenant or one without a string `status` throws), then lets a known billing-off industry (`billingMode(industry) === "off"`) write even when `paused`, and otherwise calls `assertTenantActive` unchanged. Legacy and unknown industries (`billingMode` `"unknown"`) stay subject to the freeze.
 - **Industry is locked after creation.** `industry` is not in the tenants update form, and the Tenant model marks it `immutable: true`, so nobody can move a workspace into a billing-off industry to escape payment.
 - The `MIDDLEWARE_ENABLED=false` kill switch skips the middleware chain (auth middleware included); `customApiHandler` still applies the deployment layer (`assertRouteDeployed`). Routes relying on middleware auth fail closed without the chain; `/api/upload` keeps its in-handler check.
-- **Deployment subset (`ENABLED_INDUSTRIES`).** Optional, comma-separated registry keys (e.g. `ENABLED_INDUSTRIES=weddings`); unset or empty means all, `system` is always enabled, and an unknown key throws (also reported by the startup env check; `parseEnabledIndustries` / `isIndustryEnabled` in the client-safe `apps/base-app/src/industries/enabledIndustries.ts`; read on every call, no memo). It narrows views only: `listActiveIndustries()` (so the feature gate, `featureKeys.ts` and job predicates), and `getConfigByCategory`. The Tenant enum and roles keep the full key list, so a disabled industry's tenant still validates on save.
+- **Deployment subset (`ENABLED_INDUSTRIES`).** Optional, comma-separated registry keys (e.g. `ENABLED_INDUSTRIES=workshop`); unset or empty means all, `system` is always enabled, and an unknown key throws (also reported by the startup env check; `parseEnabledIndustries` / `isIndustryEnabled` in the client-safe `apps/base-app/src/industries/enabledIndustries.ts`; read on every call, no memo). It narrows views only: `listActiveIndustries()` (so the feature gate, `featureKeys.ts` and job predicates), and `getConfigByCategory`. The Tenant enum and roles keep the full key list, so a disabled industry's tenant still validates on save.
 - **Disabled industry (known, outside the subset).** `isIndustryAvailable(key)` is false (`isIndustryDisabled(key)` true). Sign-in works and the user can switch workspaces, but the workspace has no features, `getConfigByCategory` returns `common` only (minus every feature category), `getFilteredConfigs` answers **403** `errors.industryNotAvailable` (shown by the existing `WorkspaceLoadErrorAlert`) and `assertWorkspaceWritable` refuses writes with the same error. Legacy and unknown industries keep the rules above. Known risk: with no features its `billingMode` is `"off"`, so billing status writers (deduped webhooks, sweeps) skip its tenants; after re-enabling an industry, check its workspaces' billing status.
 - **Hidden industries (`visibility: "internal"`).** The public "New workspace" select (`publicIndustryOptions()`, client-safe `apps/base-app/src/industries/industryOptions.ts`) lists enabled, non-legacy `public` entries only; internal entries and `system` are left out, so the select enforcement rejects them on `/api/create` for everyone. `ENABLED_INDUSTRIES` is server-only (the client-evaluated tenants config lists every public industry), so the "New workspace" page asks `GET /api/workspaceIndustries` (any signed-in user) for the list and preselects its first entry; the form renders once the list is known, and falls back to the config's own select only when the call fails. Only the system owner can create a workspace in an internal industry:
   1. Open **Create new workspace** while signed in as the system owner. The page asks `GET /api/admin/workspaces` for `operatorIndustryOptions()` (every enabled, non-legacy, non-system industry, internal ones suffixed "(hidden)") and submits to `POST /api/admin/workspaces` (`{ data: { name, industry, language?, timezone? } }`). On any error it falls back to the public list; authorization is server-side only.
@@ -639,7 +639,7 @@ dashboardWidgets: {
 -   `getByPath` - Nested field access helper
 -   `Link` - Navigation
 
-**See:** `apps/base-app/src/data/config/home_weddings.ts` for a complete working example of an industry home config.
+**See:** `packages/product/weddings/home.ts` for a complete working example of an industry home config.
 
 ## Relationships Collection
 
@@ -954,49 +954,6 @@ afterDelete: [
 ```
 
 Result: Membership + all its relationships deleted atomically. If relationship deletion fails, membership stays intact (rollback).
-
-## Auto-Generation Flow (Wedding Videography)
-
-The platform supports fully automated project scaffolding through a plan-based generation chain:
-
-```
-Project (optional plan) → Applied Plan → Shoot Sessions + Deliverables → Tasks
-```
-
-### How It Works
-
-1. **Project is created** with an optional plan selected in the create form
-2. If a plan is selected, the project's `afterNew` hook creates an **Applied Plan** linked to the project
-3. The Applied Plan's `afterNew` hook uses `newItemsFromArray` to iterate the plan's `includedSessions` and `includedDeliverables` arrays, creating one **Shoot Session** and one **Applied Deliverable** per entry
-4. Each **Shoot Session's** `afterNew` hook auto-creates a **filming task** (kind: `filming`, with `meta.shootSessionId`)
-5. Each **Applied Deliverable's** `afterNew` hook auto-creates an **edit task** (kind: `edit`, with `meta.deliverableId`)
-6. The entire chain runs atomically via MongoDB session threading — if any step fails, everything rolls back
-
-### Categories Involved
-
-| Category | Purpose | Key Fields |
-|---|---|---|
-| `plans` | Plan templates with `includedSessions[]` and `includedDeliverables[]` | `includedSessions`, `includedDeliverables` |
-| `applied_plans` | Instance of a plan applied to a project | `planId`, `scopeId`, `planName`, `preventDuplicateCreate` guard |
-| `shoot_sessions` | Standalone shoot day containers (extracted from old `weddings.segments[]`) | `label`, `kind`, `date`, `stops[]`, `totalHours`, `scopeId` → project |
-| `applied_deliverables` | Deliverable instances with versioning workflow | `deliverableName`, `status` (draft→in_progress→sent→revision→approved), `currentVersion`, `versions[]`, `assignedTo` |
-| `wedding_videography_tasks` | Auto-generated filming/edit tasks | `meta.shootSessionId` or `meta.deliverableId` links back to source |
-| `videography_projects` | Project with plan selector and cross-linked related sections | `shoot_sessions`, `applied_deliverables`, `tasks`, `applied_plans` as related sections |
-
-### Cross-Linking UI
-
-Tasks created from shoot sessions or deliverables display their source item in the task detail view:
-- **Edit tasks** show a "Linked Deliverable" section (matched via `meta.deliverableId`)
-- **Filming tasks** show a "Linked Shoot Session" section (matched via `meta.shootSessionId`)
-- Both use `allowAddNew: false` — these are managed from the project level, not from within tasks
-
-Project detail shows all shoot sessions, deliverables, and tasks as related sections.
-
-### Deliverable Versioning
-
-Applied deliverables follow a status machine: `draft → in_progress → sent → revision → approved`. When status transitions to `revision`, an `atomicVersionCreate` hook automatically increments `currentVersion` and pushes a new entry to the `versions[]` array. Status transitions are enforced by `validateStatusTransition`.
-
----
 
 ## 📋 Form Field Types
 
@@ -5142,7 +5099,7 @@ Containers automatically restart if health checks fail.
 
 -   **Issue**: Multiple configs for same model causing conflicts
 -   **Fix**: Ensure `model` field points to correct collection
--   **Example**: `model: "projects"` for both wedding-planner-projects and videography-projects
+-   **Example**: `model: "projects"` for both event-projects and videography-projects
 
 ### Database Connection
 

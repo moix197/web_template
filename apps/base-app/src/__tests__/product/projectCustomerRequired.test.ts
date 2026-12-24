@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
-import videography_projects from "@/data/config/videography_projects";
+import videography_projects from "../../../../../packages/product/weddings/config/videography_projects";
 
 const CUSTOMER = "64b7f0c2a1b2c3d4e5f60718";
 

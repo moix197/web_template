@@ -1,6 +1,8 @@
 /** The leads ("interests") index starts with the workspace, as declared; the database side is in `../integration/product/`. */
-import { describe, expect, it } from "vitest";
-import Interest from "@/data/models/Interest.model";
+import { describe, expect, it, vi } from "vitest";
+import { interestModel } from "../../../../../packages/product/weddings/models/Interest.model";
+
+const Interest = interestModel({ nextSeqId: vi.fn() });
 
 const declares = (keys: Record<string, number>) => Interest.schema.indexes().some(([spec]) => JSON.stringify(spec) === JSON.stringify(keys));
 

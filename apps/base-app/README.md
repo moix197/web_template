@@ -108,7 +108,7 @@ Each spec entry with a `localStorage` config is read on mount (if the URL is emp
 
 ### `initialLimit` is orthogonal
 
-`itemsTable.initialLimit` is `TableHover`'s **client-side** slice (the existing "Show All" behavior on `videography_projects`, etc.). It is unrelated to URL-driven pagination — `pageSize` is server-side, `initialLimit` is client-side, and they are independent. Do not conflate them.
+`itemsTable.initialLimit` is `TableHover`'s **client-side** slice (the existing "Show All" behavior on weddings' `projects`, etc.). It is unrelated to URL-driven pagination — `pageSize` is server-side, `initialLimit` is client-side, and they are independent. Do not conflate them.
 
 ### Pagination pilot — enabled categories
 
@@ -116,8 +116,8 @@ URL-driven pagination is opt-in. The categories below are the current pilot (set
 
 | Category | Mongo model | `pageSize` | Notes |
 |---|---|---|---|
-| `videography_projects` | `Project` (`projects`) | `10` | Carries `initialLimit: 15` alongside `pageSize: 10`. The two are orthogonal: `initialLimit` is `TableHover`'s client-side slice; `pageSize` drives the server round-trip. Both can coexist. |
-| `wedding_videography_tasks` | `Task` (`tasks`) | `10` | No `initialLimit`. Pure server pagination. |
+| `projects` (weddings) | `Project` (`projects`) | `10` | Carries `initialLimit: 15` alongside `pageSize: 10`. The two are orthogonal: `initialLimit` is `TableHover`'s client-side slice; `pageSize` drives the server round-trip. Both can coexist. |
+| `tasks` (weddings) | `Task` (`tasks`) | `10` | No `initialLimit`. Pure server pagination. |
 
 Both pilot models pass the index-check gate: every realistic dashboard query filters by `tenantId`, and both models have multiple compound indexes leading with `tenantId` (`Project`: 7 compound indexes; `Task`: 12 compound indexes plus a field-level `tenantId` index). Neither config sets an explicit `itemsTable.sort`, so `parseFiltersAndSort` returns `sortObject: {}` when `_sort` is absent — Mongo resolves that against any of the available `tenantId`-prefixed compound indexes, so paginated reads will not full-scan.
 

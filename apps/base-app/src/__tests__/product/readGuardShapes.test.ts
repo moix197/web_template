@@ -1,5 +1,9 @@
 /** What some wedding and gym roles can read, written by hand (split from core's `readGuardShapes.test.ts`). */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// The app's own industries, without the example app of core's tests
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 import { setAuthConfig } from "@moix197/auth/config";
 import { allowedFieldsForAction } from "@moix197/web_auth/src/server/guard";
 import { industryRoleRegistry } from "@/data/roles/registry";

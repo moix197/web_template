@@ -11,9 +11,9 @@ import {
     buildConfigMetadata,
     COMMON_NAV_CATEGORIES,
 } from "@/industries/_core/dashboardNav";
-import videography_projects from "@/data/config/videography_projects";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
-import weddings from "@/data/config/weddings";
+import videography_projects from "../../../../../packages/product/weddings/config/videography_projects";
+import wedding_videography_tasks from "../../../../../packages/product/weddings/config/wedding_videography_tasks";
+import weddings from "../../../../../packages/product/weddings/config/weddings";
 import usersConfig from "@/data/config/users";
 import plansConfig from "@/data/config/plans";
 import paymentsConfig from "@/data/config/payments";
@@ -25,10 +25,10 @@ import subscriptionsConfig from "@/data/config/subscriptions";
 import contactsConfig from "@/data/config/contacts";
 import expensesConfig from "@/data/config/expenses";
 import membershipsConfig from "@/data/config/memberships";
-import interestsConfig from "@/data/config/interests";
+import interestsConfig from "../../../../../packages/product/weddings/config/interests";
 import transactionsConfig from "@/data/config/transactions";
 import addonsConfig from "@/data/config/addons";
-import deliverablesConfig from "@/data/config/deliverables";
+import deliverablesConfig from "../../../../../packages/product/weddings/config/deliverables";
 import notificationsConfig from "@/data/config/notifications";
 import filterPresetsConfig from "@/data/config/filterPresets";
 import invoicesConfig from "@/data/config/invoices";
@@ -38,18 +38,18 @@ import emailIntegrationsConfig from "@/data/config/emailIntegrations";
 import incomingEmailsConfig from "@/data/config/incomingEmails";
 import aiEmailDraftsConfig from "@/data/config/aiEmailDrafts";
 import discardedEmailsConfig from "@/data/config/discardedEmails";
-import shootSessionsConfig from "@/data/config/shoot_sessions";
+import shootSessionsConfig from "../../../../../packages/product/weddings/config/shoot_sessions";
 import queueJobHistoryConfig from "@/data/config/queueJobHistory";
 import userActivityConfig from "@/data/config/userActivity";
 import userPreferencesConfig from "@/data/config/userPreferences";
 import applied_plans from "@/data/config/applied_plans";
 import applied_expenses from "@/data/config/applied_expenses";
 import applied_addons from "@/data/config/applied_addons";
-import applied_deliverables from "@/data/config/applied_deliverables";
+import applied_deliverables from "../../../../../packages/product/weddings/config/applied_deliverables";
 
 // The app's own industries only, without the example app of core's tests
-vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
-vi.mock("@moix197/product/server", () => ({ serverSettings: {} }));
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
 
 // --- Old DashboardContext.configMetadata, copied (icon + tasks customActions) ---
 const OLD_ICON_CONFIGS: Record<string, { readonly data: object }> = {

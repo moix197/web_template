@@ -3,8 +3,10 @@
  * server-only settings go in `server.ts`.
  */
 import type { ProductSettings } from "@moix197/helpers";
+import { weddingsIndustry } from "./weddings/industry";
 
 export const settings: ProductSettings = {
+    industries: [weddingsIndustry],
     categoryChanges: {
         memberships: {
             formFields: {

@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// The app's own industries, without the example app of core's tests
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
+
 // The real wedding owner (rights listed one by one) and gym owner on both plan
 // routes. Both plan routes asked for system role "owner", which only the platform
 // operator has, so the owner of a paused workspace was refused when paying.

@@ -282,7 +282,7 @@ describe("POST /api/payments/checkout", () => {
     it.each([
         ["a platform Subscription", { parentModel: "Subscription", parentId: "64b0000000000000000000e1" }],
         ["a Tenant", { parentModel: "Tenant", parentId: TENANT }],
-        ["an operator parentId", { parentModel: "Project", parentId: { $ne: null } }],
+        ["an operator parentId", { parentModel: "Repair", parentId: { $ne: null } }],
         ["another plan as Plan parent", { parentModel: "Plan", parentId: "64b0000000000000000000e2" }],
     ])("rejects %s as checkout parent before any DB read or provider call", async (_l, extra) => {
         const res = await post(checkoutPOST, { planId: PLAN_ID, merchantAccountId: MA_ID, ...extra });
@@ -296,21 +296,21 @@ describe("POST /api/payments/checkout", () => {
     });
 
     it("rejects a parent record that is not in the caller's tenant", async () => {
-        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], projects: [] });
-        const foreignProject = "64b0000000000000000000e3";
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [] });
+        const foreignRepair = "64b0000000000000000000e3";
 
         const res = await post(checkoutPOST, {
             planId: PLAN_ID,
             merchantAccountId: MA_ID,
-            parentModel: "Project",
-            parentId: foreignProject,
+            parentModel: "Repair",
+            parentId: foreignRepair,
         });
 
         expect((await res.json()).err).toBe(true);
         expect(db.getDataFromDb).toHaveBeenCalledWith(
             expect.objectContaining({
-                category: "projects",
-                data: { _id: foreignProject, tenantId: TENANT },
+                category: "repairs",
+                data: { _id: foreignRepair, tenantId: TENANT },
             }),
         );
         expect(payments.findOrCreatePaymentInvoice).not.toHaveBeenCalled();
@@ -320,19 +320,19 @@ describe("POST /api/payments/checkout", () => {
 
     it("bills the caller's own tenant record with the validated parent", async () => {
         const project = "64b0000000000000000000e4";
-        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], projects: [{ _id: project }] });
+        routeDb({ plans: [plan], merchantAccounts: [merchantAccount], repairs: [{ _id: project }] });
         payments.findOrCreatePaymentInvoice.mockResolvedValue(makeInvoice());
 
         const res = await post(checkoutPOST, {
             planId: PLAN_ID,
             merchantAccountId: MA_ID,
-            parentModel: "Project",
+            parentModel: "Repair",
             parentId: project,
         });
 
         expect((await res.json()).err).toBeFalsy();
         expect(payments.findOrCreatePaymentInvoice).toHaveBeenCalledWith(
-            expect.objectContaining({ tenantId: TENANT, parentModel: "Project", parentId: project }),
+            expect.objectContaining({ tenantId: TENANT, parentModel: "Repair", parentId: project }),
         );
         expect(provider.createOneTimePayment).toHaveBeenCalled();
     });

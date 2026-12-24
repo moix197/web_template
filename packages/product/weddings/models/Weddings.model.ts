@@ -1,7 +1,6 @@
-// models/WeddingData.model.ts
 import { Schema, model, models, Types, type Model } from "mongoose";
-import { basicModels } from "./models";
-import { getNextSeqId } from "@moix197/db";
+import type { ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export type WeddingPartyRole =
     | "bride"
@@ -182,25 +181,8 @@ WeddingSchema.index({ tenantId: 1, eventDate: 1 });
 WeddingSchema.index({ tenantId: 1, seqId: 1 });
 WeddingSchema.index({ tenantId: 1, visibility: 1 }); // For visibility-based access control
 
-WeddingSchema.pre("validate", async function () {
-    try {
-        // Only generate seqId for new documents
-        if (this.isNew && !this.seqId) {
-            this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
-                category: "weddings",
-                counterModel: basicModels.counters,
-            });
-        }
-    } catch (error) {
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(`Failed to generate seqId for task: ${errorMessage}`);
-    }
-});
-
-
-const WeddingModel: Model<WeddingDataDoc> =
-    models.Wedding || model<WeddingDataDoc>("Wedding", WeddingSchema);
-
-export default WeddingModel;
+export function weddingModel(tools: ProductModelTools): Model<WeddingDataDoc> {
+    if (models.Wedding) return models.Wedding;
+    numberItems(WeddingSchema, "weddings", "wedding", tools);
+    return model<WeddingDataDoc>("Wedding", WeddingSchema);
+}

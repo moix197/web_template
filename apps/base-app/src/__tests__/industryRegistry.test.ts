@@ -127,10 +127,10 @@ describe("derived config map", () => {
 });
 
 describe("industryRegistry (the real registration list)", () => {
-    it("declares core's entries first, then the product's, each once and in order", async () => {
+    it("declares the product's entries first, then core's, each once and in order", async () => {
         const { industryRegistry, LEGACY_INDUSTRY_KEYS } = await loadRegistry();
         expect(industryRegistry.keys).toContain("system");
-        expect(industryRegistry.keys.slice(-2)).toEqual(["workshop", "kiosk"]);
+        expect(industryRegistry.keys.slice(0, 2)).toEqual(["workshop", "kiosk"]);
         expect(new Set(industryRegistry.keys).size).toBe(industryRegistry.keys.length);
         expect(industryRegistry.list.map((entry) => entry.key)).toEqual(industryRegistry.keys);
         expect(LEGACY_INDUSTRY_KEYS).toEqual(["lovebooks", "custom"]);

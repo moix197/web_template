@@ -15,14 +15,9 @@ vi.mock("../../../../packages/db/utils/seqId", async (importOriginal) => {
 
 // Load the registry first: model files import it back, and loading one of them first leaves the registry with undefined entries.
 import "@/data/models/models";
-import Task from "@/data/models/Task.model";
 import Expense from "@/data/models/Expense.model";
 
 const TENANT = new mongoose.Types.ObjectId();
-
-function makeTask(overrides: Record<string, unknown> = {}) {
-    return new Task({ tenantId: TENANT, title: "Task", ...overrides });
-}
 
 function makeExpense(overrides: Record<string, unknown> = {}) {
     return new Expense({
@@ -39,38 +34,6 @@ function makeExpense(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
     getNextSeqId.mockReset();
-});
-
-describe("Task seqId validate hook", () => {
-    it("assigns the next seqId to a new task without one", async () => {
-        getNextSeqId.mockResolvedValue(5);
-        const task = makeTask();
-
-        await task.validate();
-
-        expect(task.seqId).toBe(5);
-        expect(getNextSeqId).toHaveBeenCalledTimes(1);
-        expect(getNextSeqId).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "tasks" }),
-        );
-    });
-
-    it("keeps an existing seqId and does not call getNextSeqId", async () => {
-        const task = makeTask({ seqId: 9 });
-
-        await task.validate();
-
-        expect(task.seqId).toBe(9);
-        expect(getNextSeqId).not.toHaveBeenCalled();
-    });
-
-    it("rejects with the wrapped message when getNextSeqId fails", async () => {
-        getNextSeqId.mockRejectedValue(new Error("boom"));
-
-        await expect(makeTask().validate()).rejects.toThrow(
-            "Failed to generate seqId for task: boom",
-        );
-    });
 });
 
 describe("Expense validate hooks", () => {
@@ -93,6 +56,15 @@ describe("Expense validate hooks", () => {
         expect(getNextSeqId).toHaveBeenCalledWith(
             expect.objectContaining({ category: "expenses" }),
         );
+    });
+
+    it("keeps an existing seqId and does not call getNextSeqId", async () => {
+        const expense = makeExpense({ seqId: 9 });
+
+        await expense.validate();
+
+        expect(expense.seqId).toBe(9);
+        expect(getNextSeqId).not.toHaveBeenCalled();
     });
 
     it("rejects with the wrapped message when getNextSeqId fails", async () => {

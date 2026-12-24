@@ -536,14 +536,6 @@ Backs the `validateMembershipChange` hook (see above).
 
 ---
 
-### `src/shootSessionHelpers.ts` — Shoot Session Computations
-
-| Function | Purpose |
-|---|---|
-| `computeShootSessionAggregates(stops)` | Pure function. Computes `startAt` (earliest), `endAt` (latest), and `totalHours` (sum) from an array of stops. |
-
----
-
 ### `src/workers/notificationWorker.ts` — Notification Background Worker
 
 BullMQ-based worker that processes `SEND_NOTIFICATION` jobs. The `sendNotification` config hook and the AI pipeline both enqueue jobs onto this queue — the worker is the single execution point for every notification insert in the system.

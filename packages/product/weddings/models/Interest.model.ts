@@ -1,7 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
-import Counter from "./Counter.model";
-import { getNextSeqId } from "@moix197/db";
-import { RequestStatusValues, RequestStatus } from "@moix197/helpers";
+import { RequestStatusValues, RequestStatus, type ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export interface InterestDoc {
     _id: Types.ObjectId;
@@ -68,17 +67,8 @@ InterestSchema.index(
     { unique: true }
 );
 
-// Auto-generate seqId
-InterestSchema.pre("validate", async function () {
-    if (this.isNew && !this.seqId) {
-        this.seqId = await getNextSeqId({
-            tenantId: this.tenantId,
-            category: "interests",
-            counterModel: Counter,
-        });
-    }
-});
-
-const Interest: Model<InterestDoc> =
-    models.Interest || model<InterestDoc>("Interest", InterestSchema);
-export default Interest;
+export function interestModel(tools: ProductModelTools): Model<InterestDoc> {
+    if (models.Interest) return models.Interest;
+    numberItems(InterestSchema, "interests", "interest", tools);
+    return model<InterestDoc>("Interest", InterestSchema);
+}

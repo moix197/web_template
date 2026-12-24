@@ -13,14 +13,6 @@ describe("resolveCheckoutParent", () => {
         });
     });
 
-    it("accepts an allowlisted tenant record", () => {
-        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Project", parentId: OTHER })).toEqual({
-            parentModel: "Project",
-            parentId: OTHER,
-            category: "projects",
-        });
-    });
-
     it.each([
         ["Subscription", OTHER],
         ["Tenant", OTHER],
@@ -32,8 +24,8 @@ describe("resolveCheckoutParent", () => {
     });
 
     it("rejects a non-ObjectId parentId", () => {
-        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Project", parentId: { $gt: "" } })).toBeNull();
-        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Project" })).toBeNull();
+        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Visit", parentId: { $gt: "" }, appParents: { Visit: "visits" } })).toBeNull();
+        expect(resolveCheckoutParent({ planId: PLAN, parentModel: "Visit", appParents: { Visit: "visits" } })).toBeNull();
     });
 
     it("rejects a Plan parent that is not the plan being charged", () => {

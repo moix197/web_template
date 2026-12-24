@@ -1,7 +1,9 @@
 /** The leads ("interests") index on a real collection starts with the workspace. */
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
-import Interest from "@/data/models/Interest.model";
+import { interestModel } from "../../../../../../packages/product/weddings/models/Interest.model";
+
+const Interest = interestModel({ nextSeqId: vi.fn() });
 
 let db: TestDbHandle;
 

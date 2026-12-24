@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// The app's own industries, without the example app of core's tests
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
+
 // Regression: wedding_videography_tasks' create form sends scopeId but no scope;
 // its beforeNew addValue sets scope: "projects" and copies the project's title /
 // dataId / dataModel via fromDbValues. The parent check must run on those final

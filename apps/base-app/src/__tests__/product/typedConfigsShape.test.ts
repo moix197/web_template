@@ -13,13 +13,13 @@ import { getConfigByCategory } from "@/data/config/configs";
 import tenants from "@/data/config/tenants";
 import preConversion from "./fixtures/preConversionConfigs.json";
 import { normalizeConfigSnapshot } from "../fixtures/normalizeConfigSnapshot";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
-import applied_deliverables from "@/data/config/applied_deliverables";
-import interests from "@/data/config/interests";
-import weddings from "@/data/config/weddings";
-import deliverables from "@/data/config/deliverables";
-import shoot_sessions from "@/data/config/shoot_sessions";
-import videography_projects from "@/data/config/videography_projects";
+import wedding_videography_tasks from "../../../../../packages/product/weddings/config/wedding_videography_tasks";
+import applied_deliverables from "../../../../../packages/product/weddings/config/applied_deliverables";
+import interests from "../../../../../packages/product/weddings/config/interests";
+import weddings from "../../../../../packages/product/weddings/config/weddings";
+import deliverables from "../../../../../packages/product/weddings/config/deliverables";
+import shoot_sessions from "../../../../../packages/product/weddings/config/shoot_sessions";
+import videography_projects from "../../../../../packages/product/weddings/config/videography_projects";
 
 // Core's categories with what this app adds to them
 const { memberships, relationships } = getConfigByCategory("weddings");

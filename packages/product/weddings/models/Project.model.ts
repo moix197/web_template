@@ -1,6 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
-import { getNextSeqId } from "@moix197/db";
-import { basicModels } from "./models";
+import type { ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export type ProjectPriority = "low" | "normal" | "high" | "urgent";
 
@@ -196,25 +196,8 @@ ProjectSchema.methods = {
     },
 };
 
-// Pre-save hook to generate seqId for new documents
-ProjectSchema.pre("validate", async function () {
-    try {
-        // Only generate seqId for new documents
-        if (this.isNew && !this.seqId) {
-            this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
-                category: "projects",
-                counterModel: basicModels.counters,
-            });
-        }
-    } catch (error) {
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(`Failed to generate seqId for project: ${errorMessage}`);
-    }
-});
-
-const Project: Model<ProjectDoc> =
-    models.Project || model<ProjectDoc>("Project", ProjectSchema);
-
-export default Project;
+export function projectModel(tools: ProductModelTools): Model<ProjectDoc> {
+    if (models.Project) return models.Project;
+    numberItems(ProjectSchema, "projects", "project", tools);
+    return model<ProjectDoc>("Project", ProjectSchema);
+}

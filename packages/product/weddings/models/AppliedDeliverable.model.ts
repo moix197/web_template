@@ -1,7 +1,6 @@
 import { Schema, model, models, Types, type Model } from "mongoose";
-import { getNextSeqId } from "@moix197/db";
-import { DeliverableStatus, DeliverableStatusValues } from "@moix197/helpers";
-import Counter from "./Counter.model";
+import { DeliverableStatus, DeliverableStatusValues, type ProductModelTools } from "@moix197/helpers";
+import { numberItems } from "./numberItems";
 
 export interface DeliverableVersionDoc {
     version: number;
@@ -120,26 +119,8 @@ AppliedDeliverableSchema.index({ tenantId: 1, deliverableId: 1 });
 AppliedDeliverableSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 });
 AppliedDeliverableSchema.index({ tenantId: 1, assignedTo: 1 });
 
-AppliedDeliverableSchema.pre("validate", async function () {
-    try {
-        if (this.isNew && !this.seqId) {
-            this.seqId = await getNextSeqId({
-                tenantId: this.tenantId,
-                category: "applied_deliverables",
-                counterModel: Counter,
-            });
-        }
-    } catch (error) {
-        const errorMessage =
-            error instanceof Error ? error.message : "Unknown error";
-        throw new Error(
-                `Failed to generate seqId for applied deliverable: ${errorMessage}`,
-            );
-    }
-});
-
-const AppliedDeliverable: Model<AppliedDeliverableDoc> =
-    models.AppliedDeliverable ||
-    model<AppliedDeliverableDoc>("AppliedDeliverable", AppliedDeliverableSchema);
-
-export default AppliedDeliverable;
+export function appliedDeliverableModel(tools: ProductModelTools): Model<AppliedDeliverableDoc> {
+    if (models.AppliedDeliverable) return models.AppliedDeliverable;
+    numberItems(AppliedDeliverableSchema, "applied_deliverables", "applied deliverable", tools);
+    return model<AppliedDeliverableDoc>("AppliedDeliverable", AppliedDeliverableSchema);
+}

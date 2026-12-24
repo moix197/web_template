@@ -16,19 +16,13 @@ import PaymentCustomersModel from "./PaymentCustomers.model";
 import Contact from "./Contact.model";
 import Expense from "./Expense.model";
 import ExpenseTemplate from "./ExpenseTemplate.model";
-import Project from "./Project.model";
-import Task from "./Task.model";
 import Comment from "./Comment.model";
-import Wedding from "./Weddings.model";
 import Counter from "./Counter.model";
 import Membership from "./Membership.model";
-import Interest from "./Interest.model";
 import Addon from "./Addon.model";
 import AppliedAddon from "./AppliedAddon.model";
 import AppliedExpense from "./AppliedExpense.model";
 import AppliedPlan from "./AppliedPlan.model";
-import Deliverable from "./Deliverable.model";
-import AppliedDeliverable from "./AppliedDeliverable.model";
 import Notification from "./Notification.model";
 import FilterPreset from "./FilterPreset.model";
 import VerificationTokenModel from "./VerificationToken.model";
@@ -37,7 +31,6 @@ import EmailIntegration from "./EmailIntegration.model";
 import IncomingEmail from "./IncomingEmail.model";
 import AiEmailDraft from "./AiEmailDraft.model";
 import AiContext from "./AiContext.model";
-import ShootSession from "./ShootSession.model";
 import WebhookEventModel from "./WebhookEvent.model";
 import QueueJobHistory from "./QueueJobHistory.model";
 import UserActivity from "./UserActivity.model";
@@ -72,14 +65,10 @@ const handWrittenModels = {
     paymentCustomers: PaymentCustomersModel,
     contacts: Contact,
     expenses: Expense,
-    expensesTemplate: ExpenseTemplate,
-    projects: Project,
-    tasks: Task,
-    comments: Comment,
-    weddings: Wedding,
+    expensesTemplate: ExpenseTemplate,
+    comments: Comment,
     counters: Counter,
-    memberships: Membership,
-    interests: Interest,
+    memberships: Membership,
     notifications: Notification,
     addons: Addon,
     applied_addons: AppliedAddon,
@@ -87,14 +76,11 @@ const handWrittenModels = {
     applied_plans: AppliedPlan,
     filterPresets: FilterPreset,
     verificationTokens: VerificationTokenModel,
-    relationships: Relationship,
-    deliverables: Deliverable,
-    applied_deliverables: AppliedDeliverable,
+    relationships: Relationship,
     emailIntegrations: EmailIntegration,
     incomingEmails: IncomingEmail,
     aiEmailDrafts: AiEmailDraft,
-    aiContexts: AiContext,
-    shoot_sessions: ShootSession,
+    aiContexts: AiContext,
     webhookEvents: WebhookEventModel,
     queueJobHistory: QueueJobHistory,
     userActivity: UserActivity,

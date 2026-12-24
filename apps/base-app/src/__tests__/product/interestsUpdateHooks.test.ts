@@ -10,7 +10,7 @@ vi.mock("@moix197/queue/server", () => ({ QueueManager: queue }));
 
 import { runConfigActions } from "@moix197/helpers/server";
 import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
-import interests from "@/data/config/interests";
+import interests from "../../../../../packages/product/weddings/config/interests";
 
 const TENANT_ID = "64b000000000000000000001";
 const INTEREST_ID = "64b0000000000000000000f1";

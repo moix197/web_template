@@ -1,4 +1,4 @@
-import type { HomeConfig } from "@/types/configs";
+import type { HomeConfig } from "@moix197/helpers";
 
 /**
  * Dashboard home page configuration for the Weddings industry

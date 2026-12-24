@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The app's own industries, without the example app of core's tests
+vi.unmock("@moix197/product");
+vi.unmock("@moix197/product/server");
+
 // The real guard with the wedding roles: who gets past the upload route's permission check.
 
 const TENANT = "64b000000000000000000001";

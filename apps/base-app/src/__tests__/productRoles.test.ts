@@ -90,7 +90,7 @@ describe("a product role", () => {
 
 describe("startup stops on a product role", () => {
     it.each([
-        ["owner"], ["Owner"], ["member"], ["viewer"], ["user"], ["banned"], ["poweradmin"], ["videographer"],
+        ["owner"], ["Owner"], ["member"], ["viewer"], ["user"], ["banned"], ["poweradmin"],
     ])("called %s", async (key) => refuse({ key }).toThrow(/core already uses|lowercase letter/));
 
     it.each<[string, Partial<ProductRole>, RegExp]>([
@@ -155,6 +155,6 @@ it("every role name core's configs mention is one the product cannot take", asyn
     const { industryRoleRegistry } = await import("@/data/roles/registry");
     const reserved = reservedRoleNames(industryRoleRegistry);
     const mentioned = [...new Set(roleNamesIn(basicConfigs))].filter((name) => name !== "*" && !/[:.]/.test(name));
-    expect(mentioned).toEqual(expect.arrayContaining(["owner", "videographer"]));
+    expect(mentioned).toEqual(expect.arrayContaining(["owner", "admin"]));
     expect(mentioned.filter((name) => !reserved.has(name.toLowerCase()))).toEqual([]);
 });

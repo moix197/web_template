@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { translateString } from "@moix197/i18n";
-import wedding_videography_tasks from "@/data/config/wedding_videography_tasks";
+import wedding_videography_tasks from "../../../../../packages/product/weddings/config/wedding_videography_tasks";
 import { readProperty } from "@moix197/helpers/src/propertyAccess";
 
 type LocalizedText = { en: string; es: string };

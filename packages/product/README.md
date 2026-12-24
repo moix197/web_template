@@ -11,3 +11,4 @@ What goes where, and the rules: "Product folder" in the root `README.md`.
 - `./headers`: extra response headers (`headers.mjs`)
 - `theme.css`: page colours, light and dark
 - `./navigation`, `./landing` and `./faq`: used only by the app's own pages in `apps/base-app/src/app/(product)/`
+- `weddings/`: the industry of this app (its README)
