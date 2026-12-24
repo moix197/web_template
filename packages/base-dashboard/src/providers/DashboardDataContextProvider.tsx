@@ -4,6 +4,7 @@ import type {
     DashboardProps,
     ResolvedClientConfigMap,
 } from "../types/dashboard.types";
+import { readProperty } from "@moix197/helpers";
 import { DashboardDataContext } from "./dashboardDataContext";
 import { DashboardSeedContext, findSeededUserTenant, seededListsFor } from "./dashboardSeed";
 import { buildCacheKey } from "../utils/cacheKeys";
@@ -53,9 +54,11 @@ function DashboardDataContainer({
         [config],
     );
 
+    const activeSlug = readProperty(activeTenant, "slug");
     const { activeUserTenant } = useScopeManager({
         scopeKey,
         activeTenantId,
+        activeTenantSlug: typeof activeSlug === "string" ? activeSlug : undefined,
         userId,
         categoryNames,
         preserveCategories,

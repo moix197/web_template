@@ -10,6 +10,8 @@ import type { UserTenantRow } from "../types/dashboard.types";
 export type UseScopeManagerParams = {
     scopeKey: string | undefined;
     activeTenantId: string | undefined;
+    /** Slug of the workspace `activeTenantId` belongs to. */
+    activeTenantSlug?: string;
     userId: string | undefined;
     categoryNames: string[];
     preserveCategories: readonly string[];
@@ -45,6 +47,10 @@ export type UseScopeManagerParams = {
 // It is a layout effect so that it precedes every child's passive effects:
 // the requests they make for the new scope must not be abandoned with the old.
 //
+// A slug can also come back to the workspace whose id never left: a link to an
+// unknown workspace is redirected to the last one. No id change follows then to
+// make the lists on screen and the membership read again, so the cleanup does.
+//
 // Phase 4 accepted deviation carried forward: `statusManager.resetAll()` is
 // used in place of per-category `SCOPE_RESET` dispatches. It wipes the
 // internal status map in one pass, covering filtered/variant keys that
@@ -55,6 +61,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
     const {
         scopeKey,
         activeTenantId,
+        activeTenantSlug,
         userId,
         categoryNames,
         preserveCategories,
@@ -70,6 +77,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
     const activeUserTenantFetchedRef = useRef<string | null>(
         initialUserTenant ? `${userId}::${activeTenantId}` : null,
     );
+    const [membershipReads, setMembershipReads] = useState(0);
     const emittedTenantsForKeyRef = useRef<string | null>(null);
     const prevScopeKeyRef = useRef<string | undefined>(undefined);
     const prevTenantIdRef = useRef<string | undefined>(undefined);
@@ -83,7 +91,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
         [categoryNames],
     );
 
-    const { resetOnScopeChange, dataByCategory } = cacheManager;
+    const { resetOnScopeChange, dataByCategory, incrementCacheVersion } = cacheManager;
     const { clearInflight } = inflightManager;
     const { resetAll: resetStatus } = statusManager;
 
@@ -109,6 +117,10 @@ export function useScopeManager(params: UseScopeManagerParams): {
         setActiveUserTenant(null);
         activeUserTenantFetchedRef.current = null;
         resetStatus();
+        if (!tenantChanged && activeTenantId && activeTenantSlug === scopeKey) {
+            incrementCacheVersion();
+            setMembershipReads((count) => count + 1);
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         scopeKey,
@@ -118,6 +130,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
         clearInflight,
         resetOnScopeChange,
         resetStatus,
+        incrementCacheVersion,
     ]);
 
     const tenantsData = dataByCategory?.tenants;
@@ -154,7 +167,7 @@ export function useScopeManager(params: UseScopeManagerParams): {
         // setState setters and the module-scope helper are stable; deps
         // intentionally limited to the fetch inputs.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userId, activeTenantId]);
+    }, [userId, activeTenantId, membershipReads]);
 
     return { activeUserTenant };
 }

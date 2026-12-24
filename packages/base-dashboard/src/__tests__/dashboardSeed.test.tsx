@@ -59,6 +59,7 @@ function Dashboard({ seed, children, slug = "acme", ...ids }: {
     children: ReactNode;
     slug?: string;
     activeTenantId?: string;
+    activeTenant?: { _id: string; slug: string };
     userId?: string;
 }) {
     return (
@@ -141,6 +142,29 @@ describe("DashboardDataContainer with lists the server already read", () => {
             expect(result.current.getCachedData("projects")).toBeNull();
             expect(result.current.getCachedData("tasks", { status: "todo" })).toBeNull();
         }
+    });
+
+    // Regression: the slug of an unknown workspace is replaced by the last one's before any tenant id changes.
+    it("reads the membership and the lists on screen again after a detour to an unknown workspace", async () => {
+        const seed = makeSeed();
+        const member = { _id: "m1", role: "owner", ...MEMBER };
+        vi.mocked(getCall).mockResolvedValue({ result: { value: [member], allowed: true } });
+        const where = { slug: "acme" };
+        const { result, rerender } = renderHook(
+            () => {
+                const [rows, setRows] = useState<DashboardItem[] | null>(null);
+                useDashboardData("userTenants", setRows, false, MEMBER);
+                return { rows, ctx: useCtx(), phase: useCategoryStatus("userTenants", MEMBER).phase };
+            },
+            { wrapper: ({ children }) => <Dashboard seed={seed} activeTenant={{ _id: "t1", slug: "acme" }} {...where}>{children}</Dashboard> },
+        );
+        for (const slug of ["nowhere", "acme"]) {
+            where.slug = slug;
+            await act(async () => rerender());
+        }
+        expect(result.current.phase).toBe("success");
+        expect(result.current.rows).toEqual([member]);
+        expect(result.current.ctx.activeUserTenant).toEqual(member);
     });
 
     it("applies live updates to them", async () => {
