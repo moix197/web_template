@@ -986,6 +986,26 @@ const comments = {
 };
 
 // ---------------------------------------------------------------------------
+// Namespace: dailySummary — the daily email of unread notifications
+// All use interpolate(): {{appName}}, {{count}}, {{userName}}
+// ---------------------------------------------------------------------------
+const dailySummary = {
+    subjectOne:   { en: "{{appName}}: you have 1 unread notification",             es: "{{appName}}: tienes 1 notificación sin leer" },
+    subjectMany:  { en: "{{appName}}: you have {{count}} unread notifications",    es: "{{appName}}: tienes {{count}} notificaciones sin leer" },
+    title:        { en: "Your daily summary",                                      es: "Tu resumen diario" },
+    greetingOne:  { en: "Hi {{userName}}, you have 1 unread notification.",        es: "Hola {{userName}}, tienes 1 notificación sin leer." },
+    greetingMany: { en: "Hi {{userName}}, you have {{count}} unread notifications.", es: "Hola {{userName}}, tienes {{count}} notificaciones sin leer." },
+    view:         { en: "View",                                                    es: "Ver" },
+    moreOne:      { en: "+ 1 more notification",                                   es: "+ 1 notificación más" },
+    moreMany:     { en: "+ {{count}} more notifications",                          es: "+ {{count}} notificaciones más" },
+    open:         { en: "Open {{appName}}",                                        es: "Abrir {{appName}}" },
+    reason:       {
+        en: "You receive this email, at most once a day, when you have unread notifications in {{appName}}.",
+        es: "Recibes este correo, como máximo una vez al día, cuando tienes notificaciones sin leer en {{appName}}.",
+    },
+};
+
+// ---------------------------------------------------------------------------
 // Build the exported object
 // ---------------------------------------------------------------------------
 
@@ -1020,6 +1040,8 @@ type UiStrings = {
     errors: typeof errors;
     /** Server-side API success response messages (used by serverT in route handlers) */
     success: typeof success;
+    /** The daily email of unread notifications */
+    dailySummary: typeof dailySummary;
 
     // Flat aliases — all 28 original top-level keys kept for backward compat
     save: LocaleValue;
@@ -1076,6 +1098,7 @@ export const uiStrings: UiStrings = {
     comments,
     errors,
     success,
+    dailySummary,
 
     // Flat aliases — point to the same objects as their namespaced equivalents
     // so reference equality holds for consumers: uiStrings.save === uiStrings.common.save

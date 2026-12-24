@@ -21,6 +21,7 @@ const EXPECTED_NAMESPACES = [
     "quickMenu",
     "files",
     "success",
+    "dailySummary",
 ] as const;
 
 // ---------------------------------------------------------------------------

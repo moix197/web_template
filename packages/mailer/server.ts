@@ -20,4 +20,5 @@ export * from "./src/sendEmails";
 export * from "./src/queueAdapter";
 export * from "./src/workers/emailWorker";
 export * from "./src/workers/scheduledJobWorker";
+export * from "./src/helpers/notificationDigest";
 export * from "./src/emailTemplates";

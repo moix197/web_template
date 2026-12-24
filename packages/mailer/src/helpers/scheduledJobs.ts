@@ -1,9 +1,11 @@
 // Scheduled Job Helpers
-// Business logic for global recurring jobs
+// Business logic for global recurring jobs. The daily summary of unread
+// notifications has its own folder: ./notificationDigest
 
 import { getMailConfig } from "../config";
 import { sendCustomEmail } from "../mailer";
 import { processInBatchesWithProgress } from "@moix197/helpers";
+import type { ForwardedModels } from "@moix197/helpers";
 import { logger } from "@moix197/observability/server";
 import { resolveTenantLanguage } from "@moix197/i18n/server";
 import { translateString } from "@moix197/i18n";
@@ -14,17 +16,17 @@ import { escapeHtml } from "@moix197/helpers/src/escapeHtml";
  */
 export interface ScheduledJobDependencies {
     getDataFromDb: <TDoc>(query: ScheduledJobQuery) => Promise<TDoc[] | null>;
-    models: Record<string, unknown>;
+    models: ForwardedModels;
     systemTenantId: string;
 }
 
 /** System-wide sweep query issued by the digest jobs. */
 export interface ScheduledJobQuery {
     category: string;
-    models: Record<string, unknown>;
+    models: ForwardedModels;
     tenantId: null;
     unbounded: boolean;
-    generalFilters: Record<string, unknown>;
+    data: Record<string, unknown>; // the filter
     populate: Array<{ path: string }>;
 }
 
@@ -38,15 +40,6 @@ interface DigestTenant {
 interface DigestUser {
     _id?: { toString(): string };
     display?: { name?: string; email?: string };
-}
-
-interface DigestNotification {
-    recipientId?: DigestUser;
-    tenantId?: DigestTenant;
-    type?: string;
-    title?: string;
-    message?: string;
-    relatedItem?: { category?: string; itemId?: unknown };
 }
 
 interface DigestTask {
@@ -72,49 +65,6 @@ function numberOr(value: unknown, fallback: number): number {
 // ---------------------------------------------------------------------------
 // Pure content builders — exported for unit-testing without DB or mailer calls
 // ---------------------------------------------------------------------------
-
-/**
- * Returns the {en, es} translatable content strings for the notification digest
- * email. Plural forms are resolved at build-time from `count`.
- *
- * NOTE: The tenantId populate at the query site uses `{ path: "tenantId" }` with
- * no `select` projection, so `tenantId.language` is always available on the
- * populated document. If a future change adds a `select` projection to that
- * populate call, this assumption breaks and locale will silently fall back to "en".
- */
-export function buildNotificationDigestContent(userName: string, count: number) {
-    const plural = count > 1;
-    return {
-        subject: {
-            en: `You have ${count} unread notification${plural ? "s" : ""}`,
-            es: `Tienes ${count} ${plural ? "notificaciones" : "notificación"} sin leer`,
-        },
-        greeting: {
-            en: `Hi ${userName}, you have ${count} unread notification${plural ? "s" : ""}`,
-            es: `Hola ${userName}, tienes ${count} ${plural ? "notificaciones" : "notificación"} sin leer`,
-        },
-        digestTitle: {
-            en: "📬 Your Daily Digest",
-            es: "📬 Tu Resumen Diario",
-        },
-        viewLabel: {
-            en: "View",
-            es: "Ver",
-        },
-        viewAllLabel: {
-            en: "View All Notifications",
-            es: "Ver Todas las Notificaciones",
-        },
-        moreLabel: (remaining: number): { en: string; es: string } => ({
-            en: `+ ${remaining} more notification${remaining > 1 ? "s" : ""}`,
-            es: `+ ${remaining} ${remaining > 1 ? "notificaciones" : "notificación"} más`,
-        }),
-        footerNote: {
-            en: "You're receiving this because you have unread notifications. To manage notification preferences, visit your account settings.",
-            es: "Recibes esto porque tienes notificaciones sin leer. Para gestionar tus preferencias, visita la configuración de tu cuenta.",
-        },
-    };
-}
 
 /**
  * Returns the {en, es} translatable content strings for the tasks digest email.
@@ -172,172 +122,11 @@ export function buildTasksDigestContent(userName: string, count: number) {
 }
 
 /**
- * Send daily notification digest to users with unread notifications
- *
- * Process:
- * 1. Query notifications table for unread notifications
- * 2. Group by recipientId (user)
- * 3. For each user with unread notifications:
- *    - Fetch user details
- *    - Generate email digest HTML
- *    - Send email
- *
- * @param deps - Database and model dependencies
- * @param jobData - Optional job configuration (minNotifications threshold)
- * @returns Result with count of emails sent
- */
-export async function sendDailyNotificationDigest(
-    deps: ScheduledJobDependencies,
-    jobData?: DigestJobData
-): Promise<{ success: boolean; emailsSent: number; emailsFailed: number; duration: number; message: string }> {
-    const { getDataFromDb, models } = deps;
-    const minNotifications = numberOr(jobData?.minNotifications, 1);
-
-    try {
-        logger.info("[ScheduledJobs] Starting daily notification digest job...");
-
-        // Step 1: Get all unread notifications
-        // NOTE: { path: "tenantId" } has no `select` projection — full tenant doc is
-        // fetched, so tenantId.language is always present for locale resolution.
-        const unreadNotifications = await getDataFromDb<DigestNotification>({
-            category: "notifications",
-            models,
-            tenantId: null, // System-wide query (across all tenants)
-            unbounded: true, // cron sweep: must see every row, not DB_MAX_QUERY_LIMIT
-            generalFilters: {
-                read: false,
-            },
-            populate: [
-                { path: "recipientId" }, // Populate user details
-                { path: "tenantId" }, // Populate tenant for link generation
-            ],
-        });
-
-        if (!unreadNotifications || unreadNotifications.length === 0) {
-            logger.info("[ScheduledJobs] No unread notifications found, skipping digest");
-            return {
-                success: true,
-                emailsSent: 0,
-                emailsFailed: 0,
-                duration: 0,
-                message: "No unread notifications",
-            };
-        }
-
-        logger.info("[ScheduledJobs] Found unread notifications", { count: unreadNotifications.length });
-
-        // Step 2: Group notifications by user (recipientId)
-        const notificationsByUser = new Map<string, NonEmptyArray<DigestNotification>>();
-
-        for (const notification of unreadNotifications) {
-            const userId = notification.recipientId?._id?.toString();
-            if (!userId) continue; // Skip if recipient not found
-
-            const userNotifications = notificationsByUser.get(userId);
-            if (userNotifications) userNotifications.push(notification);
-            else notificationsByUser.set(userId, [notification]);
-        }
-
-        logger.info("[ScheduledJobs] Grouped notifications by user", { userCount: notificationsByUser.size });
-
-        // Step 3: Prepare users for batch processing
-        const usersToEmail: Array<{
-            userId: string;
-            user: DigestUser;
-            email: string;
-            notifications: NonEmptyArray<DigestNotification>;
-        }> = [];
-
-        for (const [userId, notifications] of notificationsByUser.entries()) {
-            // Skip if below threshold
-            if (notifications.length < minNotifications) {
-                logger.debug("[ScheduledJobs] User below notification threshold, skipping", {
-                    notificationCount: notifications.length,
-                    threshold: minNotifications,
-                });
-                continue;
-            }
-
-            const user = notifications[0].recipientId; // UserTenant already populated
-
-            const email = user?.display?.email;
-            if (!user || !email) {
-                logger.warn("[ScheduledJobs] User has no email in display field, skipping");
-                continue;
-            }
-
-            usersToEmail.push({ userId, user, email, notifications });
-        }
-
-        logger.info("[ScheduledJobs] Preparing to send digest emails", { emailCount: usersToEmail.length });
-
-        // Step 4: Send emails in parallel batches (50 at a time)
-        const { results, summary } = await processInBatchesWithProgress(
-            usersToEmail,
-            async (userInfo) => {
-                const { user, email, notifications } = userInfo;
-
-                // Resolve locale from the already-populated tenant doc — no extra DB fetch.
-                // resolveTenantLanguage falls back to "en" if tenant.language is missing.
-                const tenant = notifications[0].tenantId;
-                const locale = resolveTenantLanguage(tenant);
-
-                const userName = user.display?.name || user.display?.email?.split("@")[0];
-                const content = buildNotificationDigestContent(escapeHtml(userName), notifications.length);
-
-                // Generate digest email HTML
-                const emailHtml = generateNotificationDigestEmail(user, notifications, locale);
-
-                // Send email — subject resolved to plain string before the mailer call
-                const result = await sendCustomEmail({
-                    to: email,
-                    subject: translateString(content.subject, locale),
-                    html: emailHtml,
-                });
-
-                logger.info("[ScheduledJobs] Sent digest email", {
-                    to: "[REDACTED]",
-                    notificationCount: notifications.length,
-                });
-
-                return result;
-            },
-            {
-                batchSize: 50, // Process 50 emails concurrently
-                onProgress: (current, total) => {
-                    if (current % 50 === 0 || current === total) {
-                        logger.debug("[ScheduledJobs] Digest progress", {
-                            current,
-                            total,
-                            percent: Math.round((current / total) * 100),
-                        });
-                    }
-                },
-            }
-        );
-
-        logger.info("[ScheduledJobs] Notification digest job completed", {
-            durationMs: summary.duration,
-            total: summary.total,
-            successful: summary.successful,
-            failed: summary.failed,
-        });
-
-        return {
-            success: true,
-            emailsSent: summary.successful,
-            emailsFailed: summary.failed,
-            duration: summary.duration,
-            message: `Sent ${summary.successful} digest emails (${summary.failed} failed)`,
-        };
-    } catch (error) {
-        logger.error("[ScheduledJobs] Notification digest job failed", { error: String(error) });
-        throw error;
-    }
-}
-
-/**
  * Send daily tasks digest to users with unassigned or upcoming tasks
+ *
+ * NOT READY TO SCHEDULE: nothing stops the same email from going out twice, or
+ * to someone who is banned or left the workspace, and every task is loaded at
+ * once. `./notificationDigest` shows how the notifications summary does it.
  *
  * Process:
  * 1. Query tasks where user is assignee or team member
@@ -371,7 +160,7 @@ export async function sendDailyTasksDigest(
             models,
             tenantId: null, // System-wide query
             unbounded: true, // cron sweep: must see every row, not DB_MAX_QUERY_LIMIT
-            generalFilters: {
+            data: {
                 $or: [
                     {
                         // Tasks due soon
@@ -509,106 +298,6 @@ export async function sendDailyTasksDigest(
         logger.error("[ScheduledJobs] Tasks digest job failed", { error: String(error) });
         throw error;
     }
-}
-
-/**
- * Generate HTML email for notification digest
- *
- * @param user - User object with name and email
- * @param notifications - Array of unread notifications
- * @param locale - Resolved locale for this recipient's tenant
- * @returns HTML string
- */
-function generateNotificationDigestEmail(
-    user: DigestUser,
-    notifications: DigestNotification[],
-    locale: string
-): string {
-    const userName = user.display?.name || user.display?.email?.split("@")[0];
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-    const content = buildNotificationDigestContent(escapeHtml(userName), notifications.length);
-
-    // Build notification list HTML
-    const notificationListHtml = notifications
-        .slice(0, 10) // Limit to 10 most recent
-        .map((notif) => {
-            const tenantSlug = notif.tenantId?.slug || "dashboard";
-            const linkHtml = notif.relatedItem?.category
-                ? `
-                <a href="${baseUrl}/dashboard/${escapeHtml(tenantSlug)}/${escapeHtml(notif.relatedItem.category)}/${escapeHtml(notif.relatedItem.itemId)}"
-                   style="color: ${getMailConfig().accentColor}; text-decoration: none; font-weight: 500;">
-                    ${translateString(content.viewLabel, locale)} &rarr;
-                </a>
-            `
-                : "";
-
-            const typeColor: Record<string, string> = {
-                success: "#10b981",
-                error: "#ef4444",
-                warning: "#f59e0b",
-                info: "#3b82f6",
-            };
-            const selectedTypeColor = typeColor[notif.type ?? ""] || "#3b82f6";
-
-            return `
-                <div style="padding: 12px; border-left: 3px solid ${selectedTypeColor}; background: #f9fafb; margin-bottom: 8px;">
-                    <div style="font-weight: 600; color: #111827; margin-bottom: 4px;">
-                        ${escapeHtml(notif.title || "Notification")}
-                    </div>
-                    <div style="color: #6b7280; font-size: 14px; margin-bottom: 8px;">
-                        ${escapeHtml(notif.message || "")}
-                    </div>
-                    ${linkHtml}
-                </div>
-            `;
-        })
-        .join("");
-
-    const remainingCount = notifications.length - 10;
-    const remainingHtml =
-        remainingCount > 0
-            ? `
-        <div style="color: #6b7280; font-size: 14px; margin-top: 12px;">
-            ${translateString(content.moreLabel(remainingCount), locale)}
-        </div>
-    `
-            : "";
-
-    return `
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        </head>
-        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; margin: 0; padding: 0; background-color: #f3f4f6;">
-            <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
-                <div style="background: white; border-radius: 8px; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-                    <h1 style="color: #111827; font-size: 24px; margin: 0 0 8px 0;">
-                        ${translateString(content.digestTitle, locale)}
-                    </h1>
-                    <p style="color: #6b7280; margin: 0 0 24px 0;">
-                        ${translateString(content.greeting, locale)}
-                    </p>
-
-                    ${notificationListHtml}
-                    ${remainingHtml}
-
-                    <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid #e5e7eb;">
-                        <a href="${baseUrl}/dashboard"
-                           style="display: inline-block; background: ${getMailConfig().accentColor}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: 600;">
-                            ${translateString(content.viewAllLabel, locale)}
-                        </a>
-                    </div>
-
-                    <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
-                        ${translateString(content.footerNote, locale)}
-                    </p>
-                </div>
-            </div>
-        </body>
-        </html>
-    `;
 }
 
 /**
