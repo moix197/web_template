@@ -208,7 +208,7 @@ jobs:
             QUEUE_SUBSCRIPTION_CRON=*/15 * * * *
 
             # Scheduled Jobs
-            ENABLE_NOTIFICATION_DIGEST=true
+            ENABLE_NOTIFICATION_DIGEST=${{ vars.ENABLE_NOTIFICATION_DIGEST || 'true' }}
             SCHEDULED_JOBS_NOTIFICATION_DIGEST_CRON=*/15 9-11 * * *
 
             # Docker

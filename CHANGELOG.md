@@ -8,8 +8,8 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 
 ### New
 
-- **Everybody sees their own notifications.** The bell now works for every role, not only for the owner: each person reads their own notifications and marks them as read. Nobody reads or changes another person's, and no role can create one. It counts for the standard roles and for every role an app wrote itself, also in a role set; there is nothing to add to a role. A role without any right stays without. Only the owner, and a role that lists `notifications:delete`, can still delete their own; the others do not see that button.
-- **The daily summary email reaches these people too**, because it goes to everyone who may read notifications: members, viewers and the app's own roles, when they have unread ones. The first one looks back 24 hours. Each person can switch it off in their settings or with the link in the email.
+- **Everybody sees their own notifications.** The bell now works for every role, not only for the owner: each person reads their own notifications and marks them as read. Nobody reads or changes another person's, and no role can create one. It counts for the standard roles and for every role an app wrote itself, also in a role set; there is nothing to add to a role. A role without any right stays without. Only the owner, and a role that has `notifications:delete` (also through `notifications:*` or an inherited role), can still delete their own; the others do not see that button.
+- **The daily summary email reaches these people too**, because it goes to everyone who may read notifications: members, viewers and the app's own roles, when they have unread ones. The first one can cover up to the last 7 days (24 hours if the app never sent a summary before). Each person can switch it off in their settings or with the link in the email.
 
 ### Repaired
 
@@ -18,15 +18,15 @@ An entry has the heading `## 1.2.3 (date)` and says what is new, then, where the
 
 ### Updated
 
-- `cron-parser` 5.11 and `fitty` 2.4.3. A schedule with a day like `15W` now stops with an error; it was read as the 15th before.
+- `cron-parser` 5.11 and `fitty` 2.4.3. Schedules work as before.
 - The GitHub actions behind the checks and both deploy workflows: `checkout` 7, `setup-node` 7, `docker/login-action` 4, `docker/metadata-action` 6, `appleboy/ssh-action` 1.2.
 
 **Check in your app**
 
 - **Do you deploy with these workflows?** Deploy to staging first and look at the log. The actions need a GitHub runner of version 2.327.1 or newer (GitHub's own are; one you host yourself may not be), and the deploy step now downloads its ssh program from GitHub.
-- **Should the daily summary not go to members, viewers or your own roles?** `ENABLE_NOTIFICATION_DIGEST=false` switches it off for everybody. There is no switch per role.
+- **Should the daily summary not go to members, viewers or your own roles?** `ENABLE_NOTIFICATION_DIGEST=false` switches it off for everybody. There is no switch per role. If you deploy with the workflows, set it as a variable of the GitHub repository: they write it on the server at every deploy, and until now always as `true`.
 - **Do your notifications say something a member may not know?** They were stored for that person before, but the bell did not show them. Look at whom your `sendNotification` hooks name as `recipients`.
-- **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays. To mark as read it needs `read` and `readAt` under `update`.
+- **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays in the app, but the summary email always shows title and message. To mark as read it needs `read` and `readAt` under `update`.
 - The list in `__tests__/product/` of what each role can read gains `notifications` for every role that did not have it. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`. A test of your own that expects a role to be refused its notifications has to change too.
 
 ## 1.1.0 (24 December 2026)
