@@ -29,6 +29,8 @@ const RUN_BUDGET_MS = 20_000;
 const MAX_PROVIDER_ERRORS = 3;
 const FIRST_RECHECK_MS = 15 * 60 * 1000;
 const MAX_RECHECK_MS = 24 * 60 * 60 * 1000;
+/** A waiting customer does not wait for the next check of the job, only for this. */
+const MIN_RECHECK_MS = 60 * 1000;
 /** Providers with one-time payments, whose orders can be looked up. */
 const PROVIDERS: readonly PaymentProviderName[] = ["paypal"];
 
@@ -65,6 +67,14 @@ export interface UnfinishedPaymentsScope {
 
 const isDue = (now: Date) => ({ $not: { $gt: now } });
 
+/** From check number `count` to the next one. */
+const waitAfter = (count: number) => Math.min(FIRST_RECHECK_MS * 2 ** Math.min(count - 1, 10), MAX_RECHECK_MS);
+
+function wasJustChecked(recheck: Recheck | null | undefined, now: Date): boolean {
+    if (!recheck) return false;
+    return now.getTime() - (toDate(recheck.nextAt).getTime() - waitAfter(recheck.count)) < MIN_RECHECK_MS;
+}
+
 async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date, only?: UnfinishedPaymentsScope): Promise<Unfinished[]> {
     const invoices = await deps.getDataFromDb<InvoiceDoc>({
         category: "invoices",
@@ -72,8 +82,7 @@ async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date, on
             // `$exists` is the partial index's filter, so the planner can use it.
             "captureClaim.claimedAt": { $exists: true, $lte: new Date(now.getTime() - CAPTURE_IN_FLIGHT_MS) },
             "captureClaim.provider": { $in: PROVIDERS },
-            "captureClaim.recheck.nextAt": isDue(now),
-            ...(only ? { tenantId: only.tenantId, _id: only.invoiceId } : {}),
+            ...(only ? { tenantId: only.tenantId, _id: only.invoiceId } : { "captureClaim.recheck.nextAt": isDue(now) }),
         },
         sort: { "captureClaim.claimedAt": 1 },
         limit: UNFINISHED_PAYMENTS_BATCH,
@@ -96,7 +105,7 @@ async function findAbandonedCaptures(deps: UnfinishedPaymentsDeps, now: Date, on
 async function findPendingPayments(deps: UnfinishedPaymentsDeps, now: Date, only?: UnfinishedPaymentsScope): Promise<Unfinished[]> {
     const payments = await deps.getDataFromDb<TransactionDoc>({
         category: "transactions",
-        data: { status: "pending", provider: { $in: PROVIDERS }, "recheck.nextAt": isDue(now), ...only },
+        data: { status: "pending", provider: { $in: PROVIDERS }, ...(only ?? { "recheck.nextAt": isDue(now) }) },
         sort: { "recheck.nextAt": 1 },
         limit: UNFINISHED_PAYMENTS_BATCH,
         models: deps.models,
@@ -112,13 +121,14 @@ async function findPendingPayments(deps: UnfinishedPaymentsDeps, now: Date, only
 
 /** Moves the date of the next check; false when another run was first or the payment got its end meanwhile. */
 async function reserve({ tenantId, recheck, record }: Unfinished, now: Date, deps: UnfinishedPaymentsDeps): Promise<boolean> {
-    const count = recheck?.count ?? 0;
-    const wait = Math.min(FIRST_RECHECK_MS * 2 ** Math.min(count, 10), MAX_RECHECK_MS);
+    // A check before its date does not make the job's pauses longer.
+    const isEarly = recheck && toDate(recheck.nextAt).getTime() > now.getTime();
+    const count = isEarly ? recheck.count : (recheck?.count ?? 0) + 1;
     const write = await deps.updateItemFromDb({
         category: record.category,
         id: record.id,
         data: {},
-        customUpdateField: { $set: { [record.field]: { count: count + 1, nextAt: new Date(now.getTime() + wait) } } },
+        customUpdateField: { $set: { [record.field]: { count, nextAt: new Date(now.getTime() + waitAfter(count)) } } },
         filterValues: { ...record.filter, tenantId, [`${record.field}.nextAt`]: recheck ? toDate(recheck.nextAt) : null },
         models: deps.models,
     });
@@ -144,9 +154,11 @@ async function checkPayment(item: Unfinished, order: CaptureOrder, deps: Unfinis
         await releaseClaim(target, { token: claimToken }, deps);
     };
     if (!capture) {
-        // A pending payment was captured, so for it this only means the wrong account was asked.
+        // A pending payment was captured, so for it this only means the wrong account was asked. So it may for a
+        // claim of version 1.0.0, which does not name its app; the payer's next attempt decides about that one.
+        if (!claimToken || !order.providerApp) return "open";
         await release();
-        return claimToken ? "released" : "open";
+        return "released";
     }
     if (!claimToken && capture.status === "pending") return "open";
 
@@ -179,9 +191,11 @@ export async function checkUnfinishedPayments(
     for (const item of [...(await findAbandonedCaptures(deps, now, only)), ...(await findPendingPayments(deps, now, only))]) {
         if (Date.now() - started > RUN_BUDGET_MS || result.failed >= MAX_PROVIDER_ERRORS) break;
         const { order } = item;
-        if (order && restingAccounts.has(order.merchantAccountId)) continue;
+        if (only && wasJustChecked(item.recheck, now)) continue;
         try {
             if (!(await reserve(item, now, deps))) continue;
+            // Reserved all the same: those of a broken account must not stay first in line.
+            if (order && restingAccounts.has(order.merchantAccountId)) continue;
             result.checked += 1;
             if (!order) throw new Error("The payment names no order");
             const outcome = await checkPayment(item, order, deps);

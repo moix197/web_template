@@ -94,8 +94,8 @@ export async function processPaymentWebhook(
         throw new Error("Invoice not found or not accessible");
     }
 
-    // 2. Idempotent transaction upsert
-    const { transaction, isNewTransaction } = await upsertPaymentTransaction(
+    // 2. Idempotent transaction insert; an existing one is updated in step 5
+    const { transaction, isNewTransaction } = await findOrInsertPaymentTransaction(
         params,
         invoice,
         deps
@@ -130,7 +130,10 @@ export async function processPaymentWebhook(
         });
     }
 
-    // 5. The provider order was captured AND covered the invoice: close its
+    // 5. Last: a crash before it leaves the transaction as it was (`pending`), so it is looked up again.
+    if (!isNewTransaction) await updatePaymentTransaction(transaction, params, updateItemFromDb);
+
+    // 6. The provider order was captured AND covered the invoice: close its
     //    pending CheckoutSessions. A short/mismatched capture leaves them open.
     //    A declined capture used its order up: the next checkout makes a new one.
     if (status === "paid" && paymentSufficient) {
@@ -182,13 +185,13 @@ function transactionStatusesKept(incoming: PaymentStatus): PaymentStatus[] {
     return incoming === "paid" ? ["refunded"] : ["paid", "refunded"];
 }
 
-async function upsertPaymentTransaction(
+async function findOrInsertPaymentTransaction(
     params: ProcessPaymentWebhookParams,
     invoice: InvoiceDoc,
-    deps: { getDataFromDb: GetDataFromDb; addItemToDb: AddItemToDb; updateItemFromDb: UpdateItemFromDb }
+    deps: { getDataFromDb: GetDataFromDb; addItemToDb: AddItemToDb }
 ): Promise<{ transaction: TransactionDoc; isNewTransaction: boolean }> {
     const { tenantId, captureId, amount, currency, status, provider, models } = params;
-    const { getDataFromDb, addItemToDb, updateItemFromDb } = deps;
+    const { getDataFromDb, addItemToDb } = deps;
 
     const findExisting = async () =>
         (await getDataFromDb<TransactionDoc>({
@@ -227,17 +230,25 @@ async function upsertPaymentTransaction(
         }
     }
 
+    return { transaction, isNewTransaction: false };
+}
+
+/** What the provider says now, unless it would undo something final. */
+async function updatePaymentTransaction(
+    transaction: TransactionDoc,
+    { tenantId, status, amount, currency, meta, models }: ProcessPaymentWebhookParams,
+    updateItemFromDb: UpdateItemFromDb
+): Promise<void> {
     const kept = transactionStatusesKept(status);
-    if (transaction.status && kept.includes(transaction.status)) return { transaction, isNewTransaction: false };
+    if (transaction.status && kept.includes(transaction.status)) return;
     assertWriteMatched(await updateItemFromDb({
         category: "transactions",
         id: transaction._id.toString(),
-        data: { status, amount, currency, meta: params.meta },
+        data: { status, amount, currency, meta },
         // Refunded in between: nothing matches, and the provider's retry finds it refunded.
         filterValues: { tenantId, status: { $nin: kept } },
         models,
     }), "transaction");
-    return { transaction, isNewTransaction: false };
 }
 
 async function closePendingInvoiceCheckoutSessions(

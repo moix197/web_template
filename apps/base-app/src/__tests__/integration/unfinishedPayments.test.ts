@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import mongoose, { type Types } from "mongoose";
 import { addItemToDb, getDataFromDb, updateItemFromDb } from "@moix197/db/server";
 import { clearCollections, setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
-import { checkUnfinishedPayments, providerRegistry, type CaptureResponse, type PaymentProvider } from "@moix197/payments/server";
+import { checkUnfinishedPayments, providerAppOf, providerRegistry, type CaptureResponse, type PaymentProvider } from "@moix197/payments/server";
 import Invoice from "@/data/models/Invoice.model";
 import Transactions from "@/data/models/Transactions.model";
 import { basicModels } from "@/data/models/models";
@@ -46,10 +46,12 @@ const addInvoice = ({ tenantId }: Workspace, fields: Record<string, unknown> = {
 
 const known = (status: CaptureResponse["status"], orderId: string): CaptureResponse => ({ captureId: `CAP-${orderId}`, status, amount: 57, currency: "USD" });
 
+const appOf = ({ app, accountId, tenantId }: Workspace) => providerAppOf({ _id: accountId, tenantId, provider: "paypal", credentials: { pp_client_id: app } });
+
 /** An invoice whose capture of `orderId` died `age` ago; `end`: what PayPal says (null: never captured). */
 async function addDeadCapture(ws: Workspace, orderId: string, end: CaptureResponse["status"] | null, age = 10 * MINUTE, status = "pending") {
     orders.set(orderId, { app: ws.app, capture: end && known(end, orderId) });
-    const claim = { token: `t-${orderId}`, claimedAt: new Date(Date.now() - age), orderId, provider: "paypal", merchantAccountId: ws.accountId };
+    const claim = { token: `t-${orderId}`, claimedAt: new Date(Date.now() - age), orderId, provider: "paypal", merchantAccountId: ws.accountId, providerApp: appOf(ws) };
     return (await addInvoice(ws, { captureClaim: claim, status }))._id;
 }
 
@@ -116,6 +118,13 @@ describe("a capture that was started and never answered", () => {
         expect(await Transactions.countDocuments()).toBe(0);
     });
 
+    it("one of version 1.0.0, which does not name its PayPal app: \"no capture\" may come from another app, so it is kept", async () => {
+        const id = await addDeadCapture(await addWorkspace(), "A", null);
+        await Invoice.updateOne({ _id: id }, { $unset: { "captureClaim.providerApp": "" } });
+        expect(await run()).toMatchObject({ released: 0 });
+        expect((await invoice(id))?.captureClaim?.token).toBe("t-A");
+    });
+
     it("one that may still be running is left alone", async () => {
         const id = await addDeadCapture(await addWorkspace(), "A", "paid", MINUTE);
         await run();
@@ -147,6 +156,24 @@ describe("a payment that was pending", () => {
         await addPending(ws, _id, "C", "failed");
         await run();
         expect([(await payment("A"))?.status, (await payment("B"))?.status, (await payment("C"))?.status]).toEqual(["failed", "paid", "failed"]);
+        expect(await invoice(_id)).toMatchObject({ status: "paid" });
+    });
+
+    it("the app stops between the two records: the next run finishes it", async () => {
+        const ws = await addWorkspace();
+        const { _id } = await addInvoice(ws);
+        await addPending(ws, _id, "A", "paid");
+        for (let at = 2; at <= 4; at += 1) {
+            let writes = 0;
+            const stopping: typeof updateItemFromDb = async (args) => {
+                writes += 1;
+                if (writes >= at) throw new Error("the app stopped");
+                return updateItemFromDb(args);
+            };
+            await checkUnfinishedPayments({ getDataFromDb, addItemToDb, updateItemFromDb: stopping, models: basicModels }, later(at * DAY));
+        }
+        await run(later(10 * DAY));
+        expect(await payment("A")).toMatchObject({ status: "paid" });
         expect(await invoice(_id)).toMatchObject({ status: "paid" });
     });
 
@@ -191,6 +218,16 @@ describe("a payment that was pending", () => {
 });
 
 describe("light and safe", () => {
+    it("a broken account with many payments does not hold up the others", async () => {
+        const [broken, fine] = [await addWorkspace("broken"), await addWorkspace()];
+        failFor = (app) => app === "broken";
+        for (let i = 0; i < 25; i += 1) await addDeadCapture(broken, `X${i}`, "paid", DAY);
+        const id = await addDeadCapture(fine, "A", "paid");
+        await run();
+        await run(later(MINUTE));
+        expect(await invoice(id)).toMatchObject({ status: "paid" });
+    });
+
     it("nothing unfinished: two indexed reads, no write and no call", async () => {
         const ws = await addWorkspace();
         await addInvoice(ws);
