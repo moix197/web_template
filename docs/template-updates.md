@@ -57,6 +57,8 @@ Never move or delete a pushed tag: apps have already merged it. A mistake gets a
 
 **A major version that has to change the example in the product folder** (for example a library jump) makes "Template Boundary" red in the template until the tag exists. That is the only good reason to merge over it. Apps keep their own copy, so the changelog must say what to change there.
 
+**A change of what the standard roles may do** has the same effect in any version: `apps/base-app/src/__tests__/product/__snapshots__/` lists what each role of the example can read, so the template has to accept that one snapshot. Only the snapshot may differ, nothing else in the app's places. "Template Boundary" names it until the new tag exists. Apps on the standard roles accept the same change in their own copy; the changelog says so.
+
 ## How an update reaches an app
 
 `.github/workflows/template-update-check.yml` looks for a new version every morning; "Run workflow" in the Actions tab, on the default branch, looks right away. When there is one, `template-update.yml` merges it on the branch `template-update/<version>` and opens a pull request. It shows the changelog, new settings, migrations, changed workflow files and your recorded edits that the version also changed.
