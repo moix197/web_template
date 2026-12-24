@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
+import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { isMembershipSourceDocument } from "@moix197/helpers/src/membershipOperations";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
@@ -69,9 +70,9 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   const activeTenantConfigs = getConfigByCategory(
     userTenant?.tenantId?.industry || null,
   );
-  const cfgForCat = activeTenantConfigs[body.category];
+  const cfgForCat = requireCategoryConfig(activeTenantConfigs, body.category);
 
-  if (!cfgForCat?.allowCreateInBulk) {
+  if (!cfgForCat.allowCreateInBulk) {
     throw new UserFacingError({ key: "errors.bulkCreateNotEnabled", args: { category: body.category }, statusCode: 400 });
   }
 

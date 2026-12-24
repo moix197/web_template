@@ -764,6 +764,8 @@ const errors = {
     bulkUpdateTooManyIds:   { en: "Invalid request: at most {{max}} ids per bulk update",        es: "Solicitud inválida: como máximo {{max}} ids por actualización masiva" },
     /** Thrown when the category query parameter is not in the allowed system-category list */
     invalidCategory:        { en: "Invalid category provided",                                   es: "Categoría proporcionada no válida" },
+    /** Thrown when a write names a category the workspace does not have; the same words whether or not it exists elsewhere */
+    categoryNotFound:       { en: "Category not found",                                          es: "Categoría no encontrada" },
     /** Thrown when the userTenant membership is inactive in the selected workspace */
     userNotActiveInWorkspace: { en: "The user is not currently active in the selected workspace", es: "El usuario no está activo en el espacio de trabajo seleccionado" },
     /** Thrown when the tenantId query parameter is missing from getUserTenantForSocket */
@@ -860,8 +862,6 @@ const errors = {
 
     // --- Phase 5: Category B — pdf/extract-and-update ---
 
-    /** Thrown when config is not found for the given category */
-    pdfConfigNotFound:      { en: "Config not found for category: {{category}}",                 es: "Configuración no encontrada para la categoría: {{category}}" },
     /** Thrown when the user lacks permission to update the item */
     pdfUpdatePermissionDenied: { en: "You don't have permission to update this item",            es: "No tienes permiso para actualizar este elemento" },
     /** Thrown when pdfExtraction is not configured for the category */

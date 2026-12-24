@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
+import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
@@ -50,17 +51,21 @@ const SKIPPED_CATEGORIES = ["tenants", "users", "userTenants"];
 
 async function extractAndUpdateRoute() {
     // Outside the try below (it turns errors into a 200 `{ err }`): a paused
-    // tenant is read-only and gets the same error as the other write routes.
+    // tenant and an unknown category get the same error as in the other write routes.
     const gate = getRequestContext();
-    assertWorkspaceWritable(gate.userTenant, (gate.body as ExtractAndUpdateRequestBody | null)?.category, SKIPPED_CATEGORIES);
+    const { category } = gate.body as ExtractAndUpdateRequestBody;
+    assertWorkspaceWritable(gate.userTenant, category, SKIPPED_CATEGORIES);
+    const allConfigs: Readonly<Partial<Record<string, PdfRouteCategoryConfig>>> =
+        getConfigByCategory(gate.userTenant?.tenantId?.industry || null);
+    const categoryConfig = requireCategoryConfig(allConfigs, category);
     try {
         const ctx = getRequestContext();
         const body = ctx.body as ExtractAndUpdateRequestBody;
-        const { itemId: requestedItemId, category } = body;
+        const { itemId: requestedItemId } = body;
         const userToken = ctx.userToken;
 
         // Validate required fields
-        if (!requestedItemId || !category) {
+        if (!requestedItemId) {
             throw new UserFacingError({ key: "errors.pdfMissingRequiredFields", statusCode: 400 });
         }
         // `category` is set, so auth required `<category>:update`: membership resolved.
@@ -69,10 +74,6 @@ async function extractAndUpdateRoute() {
         // STEP 2: Get the item, pinned to the caller's tenant, data scope and
         // read visibility (an item the caller can't read looks missing).
         const tenantId = getMembershipTenantId(userTenant);
-        const tenantIndustry = userTenant.tenantId?.industry || null;
-        const allConfigs: Readonly<Partial<Record<string, PdfRouteCategoryConfig>>> =
-            getConfigByCategory(tenantIndustry);
-        const categoryConfig = allConfigs[category];
         const itemFilter = await buildReadableItemFilter({
             category,
             id: requestedItemId,
@@ -93,12 +94,6 @@ async function extractAndUpdateRoute() {
 
         if (!parentItem) {
             throw new UserFacingError({ key: "errors.itemNotFound", statusCode: 404 });
-        }
-
-        // STEP 3: Config for this category
-
-        if (!categoryConfig) {
-            throw new UserFacingError({ key: "errors.pdfConfigNotFound", args: { category }, statusCode: 400 });
         }
 
         // STEP 4: Check user has permission to update this item

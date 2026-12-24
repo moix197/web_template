@@ -1,6 +1,7 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { ITEM_WRITE_JSON_MAX_BYTES } from "@/lib/boundedRequestBody";
 import { activeTenantIdFromBody } from "@/lib/routeContext";
+import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { getConfigByCategory } from "@/data/config/configs";
@@ -47,7 +48,7 @@ async function bulkUpdateDataRoute(): Promise<BulkUpdateResponse> {
     const body = ctx.body as BulkUpdateRequestBody;
     const requestedIds = body?.ids;
     assertValidIds(requestedIds);
-    const cfgForCat = getConfigByCategory(ctx.userTenant?.tenantId?.industry)[body.category];
+    const cfgForCat = requireCategoryConfig(getConfigByCategory(ctx.userTenant?.tenantId?.industry), body.category);
     assertBulkUpdateAllowed(cfgForCat, body.category);
 
     const ids = [...new Set(requestedIds)];

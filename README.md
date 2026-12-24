@@ -3542,6 +3542,8 @@ The route's auth, context, and per-category fetcher logic lives in a shared modu
 
 Create new items with lifecycle hooks and access mirroring.
 
+A write (create, update, delete, their bulk routes and the PDF one) to a category the workspace does not have answers **404** `errors.categoryNotFound`, in the same words whether the name is made up or belongs to another industry (`requireCategoryConfig`, `apps/base-app/src/lib/requireCategoryConfig.ts`). Somebody without the right gets the usual 403 first.
+
 ```typescript
 // Request Body
 {

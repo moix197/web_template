@@ -21,6 +21,7 @@ const PHASE_3_PLAIN_KEYS = [
     "errors.itemNotFound",
     "errors.bulkUpdateIdsRequired",
     "errors.invalidCategory",
+    "errors.categoryNotFound",
     "errors.userNotActiveInWorkspace",
     "errors.tenantIdRequired",
     "errors.missingRequiredParams",

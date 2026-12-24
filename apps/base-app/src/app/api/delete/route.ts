@@ -1,5 +1,6 @@
 import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { assertWorkspaceWritable } from "@/lib/workspaceWritable";
+import { requireCategoryConfig } from "@/lib/requireCategoryConfig";
 import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeContext";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
@@ -90,13 +91,12 @@ async function deleteDataRoute(): Promise<{ message: string }> {
     }
 
     const activeTenantConfigs: DeleteCategoryConfigs = getConfigByCategory(userTenant?.tenantId?.industry);
-    const cfgForCat = activeTenantConfigs[category];
+    const cfgForCat = requireCategoryConfig(activeTenantConfigs, category);
     // Records to keep (invoices): wins over every permission, "*" included.
-    if (cfgForCat?.preventDelete) {
+    if (cfgForCat.preventDelete) {
         throw new UserFacingError({ key: "errors.deleteNotAllowed", statusCode: 403 });
     }
-    const modelKey = cfgForCat?.data?.model;
-    // The config is missing when the industry lacks the feature (e.g. payments).
+    const modelKey = cfgForCat.data?.model;
     assertDeletable(category, modelKey);
 
     // Pin the lookup and the delete to the caller's membership tenant, data scope
