@@ -19,6 +19,7 @@ let rivalContact: Person;
 
 /** What a contact stores that no list or form shows. */
 const PRIVATE = {
+    seqId: 41,
     givenName: "Robert",
     familyName: "Stone",
     companyName: "Stone Ltd",
@@ -85,10 +86,31 @@ describe("a member reads contacts", () => {
         ["tags", "hidden-tag", "0"],
         ["customerProfile.blocked", true, false],
         ["vendorProfile.payoutMethod.bankName", "Hidden Bank", "0"],
+        ["seqId", 41, 42],
     ])("and cannot guess %s with a filter: right and wrong guesses answer the same", async (field, right, wrong) => {
         const guess = async (value: unknown) => (await readContacts(member, { filters: JSON.stringify({ [field]: value }) })).rows;
         expect(await guess(right)).toHaveLength(1);
         expect(await guess(wrong)).toEqual(await guess(right));
+    });
+});
+
+describe("a member and what belongs to a contact", () => {
+    it("cannot find out which login a contact is linked to", async () => {
+        const linked = await shop.add("contacts", { tenantId: shop.tenantId, displayName: "Olga", email: "olga@example.com", userTenantId: member._id });
+        const answer = await readContacts(member, { filters: JSON.stringify({ userTenantId: String(member._id) }) });
+        expect(answer.rows.map((row) => row._id).sort()).toEqual([String(bob._id), String(linked._id)].sort());
+    });
+
+    it("reads assigned contacts without the private fields", async () => {
+        const { GET } = await import("@/app/api/getAssignedItems/route");
+        const [membership] = await stored("usertenants", { userId: member._id });
+        await shop.add("memberships", { tenantId: shop.tenantId, scope: "contacts", scopeId: bob._id, userTenantId: membership!._id, status: "active" });
+        const ask = async (filters: Record<string, unknown>) => {
+            const { body } = await get("getAssignedItems", GET, member, { category: "contacts", activeTenantId: String(shop.tenantId), filters: JSON.stringify(filters) });
+            return (body.result as { value: Rows }).value;
+        };
+        expect((await ask({})).map((row) => Object.keys(row).sort())).toEqual([SHOWN]);
+        expect(await ask({ taxId: "0" })).toHaveLength(1);
     });
 });
 
@@ -145,8 +167,9 @@ describe("a member picks a customer", () => {
 
     it("but learns nothing about another workspace's contact", async () => {
         const answer = await create(member, shop.tenantId, "repairs", repair(rivalContact._id));
+        expect(answer.status).toBeGreaterThanOrEqual(400);
         expect(JSON.stringify(answer.body)).not.toContain("Rival");
-        expect(JSON.stringify(await stored("repairs"))).not.toContain("Rival");
+        expect(await stored("repairs")).toEqual([]);
     });
 });
 

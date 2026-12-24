@@ -58,7 +58,7 @@ export type CategoryDataDef = {
     readonly scopeField?: string;
     /**
      * Stored fields (top-level names) that no form shows, such as a contact's tax id. Reads already leave
-     * them out; naming them here also refuses filters on them, so nobody can guess their values.
+     * them out; naming them here also drops filters on them (the read answers as without the filter), so nobody can guess their values.
      */
     readonly privateFields?: readonly string[];
 };

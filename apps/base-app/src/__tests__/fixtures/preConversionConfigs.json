@@ -7823,7 +7823,9 @@
     "customerProfile",
     "vendorProfile",
     "tags",
-    "notes"
+    "notes",
+    "userTenantId",
+    "seqId"
    ]
   },
   "allowCreateInBulk": true,

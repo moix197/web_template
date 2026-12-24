@@ -9,7 +9,7 @@ const title = {
     validation: "text",
 } as const;
 
-/** Only the owner reads contacts, so other roles see an empty list. A role of your own needs `contacts:read`. */
+/** Owners and members see all contacts. A role of your own needs `contacts:read` and `globalVisibility: ["contacts"]`, or its list is empty. */
 const customer = {
     name: "customer",
     label: { en: "Customer", es: "Cliente" },

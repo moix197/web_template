@@ -104,7 +104,7 @@ const coreKeys: MetaSchemaKey[] = [
             { name: "configName", type: "string", required: false, description: "Alternate config name (used by discardedEmails)", usedByCount: 1 },
             { name: "menuPosition", type: "string", required: false, description: "Menu position override", usedByCount: 1 },
             { name: "scopeField", type: "string", required: false, description: "Field to use for scoping (e.g. notifications -> recipientId)", usedByCount: 1 },
-            { name: "privateFields", type: "array", required: false, description: "Stored fields no form shows (e.g. a contact's taxId): client filters on them are refused, so their values cannot be guessed", usedByCount: 1 },
+            { name: "privateFields", type: "array", required: false, description: "Stored fields no form shows (e.g. a contact's taxId): client filters on them are dropped, so their values cannot be guessed", usedByCount: 1 },
         ],
     },
 ];
