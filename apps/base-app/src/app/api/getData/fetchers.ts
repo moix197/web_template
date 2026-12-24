@@ -233,7 +233,7 @@ export type DataFetcher = (params: FetchDataParams) => Promise<DataRecord[]>;
 // ============================================
 
 // Readable by any member (bulk skips the field check for "roles"): role selects
-// (`options: "roles"`, e.g. the invite form of gyms admin, who holds
+// (`options: "roles"`, e.g. the invite form of a member who holds
 // invites:create but not roles:read) need the labels. getRoleOptionsForIndustry
 // returns only `{ value, name }` of the caller's own (server-side) industry;
 // permissions and fieldPermissions never leave the server.

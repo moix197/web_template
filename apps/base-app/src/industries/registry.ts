@@ -13,13 +13,11 @@ import { settings } from "@moix197/product";
 import { buildIndustryRegistry, LEGACY_INDUSTRY_KEYS, type IndustryDefinition } from "./_core/defineIndustry";
 import { buildProductIndustries } from "./_core/productIndustries";
 // @industry-imports:start
-import gyms from "./gyms/industry";
 import system from "./system/industry";
 // @industry-imports:end
 
 const industryList = [
     // @industry-list:start
-    gyms,
     system,
     // @industry-list:end
 ] as const;

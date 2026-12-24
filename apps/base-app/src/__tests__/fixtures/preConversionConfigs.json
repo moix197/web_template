@@ -1452,8 +1452,8 @@
     "condition": {
      "path": "industry",
      "in": [
-      "weddings",
-      "gyms",
+      "services",
+      "workshop",
       "system"
      ]
     },
@@ -1567,20 +1567,20 @@
       },
       "type": "select",
       "validation": "text",
-      "defaultValue": "weddings",
+      "defaultValue": "services",
       "options": [
        {
-        "value": "weddings",
+        "value": "services",
         "name": {
-         "en": "Weddings",
-         "es": "Bodas"
+         "en": "Services",
+         "es": "Servicios"
         }
        },
        {
-        "value": "gyms",
+        "value": "workshop",
         "name": {
-         "en": "Gyms",
-         "es": "Gimnasios"
+         "en": "Workshop",
+         "es": "Taller"
         }
        }
       ]

@@ -20,7 +20,7 @@ const paymentSchema = new mongoose.Schema(
 			type: String,
 			required: true,
 			// optional: restrict to allowed model names (keeps it safe)
-			enum: ["books", "gymMemberships", ...paymentParents.records],
+			enum: ["books", ...paymentParents.records],
 		},
 		parent_id: {
 			type: mongoose.Schema.Types.ObjectId,
