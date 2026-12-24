@@ -1,4 +1,5 @@
 import { defineCategoryConfig } from "@moix197/helpers";
+import { productExtras } from "../../lib/productExtras";
 import { FaBoxes } from "@react-icons/all-files/fa/FaBoxes";
 import { ImBooks } from "@react-icons/all-files/im/ImBooks";
 
@@ -62,7 +63,7 @@ const addons = defineCategoryConfig({
       },
       staticValues: {
         status: "active",
-        applicableScopes: ["projects"],
+        applicableScopes: productExtras?.parents ?? [],
       },
     },
   ],

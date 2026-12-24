@@ -6,7 +6,7 @@ import { activeTenantIdFromBody, requireRouteUserTenant } from "@/lib/routeConte
 import { UserFacingError } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
 import { connectToDatabase } from "@moix197/db/server";
-import { validateValuesFromDataModelAndReturnOnlyValidOnes } from "@moix197/validation";
+import { validateCreateValues } from "@/lib/extraParents";
 import { getConfigByCategory } from "@/data/config/configs";
 import { getRequestContext } from "@moix197/next-server";
 import { runAccessMirroringHook } from "@moix197/helpers/src/accessMirroringHooks";
@@ -47,7 +47,7 @@ const deps = {
   getConfigByCategory,
   basicModels,
   connectToDatabase,
-  validateValues: validateValuesFromDataModelAndReturnOnlyValidOnes,
+  validateValues: validateCreateValues,
   allowedFieldsForAction,
 };
 
@@ -106,7 +106,7 @@ async function bulkCreate(): Promise<BulkCreateResponse> {
   for (const [i, rawItem] of items.entries()) {
     try {
       // Strip to validated fields — same validation contract as single-item create
-      const validatedValues = validateValuesFromDataModelAndReturnOnlyValidOnes({
+      const validatedValues = validateCreateValues({
         configs: activeTenantConfigs,
         category: body.category,
         values: rawItem,

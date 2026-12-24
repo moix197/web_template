@@ -8,7 +8,7 @@ export interface AppliedAddonDoc {
     seqId: number;
 
     // Generic scope pattern (no enum restriction - works with any future category)
-    scope: string; // "projects", "products", "services", any future category
+    scope: string; // The category of the record it is sold on (`extras` of the product)
     scopeId: Types.ObjectId;
 
     // Addon reference
@@ -104,7 +104,7 @@ const AppliedAddonSchema = new Schema<AppliedAddonDoc>(
 );
 
 // Indexes for performance
-AppliedAddonSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 }); // Get all addons for a project/product, filtered by status
+AppliedAddonSchema.index({ tenantId: 1, scope: 1, scopeId: 1, status: 1 }); // Get all addons of a record, filtered by status
 AppliedAddonSchema.index({ tenantId: 1, addonId: 1 }); // Analytics per addon type
 AppliedAddonSchema.index(
     { tenantId: 1, scope: 1, scopeId: 1, addonId: 1 },

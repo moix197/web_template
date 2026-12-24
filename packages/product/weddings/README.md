@@ -5,6 +5,7 @@ The industry of this app: `industry.ts` is its entry, registered in `../settings
 - `config/`: its categories. File and internal names (`video_projects`, `wedding_videography_tasks`) differ from the category names used in addresses and records (`projects`, `tasks`): `industry.ts` maps them. The internal names are only used in memory; the category names are stored, so keep those.
 - `models/`: Mongoose models, each built with the tools core passes in (`finishedModels.ts` lists them)
 - `roles.ts`: the whole role set
+- `extras.ts`, `planFields.ts`: plans, expenses and add-ons are sold on projects, and what a plan includes
 - `aiEmail.ts`: what AI email drafts may use
 - `home.ts`: dashboard widgets
 
@@ -20,7 +21,7 @@ Project (optional plan) → Applied Plan → Shoot Sessions + Deliverables → T
 
 1. **Project is created** with an optional plan selected in the create form
 2. If a plan is selected, the project's `afterNew` hook creates an **Applied Plan** linked to the project
-3. The Applied Plan's `afterNew` hook uses `newItemsFromArray` to iterate the plan's `includedSessions` and `includedDeliverables` arrays, creating one **Shoot Session** and one **Applied Deliverable** per entry
+3. For the first plan of a project, core goes through the lists of `extras.ts`: the plan's `includedSessions` and `includedDeliverables` arrays, creating one **Shoot Session** and one **Applied Deliverable** per entry
 4. Each **Shoot Session's** `afterNew` hook auto-creates a **filming task** (kind: `filming`, with `meta.shootSessionId`)
 5. Each **Applied Deliverable's** `afterNew` hook auto-creates an **edit task** (kind: `edit`, with `meta.deliverableId`)
 6. The entire chain runs atomically via MongoDB session threading — if any step fails, everything rolls back

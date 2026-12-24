@@ -63,6 +63,7 @@ const models = {
 export const serverSettings = {
     roles: { workshop: [coordinator, technician, apprentice], kiosk: [cashier] },
     models,
+    planFields: { includedInspections: [{ kind: { type: "String" }, times: { type: "Number", default: 1 } }] },
     payments: { checkoutParents: { Repair: "repairs" }, recordParents: ["repairs"] },
     aiEmail: {
         workshop: {

@@ -6,11 +6,13 @@
 import type { ProductServerSettings } from "@moix197/helpers";
 import { weddingsAiEmail } from "./weddings/aiEmail";
 import { weddingsModels } from "./weddings/finishedModels";
+import { weddingsPlanFields } from "./weddings/planFields";
 import { weddingsRoles } from "./weddings/roles";
 
 export const serverSettings: ProductServerSettings = {
     roleSets: { weddings: weddingsRoles },
     finishedModels: weddingsModels,
+    planFields: weddingsPlanFields,
     // Names stored on payments and invoices: never rename one.
     payments: { checkoutParents: { Project: "projects" }, recordParents: ["weddings"] },
     aiEmail: { weddings: weddingsAiEmail },

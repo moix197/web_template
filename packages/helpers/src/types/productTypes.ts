@@ -4,7 +4,7 @@
  */
 import type { Model, Types } from "mongoose";
 import type { AiIntent } from "./aiEmailTypes";
-import type { ConfigIcon, FieldOption, LocalizedText, ValidationRuleName } from "./config";
+import type { ConfigIcon, FieldListSection, FieldOption, LocalizedText, ValidationRuleName } from "./config";
 import type { IndustryDefinition, IndustryFeature, IndustryRoleSource, IndustryVisibility } from "./industryTypes";
 
 export interface ProductBrand {
@@ -96,6 +96,35 @@ export interface ProductCategoryChange {
     readonly addFields?: readonly ProductCategoryField[];
 }
 
+/** What the first plan sold on a record creates: one item for each entry of a list of the plan. */
+export interface ProductPlanCreate {
+    /** The `name` of one of `planLists`. */
+    readonly list: string;
+    /** One of the app's categories. Its `beforeNew` does not run, its `afterNew` does. */
+    readonly category: string;
+    /** The new item's field, then the entry's (`{ kind: "kind" }`). */
+    readonly entryValues: Readonly<Record<string, string>>;
+    readonly staticValues?: Readonly<Record<string, string | number | boolean>>;
+    /** The entry's field that says how many to create. */
+    readonly repeatBy?: string;
+    /** Also store who applied the plan and when (`appliedBy`, `appliedByDisplay`, `appliedAt`). */
+    readonly keepAppliedBy?: true;
+}
+
+/**
+ * Plans, expenses and add-ons sold on a record of the app (`applied_plans`,
+ * `applied_expenses`, `addons`, `applied_addons`). Core sets the record, the
+ * workspace and `projectTitle` (the record's `title`) on what it creates.
+ */
+export interface ProductExtras {
+    /** The app's categories they can be sold on; the first is the usual one. Stored with each, so never rename one. The server refuses any other. */
+    readonly parents: readonly string[];
+    /** List sections added to a plan's form. What each stores goes in `planFields` of `server.ts`. */
+    readonly planLists?: readonly FieldListSection[];
+    /** In the order they are created. */
+    readonly planCreates?: readonly ProductPlanCreate[];
+}
+
 /** One feature, any of a list, or `"none"` when the route is always available. */
 export type RouteFeature = IndustryFeature | readonly IndustryFeature[] | "none";
 
@@ -107,6 +136,8 @@ export interface ProductSettings {
     readonly industries?: readonly ProductIndustry[];
     /** By the category's name in core's `basicConfigs` (`contacts`). Startup fails when core no longer has it. */
     readonly categoryChanges?: Readonly<Record<string, ProductCategoryChange>>;
+    /** Without it, plans, expenses and add-ons cannot be sold on a record: the four categories are hidden and refused. */
+    readonly extras?: ProductExtras;
     /**
      * The feature each API route needs, by its folder under `api/product/`
      * (`"visits/[id]": "none"`). A route that is not listed answers 404.
@@ -294,6 +325,8 @@ export interface ProductServerSettings {
     readonly models?: Readonly<Record<string, ProductModel>>;
     /** The same, for a category whose model the app builds itself. */
     readonly finishedModels?: Readonly<Record<string, ProductFinishedModel>>;
+    /** What a plan stores for each of `extras.planLists`: a Mongoose list, types by name (`[{ label: { type: "String" } }]`). */
+    readonly planFields?: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>;
     /** Roles to add, by industry. */
     readonly roles?: Readonly<Record<string, readonly ProductRole[]>>;
     /**

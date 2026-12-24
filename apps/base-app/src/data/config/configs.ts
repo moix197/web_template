@@ -38,6 +38,7 @@ import type { HomeConfig } from "@/types/configs";
 import { industryRegistry } from "../../industries/registry";
 import { assertCategoryKeysUnique, assertInternalNamesFree, collectExtraIndustryConfigs } from "../../industries/_core/defineIndustry";
 import { applyCategoryChanges, buildCategoryChanges } from "../../lib/categoryChanges";
+import { withoutUnusedExtras } from "../../lib/productExtras";
 import { filterConfigsByFeatures, isIndustryDisabled } from "../../lib/industryFeatures";
 
 /**
@@ -126,16 +127,16 @@ assertCategoryKeysUnique({ common: dashboardConfig.common, basicConfigs, registr
 /** Core configs the product changes (`packages/product/settings.ts`), old object -> new one. */
 const categoryChanges = buildCategoryChanges(basicConfigs, settings.categoryChanges);
 
-/** `basicConfigs` plus registry category configs it does not list yet (none for today's industries). */
+/** `basicConfigs` plus registry category configs it does not list yet (the product's categories). */
 const allBasicConfigs = applyCategoryChanges(
-    { ...basicConfigs, ...collectExtraIndustryConfigs(basicConfigs, industryRegistry) },
+    { ...withoutUnusedExtras(basicConfigs), ...collectExtraIndustryConfigs(basicConfigs, industryRegistry) },
     categoryChanges,
 );
 
 assertInternalNamesFree(allBasicConfigs, industryRegistry);
 
 const industryConfigs: IndustryConfigRegistry = {
-    common: applyCategoryChanges(dashboardConfig.common, categoryChanges),
+    common: applyCategoryChanges(withoutUnusedExtras(dashboardConfig.common), categoryChanges),
     ...Object.fromEntries(
         Object.entries(industryRegistry.categoriesByIndustry).map(([key, map]) => [key, applyCategoryChanges(map, categoryChanges)]),
     ),

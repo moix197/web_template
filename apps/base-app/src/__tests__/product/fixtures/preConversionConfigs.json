@@ -6250,5 +6250,2302 @@
     }
    }
   ]
+ },
+ "applied_plans": {
+  "data": {
+   "name": "applied_plans",
+   "singularName": {
+    "en": "Applied Plan",
+    "es": "Plan Aplicado"
+   },
+   "pluralName": {
+    "en": "Applied Plans",
+    "es": "Planes Aplicados"
+   },
+   "icon": "[Function FaFileContract]",
+   "hideFromNav": true,
+   "scope": "related"
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Plan",
+     "label": {
+      "en": "Plan",
+      "es": "Plan"
+     },
+     "value": "planName",
+     "className": "col-span-2"
+    },
+    {
+     "key": "Base Price",
+     "label": {
+      "en": "Base Price",
+      "es": "Precio Base"
+     },
+     "value": "basePrice",
+     "className": "justify-center"
+    },
+    {
+     "key": "Agreed Total",
+     "label": {
+      "en": "Agreed Total",
+      "es": "Total Acordado"
+     },
+     "value": "agreedTotal",
+     "className": "justify-center"
+    },
+    {
+     "key": "Balance Due",
+     "label": {
+      "en": "Balance Due",
+      "es": "Saldo Pendiente"
+     },
+     "value": "balanceDue",
+     "className": "justify-center"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "appliedBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "appliedByDisplay.name": "userTenant.display.name",
+     "appliedByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "active",
+     "customPricing": false,
+     "depositReceived": false
+    },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
+    "fromDbValues": [
+     {
+      "name": "projects",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "scopeId"
+       }
+      ],
+      "skipNotFound": false,
+      "valuesToUse": [
+       {
+        "key": "projectTitle",
+        "value": "title"
+       }
+      ]
+     },
+     {
+      "name": "plans",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "planId"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "planName",
+        "value": "name"
+       },
+       {
+        "key": "planDescription",
+        "value": "description"
+       },
+       {
+        "key": "basePrice",
+        "value": "price"
+       },
+       {
+        "key": "taxSnapshot",
+        "value": "tax"
+       },
+       {
+        "key": "discountSnapshot",
+        "value": "discount"
+       },
+       {
+        "key": "totalPrice",
+        "value": "totalPrice"
+       },
+       {
+        "key": "currency",
+        "value": "currency"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "addValue",
+    "fromDbValues": [
+     {
+      "name": "applied_plans",
+      "dynamicData": [
+       {
+        "key": "scopeId",
+        "value": "scopeId"
+       }
+      ],
+      "skipNotFound": true,
+      "valuesToUse": [
+       {
+        "key": "_guard_existingPlanId",
+        "value": "_id"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "newItem",
+    "category": "relationships",
+    "staticValues": {
+     "rel": "applied_to",
+     "from.kind": "applied_plans"
+    },
+    "insertedItemValues": {
+     "from.id": "_id",
+     "to.id": "scopeId",
+     "to.kind": "scope"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   },
+   {
+    "type": "newItemsFromArray",
+    "condition": {
+     "path": "_guard_existingPlanId",
+     "exists": false
+    },
+    "category": "shoot_sessions",
+    "modelKey": "shoot_sessions",
+    "sourceFromDb": {
+     "name": "plans",
+     "dynamicData": [
+      {
+       "key": "_id",
+       "value": "planId"
+      }
+     ],
+     "arrayField": "includedSessions"
+    },
+    "triggerAfterHooks": true,
+    "repeatByField": "count",
+    "staticValues": {
+     "scope": "projects",
+     "status": "pending"
+    },
+    "insertedItemValues": {
+     "scopeId": "scopeId",
+     "tenantId": "tenantId",
+     "projectTitle": "projectTitle"
+    },
+    "arrayEntryValues": {
+     "kind": "kind",
+     "label": "label"
+    }
+   },
+   {
+    "type": "newItemsFromArray",
+    "condition": {
+     "path": "_guard_existingPlanId",
+     "exists": false
+    },
+    "category": "applied_deliverables",
+    "modelKey": "applied_deliverables",
+    "sourceFromDb": {
+     "name": "plans",
+     "dynamicData": [
+      {
+       "key": "_id",
+       "value": "planId"
+      }
+     ],
+     "arrayField": "includedDeliverables"
+    },
+    "triggerAfterHooks": true,
+    "staticValues": {
+     "status": "draft",
+     "scope": "projects",
+     "currentVersion": 1
+    },
+    "insertedItemValues": {
+     "scopeId": "scopeId",
+     "tenantId": "tenantId",
+     "projectTitle": "projectTitle",
+     "appliedBy": "appliedBy",
+     "appliedByDisplay.name": "appliedByDisplay.name",
+     "appliedByDisplay.email": "appliedByDisplay.email"
+    },
+    "arrayEntryValues": {
+     "deliverableId": "deliverableId",
+     "deliverableName": "name"
+    },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ]
+   }
+  ],
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "from.id": "_id",
+     "from.kind": "applied_plans"
+    }
+   },
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "to.id": "_id",
+     "to.kind": "applied_plans"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "scope"
+     },
+     {
+      "name": "scopeId"
+     },
+     {
+      "name": "planName"
+     },
+     {
+      "name": "planDescription"
+     },
+     {
+      "name": "basePrice"
+     },
+     {
+      "name": "taxSnapshot"
+     },
+     {
+      "name": "discountSnapshot"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "totalPrice"
+     },
+     {
+      "name": "customPricing"
+     },
+     {
+      "name": "agreedTotal"
+     },
+     {
+      "name": "balanceDue"
+     },
+     {
+      "name": "depositAmount"
+     },
+     {
+      "name": "depositReceived"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "appliedByDisplay"
+     },
+     {
+      "name": "appliedAt"
+     },
+     {
+      "name": "notes"
+     },
+     {
+      "name": "projectTitle"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "planId",
+      "label": {
+       "en": "Select Plan",
+       "es": "Seleccionar Plan"
+      },
+      "allowAddNew": true,
+      "type": "searchableSelect",
+      "validation": "text",
+      "keyToUseAsValue": "_id",
+      "keyToDisplay": "name",
+      "options": "plans",
+      "optionsFilter": {
+       "key": "status",
+       "value": "active"
+      }
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes (Optional)",
+       "es": "Notas (Opcional)"
+      },
+      "placeholder": {
+       "en": "Add any notes about this plan application",
+       "es": "Agrega cualquier nota sobre esta aplicación de plan"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "basePrice",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "scope",
+      "type": "hidden",
+      "defaultValue": "projects",
+      "validation": "text"
+     },
+     {
+      "name": "scopeId",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "taxSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "discountSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "totalPrice",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "currency",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "basePrice",
+      "label": {
+       "en": "Base Price",
+       "es": "Precio Base"
+      },
+      "placeholder": {
+       "en": "Enter the base price",
+       "es": "Ingresa el precio base"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "taxSnapshot",
+      "label": {
+       "en": "Tax %",
+       "es": "Impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the tax percentage",
+       "es": "Ingresa el porcentaje de impuesto"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "discountSnapshot",
+      "label": {
+       "en": "Discount %",
+       "es": "Descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the discount percentage",
+       "es": "Ingresa el porcentaje de descuento"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "basePrice",
+       "tax": "taxSnapshot",
+       "discount": "discountSnapshot",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "customPricing",
+      "label": {
+       "en": "Custom Pricing",
+       "es": "Precio Personalizado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": false,
+        "name": {
+         "en": "No (Use Calculated)",
+         "es": "No (Usar Calculado)"
+        }
+       },
+       {
+        "value": true,
+        "name": {
+         "en": "Yes (Manual Pricing)",
+         "es": "Sí (Precio Manual)"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "cancelled",
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes",
+       "es": "Notas"
+      },
+      "placeholder": {
+       "en": "Add any notes about this plan",
+       "es": "Agrega cualquier nota sobre este plan"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "applied_expenses": {
+  "data": {
+   "name": "applied_expenses",
+   "singularName": {
+    "en": "Applied Expense",
+    "es": "Gasto Aplicado"
+   },
+   "pluralName": {
+    "en": "Applied Expenses",
+    "es": "Gastos Aplicados"
+   },
+   "icon": "[Function GiPayMoney]",
+   "hideFromNav": true,
+   "scope": "related"
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "Expense",
+     "label": {
+      "en": "Expense",
+      "es": "Gasto"
+     },
+     "value": "expenseTitle",
+     "className": "col-span-2"
+    },
+    {
+     "key": "Category",
+     "label": {
+      "en": "Category",
+      "es": "Categoría"
+     },
+     "value": "category",
+     "className": "justify-center"
+    },
+    {
+     "key": "Amount",
+     "label": {
+      "en": "Amount",
+      "es": "Monto"
+     },
+     "value": "amountSnapshot",
+     "className": "justify-center"
+    },
+    {
+     "key": "Qty",
+     "label": {
+      "en": "Qty",
+      "es": "Cant."
+     },
+     "value": "quantity",
+     "className": "justify-center"
+    },
+    {
+     "key": "Total",
+     "label": {
+      "en": "Total",
+      "es": "Total"
+     },
+     "value": "totalAmount",
+     "className": "justify-center"
+    },
+    {
+     "key": "Status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "appliedBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "appliedByDisplay.name": "userTenant.display.name",
+     "appliedByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "active",
+     "customPricing": false
+    },
+    "modifiedValues": [
+     {
+      "name": "appliedAt",
+      "rule": "now"
+     }
+    ],
+    "fromDbValues": [
+     {
+      "name": "projects",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "scopeId"
+       }
+      ],
+      "skipNotFound": false,
+      "valuesToUse": []
+     },
+     {
+      "name": "expenses",
+      "dynamicData": [
+       {
+        "key": "_id",
+        "value": "expenseId"
+       }
+      ],
+      "valuesToUse": [
+       {
+        "key": "expenseTitle",
+        "value": "title"
+       },
+       {
+        "key": "amountSnapshot",
+        "value": "amount"
+       },
+       {
+        "key": "totalAmount",
+        "value": "amount"
+       },
+       {
+        "key": "currency",
+        "value": "currency"
+       },
+       {
+        "key": "cadence",
+        "value": "cadence"
+       },
+       {
+        "key": "category",
+        "value": "category"
+       },
+       {
+        "key": "vendorDisplay.name",
+        "value": "vendorDisplay.name"
+       },
+       {
+        "key": "vendorDisplay.email",
+        "value": "vendorDisplay.email"
+       },
+       {
+        "key": "vendorDisplay.phone",
+        "value": "vendorDisplay.phone"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "afterNew": [
+   {
+    "type": "newItem",
+    "category": "relationships",
+    "staticValues": {
+     "rel": "applied_to",
+     "from.kind": "applied_expenses"
+    },
+    "insertedItemValues": {
+     "from.id": "_id",
+     "to.id": "scopeId",
+     "to.kind": "scope"
+    },
+    "userValues": {
+     "tenantId": "userTenant.tenantId"
+    }
+   }
+  ],
+  "afterDelete": [
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "from.id": "_id",
+     "from.kind": "applied_expenses"
+    }
+   },
+   {
+    "type": "deleteItem",
+    "category": "relationships",
+    "filter": {
+     "to.id": "_id",
+     "to.kind": "applied_expenses"
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "scope"
+     },
+     {
+      "name": "scopeId"
+     },
+     {
+      "name": "expenseTitle"
+     },
+     {
+      "name": "amountSnapshot"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "cadence"
+     },
+     {
+      "name": "category"
+     },
+     {
+      "name": "vendorDisplay"
+     },
+     {
+      "name": "quantity"
+     },
+     {
+      "name": "totalAmount"
+     },
+     {
+      "name": "customPricing"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "appliedByDisplay"
+     },
+     {
+      "name": "appliedAt"
+     },
+     {
+      "name": "notes"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "expenseId",
+      "label": {
+       "en": "Select Expense",
+       "es": "Seleccionar Gasto"
+      },
+      "type": "searchableSelect",
+      "allowAddNew": true,
+      "validation": "text",
+      "keyToUseAsValue": "_id",
+      "keyToDisplay": "title",
+      "options": "expenses",
+      "optionsFilter": {
+       "key": "status",
+       "value": "posted"
+      }
+     },
+     {
+      "name": "quantity",
+      "label": {
+       "en": "Quantity",
+       "es": "Cantidad"
+      },
+      "placeholder": {
+       "en": "Enter quantity",
+       "es": "Ingresa la cantidad"
+      },
+      "type": "number",
+      "defaultValue": 1,
+      "validation": "number"
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes (Optional)",
+       "es": "Notas (Opcional)"
+      },
+      "placeholder": {
+       "en": "Add any notes about this expense",
+       "es": "Agrega cualquier nota sobre este gasto"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "scope",
+      "type": "hidden",
+      "defaultValue": "projects",
+      "validation": "text"
+     },
+     {
+      "name": "scopeId",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "amountSnapshot",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "currency",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "cadence",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "category",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     },
+     {
+      "name": "totalAmount",
+      "type": "hidden",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "amountSnapshot",
+      "label": {
+       "en": "Unit Amount",
+       "es": "Monto Unitario"
+      },
+      "placeholder": {
+       "en": "Enter the unit amount",
+       "es": "Ingresa el monto unitario"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "quantity",
+      "label": {
+       "en": "Quantity",
+       "es": "Cantidad"
+      },
+      "placeholder": {
+       "en": "Enter quantity",
+       "es": "Ingresa la cantidad"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalAmount",
+      "label": {
+       "en": "Total Amount (Auto-calculated)",
+       "es": "Monto Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxDiscountAndQuantity",
+      "calculationFields": {
+       "basePrice": "amountSnapshot",
+       "tax": "taxSnapshot",
+       "discount": "discountSnapshot",
+       "quantity": "quantity",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "customPricing",
+      "label": {
+       "en": "Custom Pricing",
+       "es": "Precio Personalizado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": false,
+        "name": {
+         "en": "No (Use Calculated)",
+         "es": "No (Usar Calculado)"
+        }
+       },
+       {
+        "value": true,
+        "name": {
+         "en": "Yes (Manual Pricing)",
+         "es": "Sí (Precio Manual)"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "cancelled",
+        "name": {
+         "en": "Cancelled",
+         "es": "Cancelado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "notes",
+      "label": {
+       "en": "Notes",
+       "es": "Notas"
+      },
+      "placeholder": {
+       "en": "Add any notes about this expense",
+       "es": "Agrega cualquier nota sobre este gasto"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "addons": {
+  "data": {
+   "name": "addons",
+   "singularName": {
+    "en": "Addon",
+    "es": "Complemento"
+   },
+   "pluralName": {
+    "en": "Addons",
+    "es": "Complementos"
+   },
+   "icon": "[Function FaBoxes]",
+   "scope": "all",
+   "navOrder": 8,
+   "navParent": "library",
+   "navParentDef": {
+    "key": "library",
+    "label": {
+     "en": "Library",
+     "es": "Biblioteca"
+    },
+    "icon": "[Function ImBooks]",
+    "navOrder": 4
+   }
+  },
+  "postCreationBehavior": {
+   "action": "redirect",
+   "delay": 5000,
+   "showToast": true,
+   "clearForm": true
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "name",
+     "label": {
+      "en": "Name",
+      "es": "Nombre"
+     },
+     "value": "name",
+     "className": "col-span-2"
+    },
+    {
+     "key": "basePrice",
+     "label": {
+      "en": "Base Price",
+      "es": "Precio Base"
+     },
+     "value": "basePrice",
+     "className": "justify-center"
+    },
+    {
+     "key": "currency",
+     "label": {
+      "en": "Currency",
+      "es": "Moneda"
+     },
+     "value": "currency",
+     "className": "justify-center"
+    },
+    {
+     "key": "unit",
+     "label": {
+      "en": "Unit",
+      "es": "Unidad"
+     },
+     "value": "unit",
+     "className": "justify-center"
+    },
+    {
+     "key": "status",
+     "label": {
+      "en": "Status",
+      "es": "Estado"
+     },
+     "value": "status",
+     "className": "justify-center"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "userValues": {
+     "createdBy": "userTenant._id",
+     "tenantId": "userTenant.tenantId._id",
+     "createdByDisplay.name": "userTenant.display.name",
+     "createdByDisplay.email": "userTenant.display.email"
+    },
+    "staticValues": {
+     "status": "active",
+     "applicableScopes": [
+      "projects"
+     ]
+    }
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "name"
+     },
+     {
+      "name": "description"
+     },
+     {
+      "name": "basePrice"
+     },
+     {
+      "name": "tax"
+     },
+     {
+      "name": "discount"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "unit"
+     },
+     {
+      "name": "applicableScopes"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "seqId"
+     }
+    ]
+   },
+   "create": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Addon Name",
+       "es": "Nombre del Complemento"
+      },
+      "placeholder": {
+       "en": "e.g., Raw Footage, Extra Hour, Additional Photographer",
+       "es": "ej., Material en Bruto, Hora Extra, Fotógrafo Adicional"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "currency",
+      "label": {
+       "en": "Currency",
+       "es": "Moneda"
+      },
+      "placeholder": {
+       "en": "Select currency",
+       "es": "Seleccionar moneda"
+      },
+      "defaultValue": "USD",
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": "USD"
+       },
+       {
+        "value": "EUR",
+        "name": "EUR"
+       },
+       {
+        "value": "ARS",
+        "name": "ARS"
+       }
+      ]
+     },
+     {
+      "name": "unit",
+      "label": {
+       "en": "Measurement Unit",
+       "es": "Unidad de Medida"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "per_unit",
+      "options": [
+       {
+        "value": "once",
+        "name": {
+         "en": "Once",
+         "es": "Una vez"
+        }
+       },
+       {
+        "value": "unit",
+        "name": {
+         "en": "Unit",
+         "es": "Unidad"
+        }
+       },
+       {
+        "value": "hour",
+        "name": {
+         "en": "Hour",
+         "es": "Hora"
+        }
+       },
+       {
+        "value": "month",
+        "name": {
+         "en": "Monthly",
+         "es": "Mensual"
+        }
+       },
+       {
+        "value": "year",
+        "name": {
+         "en": "Annual",
+         "es": "Anual"
+        }
+       }
+      ]
+     },
+     {
+      "name": "basePrice",
+      "label": {
+       "en": "Base Price",
+       "es": "Precio Base"
+      },
+      "placeholder": {
+       "en": "Enter the base price",
+       "es": "Ingresa el precio base"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "tax",
+      "label": {
+       "en": "Tax %",
+       "es": "Impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Ingresa el impuesto del plan aquí"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "Discount %",
+       "es": "Descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Ingresa el descuento del plan aquí"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "basePrice",
+       "tax": "tax",
+       "discount": "discount",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "description",
+      "label": {
+       "en": "Description",
+       "es": "Descripción"
+      },
+      "placeholder": {
+       "en": "Describe what this addon includes",
+       "es": "Describe qué incluye este complemento"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   },
+   "update": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Addon Name",
+       "es": "Nombre del Complemento"
+      },
+      "placeholder": {
+       "en": "e.g., Raw Footage, Extra Hour",
+       "es": "ej., Material en Bruto, Hora Extra"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "currency",
+      "label": {
+       "en": "Currency",
+       "es": "Moneda"
+      },
+      "placeholder": {
+       "en": "Select currency",
+       "es": "Seleccionar moneda"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": "USD"
+       },
+       {
+        "value": "EUR",
+        "name": "EUR"
+       },
+       {
+        "value": "ARS",
+        "name": "ARS"
+       }
+      ]
+     },
+     {
+      "name": "basePrice",
+      "label": {
+       "en": "Price",
+       "es": "Precio"
+      },
+      "placeholder": {
+       "en": "Enter the base price",
+       "es": "Ingresa el precio base"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "tax",
+      "label": {
+       "en": "Tax %",
+       "es": "Impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Ingresa el impuesto del plan aquí"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "Discount %",
+       "es": "Descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Ingresa el descuento del plan aquí"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio Total (Auto-calculado)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "basePrice",
+       "tax": "tax",
+       "discount": "discount",
+       "currency": "currency"
+      },
+      "validation": "price"
+     },
+     {
+      "name": "unit",
+      "label": {
+       "en": "Measurement Unit",
+       "es": "Unidad de Medida"
+      },
+      "type": "select",
+      "validation": "text",
+      "defaultValue": "per_unit",
+      "options": [
+       {
+        "value": "once",
+        "name": {
+         "en": "Once",
+         "es": "Una vez"
+        }
+       },
+       {
+        "value": "unit",
+        "name": {
+         "en": "Unit",
+         "es": "Unidad"
+        }
+       },
+       {
+        "value": "hour",
+        "name": {
+         "en": "Hour",
+         "es": "Hora"
+        }
+       },
+       {
+        "value": "month",
+        "name": {
+         "en": "Monthly",
+         "es": "Mensual"
+        }
+       },
+       {
+        "value": "year",
+        "name": {
+         "en": "Annual",
+         "es": "Anual"
+        }
+       }
+      ]
+     },
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "Active",
+         "es": "Activo"
+        }
+       },
+       {
+        "value": "inactive",
+        "name": {
+         "en": "Inactive",
+         "es": "Inactivo"
+        }
+       },
+       {
+        "value": "paused",
+        "name": {
+         "en": "Paused",
+         "es": "Pausado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "description",
+      "label": {
+       "en": "Description",
+       "es": "Descripción"
+      },
+      "placeholder": {
+       "en": "Describe what this addon includes",
+       "es": "Describe qué incluye este complemento"
+      },
+      "type": "textarea",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
+ },
+ "plans": {
+  "data": {
+   "name": "plans",
+   "singularName": {
+    "en": "Plan",
+    "es": "Plan"
+   },
+   "pluralName": {
+    "en": "Plans",
+    "es": "Planes"
+   },
+   "icon": "[Function FaArchive]",
+   "scope": "all",
+   "navOrder": 7,
+   "navParent": "library",
+   "navParentDef": {
+    "key": "library",
+    "label": {
+     "en": "Library",
+     "es": "Biblioteca"
+    },
+    "icon": "[Function ImBooks]",
+    "navOrder": 4
+   }
+  },
+  "allowCreateInBulk": true,
+  "postCreationBehavior": {
+   "action": "redirect",
+   "delay": 5000,
+   "showToast": true,
+   "clearForm": true
+  },
+  "access": {
+   "system": {
+    "create": [
+     "owner"
+    ],
+    "read": [
+     "owner"
+    ],
+    "update": [
+     "owner"
+    ],
+    "delete": [
+     "owner"
+    ]
+   },
+   "tenant": {
+    "create": [
+     "owner"
+    ],
+    "read": [
+     "owner"
+    ],
+    "update": [
+     "owner"
+    ],
+    "delete": [
+     "owner"
+    ]
+   }
+  },
+  "itemsTable": {
+   "values": [
+    {
+     "key": "name",
+     "label": {
+      "en": "Name",
+      "es": "Nombre"
+     },
+     "value": "name",
+     "className": "col-span-2"
+    },
+    {
+     "key": "price",
+     "label": {
+      "en": "Price",
+      "es": "Precio"
+     },
+     "value": "price",
+     "className": "justify-center"
+    },
+    {
+     "key": "Live",
+     "label": {
+      "en": "Live",
+      "es": "Activo"
+     },
+     "type": "isActive",
+     "value": "isActive",
+     "className": "justify-center !col-span-1"
+    },
+    {
+     "key": "Actions",
+     "label": {
+      "en": "Actions",
+      "es": "Acciones"
+     },
+     "value": "actions",
+     "type": "quickMenu",
+     "className": "sm:justify-center"
+    }
+   ]
+  },
+  "beforeNew": [
+   {
+    "type": "addValue",
+    "condition": {
+     "path": "userTenant.tenantId.isSystem",
+     "equals": true
+    },
+    "staticValues": {
+     "ownerType": "system",
+     "status": "active",
+     "targetType": "tenant"
+    }
+   },
+   {
+    "type": "addValue",
+    "modifiedValues": [
+     {
+      "name": "code",
+      "rule": "slug",
+      "valueToUse": "code"
+     }
+    ]
+   }
+  ],
+  "forms": {
+   "read": {
+    "values": [
+     {
+      "name": "name"
+     },
+     {
+      "name": "code"
+     },
+     {
+      "name": "price"
+     },
+     {
+      "name": "tax"
+     },
+     {
+      "name": "discount"
+     },
+     {
+      "name": "currency"
+     },
+     {
+      "name": "interval"
+     },
+     {
+      "name": "features"
+     },
+     {
+      "name": "entitlements"
+     },
+     {
+      "name": "limits"
+     },
+     {
+      "name": "allowedAddons"
+     },
+     {
+      "name": "includedSessions"
+     },
+     {
+      "name": "includedDeliverables"
+     },
+     {
+      "name": "status"
+     },
+     {
+      "name": "seqId"
+     }
+    ]
+   },
+   "defaultValues": {
+    "discount": 0,
+    "paymentMethods": [],
+    "features": [],
+    "includedSessions": [],
+    "includedDeliverables": []
+   },
+   "create": {
+    "values": [
+     {
+      "name": "name",
+      "label": {
+       "en": "Plan name",
+       "es": "Nombre del plan"
+      },
+      "placeholder": {
+       "en": "Enter the plan name here",
+       "es": "Introduce el nombre del plan aqui"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "code",
+      "label": {
+       "en": "one word code",
+       "es": "codigo de una palabra"
+      },
+      "placeholder": {
+       "en": "Enter the plan code here",
+       "es": "Introduce el codigo del plan aqui"
+      },
+      "type": "text",
+      "validation": "text"
+     },
+     {
+      "name": "price",
+      "label": {
+       "en": "price",
+       "es": "precio"
+      },
+      "placeholder": {
+       "en": "Enter the plan price here",
+       "es": "Introduce el precio del plan aqui"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "tax",
+      "label": {
+       "en": "tax %",
+       "es": "impuesto %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Introduce el impuesto del plan aqui"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "discount %",
+       "es": "descuento %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Introduce el descuento del plan aqui"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio total (calculado automaticamente)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "price",
+       "tax": "tax",
+       "discount": "discount",
+       "currency": "currency"
+      },
+      "validation": "number"
+     },
+     {
+      "name": "currency",
+      "label": {
+       "en": "Currency",
+       "es": "Moneda"
+      },
+      "placeholder": {
+       "en": "Select the pla currency",
+       "es": "Selecciona la moneda del plan"
+      },
+      "defaultValue": "usd",
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": "USD"
+       },
+       {
+        "value": "EUR",
+        "name": "EUR"
+       },
+       {
+        "value": "ARS",
+        "name": "ARS"
+       }
+      ]
+     },
+     {
+      "name": "interval",
+      "label": {
+       "en": "Interval",
+       "es": "Intervalo"
+      },
+      "placeholder": {
+       "en": "Select the interval of your plan",
+       "es": "Selecciona el intervalo de tu plan"
+      },
+      "defaultValue": "once",
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "once",
+        "name": {
+         "en": "Once",
+         "es": "Una vez"
+        }
+       },
+       {
+        "value": "unit",
+        "name": {
+         "en": "Unit",
+         "es": "Unidad"
+        }
+       },
+       {
+        "value": "hour",
+        "name": {
+         "en": "Hour",
+         "es": "Hora"
+        }
+       },
+       {
+        "value": "month",
+        "name": {
+         "en": "monthly",
+         "es": "mensual"
+        }
+       },
+       {
+        "value": "year",
+        "name": {
+         "en": "annual",
+         "es": "anual"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "update": {
+    "fieldList": [
+     {
+      "name": "features",
+      "sectionTitle": {
+       "en": "Features",
+       "es": "Caracteristicas"
+      },
+      "sectionTitleSingular": {
+       "en": "Feature",
+       "es": "Caracteristica"
+      },
+      "hasSepareteActivationToggle": true,
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "description",
+         "value": "description"
+        },
+        {
+         "key": "status",
+         "value": "status"
+        },
+        {
+         "key": "isActive",
+         "value": "isActive"
+        },
+        {
+         "key": "menu",
+         "value": "quickMenu"
+        }
+       ]
+      },
+      "values": [
+       {
+        "name": "description",
+        "label": {
+         "en": "Description",
+         "es": "Descripcion"
+        },
+        "placeholder": {
+         "en": "Add a description here",
+         "es": "Anade una descripcion aqui"
+        },
+        "type": "text",
+        "validation": "text"
+       },
+       {
+        "name": "status",
+        "label": {
+         "en": "Select a status",
+         "es": "Selecciona un estado"
+        },
+        "type": "select",
+        "validation": "text",
+        "options": [
+         {
+          "value": "highlight",
+          "name": {
+           "en": "Highlight",
+           "es": "Destacar"
+          }
+         },
+         {
+          "value": "regular",
+          "name": {
+           "en": "Regular",
+           "es": "Regular"
+          }
+         },
+         {
+          "value": "deEmphasize",
+          "name": {
+           "en": "De emphasize",
+           "es": "Restar enfasis"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "includedDeliverables",
+      "sectionTitle": {
+       "en": "Included Deliverables",
+       "es": "Entregables incluidos"
+      },
+      "sectionTitleSingular": {
+       "en": "Deliverable",
+       "es": "Entregable"
+      },
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Name",
+         "value": "name"
+        },
+        {
+         "key": "Actions",
+         "value": "actions",
+         "type": "quickMenu"
+        }
+       ]
+      },
+      "values": [
+       {
+        "name": "deliverableId",
+        "label": {
+         "en": "Select Deliverable",
+         "es": "Selecciona un entregable"
+        },
+        "type": "searchableSelect",
+        "validation": "text",
+        "keyToUseAsValue": "_id",
+        "keyToDisplay": "name",
+        "options": "deliverables",
+        "optionsFilter": {
+         "key": "status",
+         "value": "active"
+        }
+       },
+       {
+        "name": "name",
+        "label": {
+         "en": "Deliverable Name",
+         "es": "Nombre del entregable"
+        },
+        "type": "text",
+        "validation": "text"
+       }
+      ]
+     },
+     {
+      "name": "includedSessions",
+      "sectionTitle": {
+       "en": "Shoot Sessions",
+       "es": "Sesiones de fotos"
+      },
+      "sectionTitleSingular": {
+       "en": "Shoot Session",
+       "es": "Sesion de fotos"
+      },
+      "useDrawerToUpdate": true,
+      "itemsTable": {
+       "displayMode": "list",
+       "allowDisplayModeToggle": true,
+       "values": [
+        {
+         "key": "Label",
+         "value": "label"
+        },
+        {
+         "key": "Kind",
+         "value": "kind"
+        },
+        {
+         "key": "Count",
+         "value": "count"
+        },
+        {
+         "key": "Actions",
+         "value": "actions",
+         "type": "quickMenu"
+        }
+       ]
+      },
+      "values": [
+       {
+        "name": "label",
+        "label": {
+         "en": "Day Label",
+         "es": "Etiqueta del dia"
+        },
+        "type": "text",
+        "validation": "textAllowEmptyString",
+        "helperText": {
+         "en": "e.g. 'Wedding Day', 'Rehearsal Dinner'",
+         "es": "p. ej. 'Dia de la boda', 'Cena de ensayo'"
+        }
+       },
+       {
+        "name": "kind",
+        "label": {
+         "en": "Day Kind",
+         "es": "Tipo de dia"
+        },
+        "type": "select",
+        "validation": "text",
+        "options": [
+         {
+          "value": "full",
+          "name": {
+           "en": "Full",
+           "es": "Completo"
+          }
+         },
+         {
+          "value": "rehearsal",
+          "name": {
+           "en": "Rehearsal",
+           "es": "Ensayo"
+          }
+         },
+         {
+          "value": "prep",
+          "name": {
+           "en": "Prep",
+           "es": "Preparacion"
+          }
+         },
+         {
+          "value": "photoshoot",
+          "name": {
+           "en": "Photoshoot",
+           "es": "Sesion de fotos"
+          }
+         },
+         {
+          "value": "other",
+          "name": {
+           "en": "Other",
+           "es": "Otro"
+          }
+         }
+        ]
+       },
+       {
+        "name": "count",
+        "label": {
+         "en": "How many",
+         "es": "Cuantos"
+        },
+        "type": "number",
+        "validation": "number"
+       }
+      ]
+     }
+    ],
+    "values": [
+     {
+      "name": "status",
+      "label": {
+       "en": "Status",
+       "es": "Estado"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "active",
+        "name": {
+         "en": "active",
+         "es": "activo"
+        }
+       },
+       {
+        "value": "inactive",
+        "name": {
+         "en": "inactive",
+         "es": "inactivo"
+        }
+       },
+       {
+        "value": "paused",
+        "name": {
+         "en": "paused",
+         "es": "pausado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "name",
+      "label": {
+       "en": "Plan name",
+       "es": "Nombre del plan"
+      },
+      "placeholder": {
+       "en": "Enter the plan name here",
+       "es": "Introduce el nombre del plan aqui"
+      },
+      "type": "text",
+      "validation": "text",
+      "access": {
+       "update": [
+        "owner"
+       ]
+      }
+     },
+     {
+      "name": "code",
+      "label": {
+       "en": "Plan one word code",
+       "es": "Codigo del plan de una palabra"
+      },
+      "placeholder": {
+       "en": "Enter the plan code here",
+       "es": "Introduce el codigo del plan aqui"
+      },
+      "type": "text",
+      "validation": "letters"
+     },
+     {
+      "name": "price",
+      "label": {
+       "en": "Plan price",
+       "es": "Precio del plan"
+      },
+      "placeholder": {
+       "en": "Enter the plan price here",
+       "es": "Introduce el precio del plan aqui"
+      },
+      "type": "number",
+      "validation": "price"
+     },
+     {
+      "name": "tax",
+      "label": {
+       "en": "Plan tax %",
+       "es": "Impuesto del plan %"
+      },
+      "placeholder": {
+       "en": "Enter the plan tax here",
+       "es": "Introduce el impuesto del plan aqui"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "discount",
+      "label": {
+       "en": "Plan discount %",
+       "es": "Descuento del plan %"
+      },
+      "placeholder": {
+       "en": "Enter the plan discount here",
+       "es": "Introduce el descuento del plan aqui"
+      },
+      "type": "number",
+      "validation": "number"
+     },
+     {
+      "name": "totalPrice",
+      "label": {
+       "en": "Total Price (Auto-calculated)",
+       "es": "Precio total (calculado automaticamente)"
+      },
+      "type": "calculated",
+      "calculation": "priceWithTaxAndDiscount",
+      "calculationFields": {
+       "basePrice": "price",
+       "tax": "tax",
+       "discount": "discount",
+       "currency": "currency"
+      },
+      "validation": "number"
+     },
+     {
+      "name": "currency",
+      "label": {
+       "en": "Currency",
+       "es": "Moneda"
+      },
+      "placeholder": {
+       "en": "Select the pla currency",
+       "es": "Selecciona la moneda del plan"
+      },
+      "type": "select",
+      "validation": "text",
+      "options": [
+       {
+        "value": "USD",
+        "name": "USD"
+       },
+       {
+        "value": "EUR",
+        "name": "EUR"
+       },
+       {
+        "value": "ARS",
+        "name": "ARS"
+       }
+      ]
+     },
+     {
+      "name": "interval",
+      "label": {
+       "en": "Interval",
+       "es": "Intervalo"
+      },
+      "placeholder": {
+       "en": "Select the interval of your plan",
+       "es": "Selecciona el intervalo de tu plan"
+      },
+      "type": "searchableSelect",
+      "validation": "text",
+      "options": [
+       {
+        "value": "once",
+        "name": {
+         "en": "once",
+         "es": "una vez"
+        }
+       },
+       {
+        "value": "day",
+        "name": {
+         "en": "Day",
+         "es": "Dia"
+        }
+       },
+       {
+        "value": "week",
+        "name": {
+         "en": "Week",
+         "es": "Semana"
+        }
+       },
+       {
+        "value": "month",
+        "name": {
+         "en": "Month",
+         "es": "Mes"
+        }
+       },
+       {
+        "value": "year",
+        "name": {
+         "en": "Year",
+         "es": "Ano"
+        }
+       },
+       {
+        "value": "unlimited",
+        "name": {
+         "en": "unlimited",
+         "es": "ilimitado"
+        }
+       }
+      ]
+     },
+     {
+      "name": "allowedAddons",
+      "label": {
+       "en": "Allowed Addons (Optional)",
+       "es": "Complementos permitidos (opcional)"
+      },
+      "placeholder": {
+       "en": "Select which addons can be used with this plan",
+       "es": "Selecciona los complementos que se pueden usar con este plan"
+      },
+      "type": "multiValue",
+      "validation": "textAllowEmptyString"
+     }
+    ]
+   }
+  }
  }
 }

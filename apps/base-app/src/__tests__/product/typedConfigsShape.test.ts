@@ -21,12 +21,16 @@ import deliverables from "../../../../../packages/product/weddings/config/delive
 import shoot_sessions from "../../../../../packages/product/weddings/config/shoot_sessions";
 import videography_projects from "../../../../../packages/product/weddings/config/videography_projects";
 
-// Core's categories with what this app adds to them
-const { memberships, relationships } = getConfigByCategory("weddings");
+// Core's categories with what this app adds to them: projects are what plans, expenses and add-ons are sold on
+const { memberships, relationships, plans, addons, applied_plans, applied_expenses } = getConfigByCategory("weddings");
 
 const converted: Record<string, unknown> = {
     memberships,
     relationships,
+    plans,
+    addons,
+    applied_plans,
+    applied_expenses,
     wedding_videography_tasks,
     applied_deliverables,
     interests,
@@ -42,7 +46,7 @@ it("the workspace form and its billing rules name exactly this app's industries"
     expect(normalizeConfigSnapshot(tenants)).toEqual(corePreConversion.tenants);
 });
 
-describe("defineCategoryConfig conversion keeps runtime shape (wedding categories)", () => {
+describe("defineCategoryConfig conversion keeps runtime shape (wedding categories, and core's with this app's settings)", () => {
     it("covers the same configs as the captured snapshot", () => {
         expect(Object.keys(converted).sort()).toEqual(Object.keys(before).sort());
     });
