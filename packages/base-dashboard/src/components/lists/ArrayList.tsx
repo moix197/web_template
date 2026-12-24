@@ -12,7 +12,7 @@ import { FaThList } from "@react-icons/all-files/fa/FaThList";
 import { FaTable } from "@react-icons/all-files/fa/FaTable";
 import { FaLayerGroup } from "@react-icons/all-files/fa/FaLayerGroup";
 import { FaStream } from "@react-icons/all-files/fa/FaStream";
-import { postCall, mergeObjects } from "@moix197/base-ui";
+import { postCall, saveInOrder } from "@moix197/base-ui";
 import { TableHover } from "@moix197/base-ui";
 import { StackedList } from "@moix197/base-ui";
 import { TimelineList } from "@moix197/base-ui";
@@ -25,7 +25,6 @@ import {
     readPropertyStrict,
 } from "@moix197/helpers";
 import type {
-    DataRecord,
     ItemsTableColumn,
     ItemsTableColumnDef,
     ResolvedConfigTexts,
@@ -47,7 +46,7 @@ import type {
     ArrayListTable,
     DashboardConfigMap,
 } from "../../types/sections.types";
-import { filterList, spreadIterable } from "../../utils/listOps";
+import { spreadIterable } from "../../utils/listOps";
 import {
     EMPTY_VALUES,
     isRowList,
@@ -134,6 +133,7 @@ function ArrayList({
         useContext(DashboardDataContext);
     const isDrawerOpen = useRef(false);
     const isRowChanged = useRef(false);
+    const isChangingRows = useRef(false);
     const config: DashboardConfigMap = contextConfig;
 
     // Section key in the parent record / drawer state (`undefined` -> "undefined", as before).
@@ -226,34 +226,37 @@ function ArrayList({
         setComponentValues(existingValues);
     }, [existingValues]);
 
+    const readRows = (name: string) => spreadIterable(readPropertyStrict(componentValues, name) || []);
+
+    /** In order with the fields that save by themselves. */
+    function saveRows(name: string, change: (rows: unknown[]) => unknown[] | null) {
+        return saveInOrder(() =>
+            updateCb({
+                data: { [name]: change(readRows(name)) },
+                category,
+                itemId: readProperty(componentValues, "_id"),
+                changeRows: { arrayName: name, change },
+                parentValues: componentValues,
+            }),
+        );
+    }
+
+    /** By position, so only one at a time and only while the rows on the screen are the saved ones: never the wrong row. */
+    async function changeShownRows(name: string, change: (rows: unknown[]) => unknown[]) {
+        if (isChangingRows.current) return;
+        const { length } = readRows(name);
+        isChangingRows.current = true;
+        try {
+            await saveRows(name, (rows) => (rows.length === length ? change(rows) : null));
+        } finally {
+            isChangingRows.current = false;
+        }
+    }
+
     async function addNewItem(parentName: string, newItem: unknown) {
         setIsLoading(true);
-
-        const newValue = {
-            ...componentValues,
-            [parentName]: [
-                ...spreadIterable(
-                    readPropertyStrict(componentValues, parentName) || [],
-                ),
-                newItem,
-            ],
-        };
-
-        const postItem = {
-            data: newValue,
-            category,
-            id: readProperty(newValue, "_id"),
-            activeTenant: { _id: activeTenantId },
-        };
-
-        const result = await postCall("/api/update", postItem);
-
-        showNotification(notificationFromResponse(result));
+        await saveRows(parentName, (rows) => [...rows, newItem]);
         setIsLoading(false);
-
-        /*if (!result?.err) {
-			setComponentValues(newValue);
-		}*/
     }
 
     async function deleteItem(item: ArrayListRowAction) {
@@ -271,16 +274,7 @@ function ArrayList({
             setIsLoading(false);
         } else {
             // Embedded array items — filter from parent and update
-            const updatedItem: DataRecord = { ...componentValues };
-            updatedItem[String(item.itemName)] = filterList(
-                updatedItem[String(item.itemName)],
-                (_: unknown, index: number) => index !== item.index,
-            );
-            await updateCb({
-                data: updatedItem,
-                category,
-                itemId: updatedItem._id,
-            });
+            await changeShownRows(String(item.itemName), (rows) => rows.filter((_, index) => index !== item.index));
         }
     }
 
@@ -302,29 +296,15 @@ function ArrayList({
     const deleteItemCb = isRelated && isDeletePrevented(config, category) ? undefined : deleteItem;
 
     async function moveItem(item: ArrayListRowAction, direction: "up" | "down") {
-        const updatedItem: DataRecord = { ...componentValues };
-        const arr = spreadIterable(updatedItem[String(item.itemName)]); // clone array to avoid mutation
-        const index = item.index;
+        const from = item.index;
+        const to = direction === "up" ? from - 1 : from + 1;
+        const name = String(item.itemName);
+        if (to < 0 || to >= readRows(name).length) return; // can't move
 
-        // Determine new index
-        const newIndex = direction === "up" ? index - 1 : index + 1;
-
-        // Ensure new index is within bounds
-        if (newIndex < 0 || newIndex >= arr.length) return; // can't move
-
-        // Swap the items
-        const temp = arr[index];
-        arr[index] = arr[newIndex];
-        arr[newIndex] = temp;
-
-        // Assign updated array
-        updatedItem[String(item.itemName)] = arr;
-
-        // Update DB
-        await updateCb({
-            data: updatedItem,
-            category,
-            itemId: updatedItem._id,
+        await changeShownRows(name, (rows) => {
+            const moved = [...rows];
+            [moved[from], moved[to]] = [moved[to], moved[from]];
+            return moved;
         });
     }
 

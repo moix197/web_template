@@ -10,7 +10,16 @@ export type UpdateCbOptions = {
         arrayName: string;
         index: number;
     };
-    /** The parent record when `data` is one entry of its embedded array. */
+    /**
+     * Adds, removes or moves rows of an embedded array: gets the rows saved last and
+     * returns the new ones, or `null` when the change no longer fits them. `data` is
+     * the same change made to the rows on the screen.
+     */
+    changeRows?: {
+        arrayName: string;
+        change: (rows: unknown[]) => unknown[] | null;
+    };
+    /** The parent record, with `arrayContext` and `changeRows`. */
     parentValues?: unknown;
     activeIndex?: number;
 };

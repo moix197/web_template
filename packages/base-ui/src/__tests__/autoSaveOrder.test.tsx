@@ -43,4 +43,38 @@ describe("fields that save by themselves", () => {
         await act(() => vi.advanceTimersByTimeAsync(10_000));
         expect(saves).toHaveLength(2);
     });
+
+    it("save a change that is undone while its save still runs", async () => {
+        const price = field("price");
+        await act(async () => {
+            void price.triggerSave("10");
+            void price.triggerSave("10");
+            void price.triggerSave("old");
+        });
+        await settle();
+        saves[0]!.finish({ err: false });
+        await settle();
+        expect(saves.map(({ data }) => data)).toEqual([{ price: "10" }, { price: "old" }]);
+    });
+
+    it("can try the same value again after a save that failed", async () => {
+        const price = field("price");
+        await act(async () => void price.triggerSave("10"));
+        saves[0]!.finish({ err: true, message: "no" });
+        await settle();
+        await act(async () => void price.triggerSave("10"));
+        expect(saves).toHaveLength(2);
+    });
+
+    it("warn before the page is left only while one still waits for another", async () => {
+        const isWarned = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+        const [price, tax] = [field("price"), field("tax")];
+        await act(async () => void price.triggerSave("10"));
+        expect(isWarned()).toBe(false);
+        await act(async () => void tax.triggerSave("2"));
+        expect(isWarned()).toBe(true);
+        saves[0]!.finish({ err: false });
+        await settle();
+        expect(isWarned()).toBe(false);
+    });
 });

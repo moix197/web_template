@@ -2,6 +2,7 @@
 
 export { useFileDownload } from "./useFileDownload";
 export { useAutoSave } from "./useAutoSave";
+export { saveInOrder } from "./saveInOrder";
 export type { UseAutoSaveOptions, UseAutoSaveReturn } from "./useAutoSave";
 
 // Navigation hooks

@@ -22,6 +22,7 @@ import {
     useDashboardData,
     useRelatedItemsData,
     useCategoryStatus,
+    useRecordLists,
 } from "@moix197/dashboard";
 import { DashboardDataContext } from "@moix197/dashboard";
 import { useTenantData } from "@moix197/workspaces";
@@ -30,28 +31,9 @@ import { isRecord, readProperty } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
 import type { DashboardItem, UpdateCbOptions } from "@moix197/dashboard";
 
-/**
- * A copy of an embedded array's entries. Stored arrays are JSON (arrays, or
- * unset -> `[]`); a string spreads into characters as before, and any other
- * value throws as spreading a non-iterable did.
- */
-function copyEntries(value: unknown): unknown[] {
-    if (Array.isArray(value)) return [...value];
-    if (typeof value === "string") return [...value];
-    throw new TypeError("existingArray is not iterable");
-}
-
-/**
- * `{ [arrayName]: entries }` with `data` merged into entry `index` of
- * `parentValues[arrayName]`; plain-object fields merge one level deep.
- */
-function buildArrayEntryUpdate(
-    data: DataRecord,
-    parentValues: unknown,
-    { arrayName, index }: NonNullable<UpdateCbOptions["arrayContext"]>,
-): DataRecord {
-    const existingArray = readProperty(parentValues, arrayName) || [];
-    const existingItem = readProperty(existingArray, String(index)) || {};
+/** `rows` with `data` merged into row `index`; plain-object fields merge one level deep. */
+function mergeIntoRow(rows: unknown[], data: DataRecord, index: number): unknown[] {
+    const existingItem = rows[index] || {};
     // `Object.assign` copies own enumerable properties as the spreads did.
     const updatedItem: DataRecord = Object.assign<DataRecord, unknown, DataRecord>(
         {},
@@ -69,9 +51,9 @@ function buildArrayEntryUpdate(
         }
     }
 
-    const newArray = copyEntries(existingArray);
-    newArray[index] = updatedItem;
-    return { [arrayName]: newArray };
+    const newRows = [...rows];
+    newRows[index] = updatedItem;
+    return newRows;
 }
 
 function CategoryTabs() {
@@ -85,7 +67,8 @@ function CategoryTabs() {
     // The loaded item; `null` once the fetch finds none (access removed).
     const [existingValues, setExistingValues] = useState<DashboardItem | null>({});
     const { showNotification } = useNotificationActions();
-    const { config } = useContext(DashboardDataContext);
+    const { config, clearCategoryCache } = useContext(DashboardDataContext);
+    const { noteLoaded, getRows, noteSaved } = useRecordLists();
     const { activeTenant } = useTenantData();
     const router = useRouter();
 
@@ -94,6 +77,7 @@ function CategoryTabs() {
 
     // Load main item data
     useDashboardData(category, setExistingValues, itemId);
+    useEffect(() => noteLoaded(existingValues), [existingValues, noteLoaded]);
 
     // Phase-aware status for the item category — used to disambiguate
     // "fetch in flight" from "fetch completed and item is absent" so the
@@ -174,24 +158,38 @@ function CategoryTabs() {
             category: cat,
             itemId: item_id,
             arrayContext,
+            changeRows,
             parentValues,
         }: UpdateCbOptions) => {
-            const processedData =
-                arrayContext && parentValues
-                    ? buildArrayEntryUpdate(data, parentValues, arrayContext)
-                    : data;
+            const id = item_id || itemId;
+            const listName = parentValues ? (arrayContext ?? changeRows)?.arrayName : undefined;
+            let rows: unknown[] | null = null;
+            if (listName !== undefined) {
+                const lastRows = getRows(id, parentValues, listName);
+                rows = arrayContext
+                    ? mergeIntoRow(lastRows, data, arrayContext.index)
+                    : (changeRows?.change(lastRows) ?? null);
+                // The rows on the screen are older than the saved ones.
+                if (!rows) return;
+            }
 
             const postItem = {
-                data: processedData,
+                data: listName !== undefined ? { [listName]: rows } : data,
                 category: cat,
                 activeTenant: activeTenant || null,
-                id: item_id || itemId,
+                id,
             };
             const result = await postCall("/api/update", postItem);
             showNotification(notificationFromResponse(result));
+            if (listName !== undefined && rows && isRecord(result) && !result.err) {
+                noteSaved(id, listName, rows);
+                // Without live updates nothing else shows the new rows.
+                if (cat === category) setExistingValues((record) => (record?._id === id ? { ...record, [listName]: rows } : record));
+                else if (changeRows) clearCategoryCache(cat);
+            }
             return toAutoSaveResult(result);
         },
-        [activeTenant, itemId, showNotification],
+        [activeTenant, itemId, category, showNotification, getRows, noteSaved, clearCategoryCache],
     );
 
     const Icon = useMemo(

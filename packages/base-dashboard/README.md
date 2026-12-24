@@ -360,6 +360,7 @@ Current public exports:
 - `ctx.retryFailedLists()` — asks again for the lists on screen whose last request failed; the others are answered from the cache
 - `useWidgetData(category, filters?)` — `useCategoryList` as a widget state: `{ status: "loading" } | { status: "loaded"; data; refreshFailed } | { status: "empty"; refreshFailed } | { status: "error" }`
 - `useLastRows` — returns `(category, parentId, rows) => rows`: when a read failed (`undefined`), the rows last read for the same parent stay instead of an empty list
+- `useRecordLists` — for a page that saves lists kept inside a record: `getRows(recordId, record, name)` answers the rows to change (those saved last, or newer ones the page loaded since), `noteSaved` and `noteLoaded` keep it informed. Quick changes of two fields of one row are then both kept
 - `useRelatedItemsData` — related-items resolver; returns the two group-scoped data maps plus `isLoadingMainRelated` / `isLoadingRegularTab` flags and `mainRelatedError` / `regularTabError` strings. Errors are group-isolated — a rejection in the main-related group never spills into the regular-tab group (see the dedicated section below)
 - `useBulkFetch` — fires a single POST to `/api/getBulkData` for any uncached, non-inflight categories and writes results into the same cache slots used by `getAllItems` / `getSystemItems` (Phase 7)
 - `ctx.bulkFetch(requests)` — identical behavior exposed on the context value; preferred when consumers already have the context in scope

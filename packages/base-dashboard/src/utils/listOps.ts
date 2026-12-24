@@ -22,15 +22,3 @@ export function spreadIterable(value: unknown): unknown[] {
     }
     return Array.from(value);
 }
-
-/** `value.filter(predicate)`: throws `TypeError` when `value` is not an array. */
-export function filterList(
-    value: unknown,
-    predicate: (entry: unknown, index: number) => boolean,
-): unknown[] {
-    if (!Array.isArray(value)) {
-        throw new TypeError(`${String(value)}.filter is not a function`);
-    }
-    const list: readonly unknown[] = value;
-    return list.filter(predicate);
-}

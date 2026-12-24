@@ -12,6 +12,7 @@ import {
     validateAmpleText,
     validateEmail,
 } from "@moix197/validation";
+import { saveInOrder } from "@moix197/base-ui";
 import { readProperty } from "@moix197/helpers";
 import { uiStrings, useLocale } from "@moix197/i18n";
 import { toDisplayText } from "../utils";
@@ -177,7 +178,7 @@ function InputMultiSelectSearchable({
             }
         }
 
-        await cb?.(tempObj);
+        if (cb) await saveInOrder(() => cb(tempObj));
     };
 
     // Remove selected option

@@ -1,27 +1,13 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { setNestedValue } from "@moix197/helpers";
+import { saveInOrder } from "./saveInOrder";
 import type {
     AutoSaveState,
     AutoSaveResponse,
     AutoSaveResult,
     DataRecord,
 } from "@moix197/helpers";
-
-const LONGEST_WAIT_MS = 10_000;
-let latestSave: Promise<unknown> = Promise.resolve();
-
-/**
- * Every field saves by itself. One after the other, so that two quick changes of
- * one person (also of a sum both fields belong to) do not count as two people
- * changing the record at the same moment. A save that hangs does not hold up the rest.
- */
-function saveInOrder<T>(save: () => Promise<T>): Promise<T> {
-    const tooLong = new Promise((resolve) => setTimeout(resolve, LONGEST_WAIT_MS));
-    const current = Promise.race([latestSave, tooLong]).then(save);
-    latestSave = current.catch(() => undefined);
-    return current;
-}
 
 /**
  * Options for the useAutoSave hook
@@ -137,6 +123,9 @@ export function useAutoSave<TValue = unknown>(
     const [latestValue, setLatestValue] = useState(value);
     const latestValueRef = useRef(value); // Ref for immediate access in triggerSave (avoids stale closure)
 
+    // The value of a save that has not ended yet: undoing the change must be saved too.
+    const sentValueRef = useRef<{ value: TValue } | null>(null);
+
     // Single source of truth - discriminated union state
     // Start in "initializing" to prevent false "modified" during async data load
     const [saveState, setSaveState] = useState<AutoSaveState>({
@@ -235,7 +224,7 @@ export function useAutoSave<TValue = unknown>(
 
             // Don't save if no changes or not in update mode
             if (
-                latestValueRef.current === valueToSave ||
+                (sentValueRef.current ?? { value: latestValueRef.current }).value === valueToSave ||
                 operationType !== "update"
             ) {
                 return;
@@ -262,6 +251,8 @@ export function useAutoSave<TValue = unknown>(
 
             // Transition to saving state
             setSaveState({ status: "saving" });
+            const sent = { value: valueToSave };
+            sentValueRef.current = sent;
 
             try {
                 let dataToSave: DataRecord;
@@ -376,6 +367,8 @@ export function useAutoSave<TValue = unknown>(
                             : { status: "idle" },
                     );
                 }, 3000);
+            } finally {
+                if (sentValueRef.current === sent) sentValueRef.current = null;
             }
         },
         [
