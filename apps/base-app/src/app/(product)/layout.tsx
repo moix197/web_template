@@ -1,6 +1,5 @@
 import { PublicNavbar, Footer } from "@moix197/base-ui";
-import { brand, landingNavItems } from "@/data/nav";
-import { socials, legal } from "@/data/general";
+import { brand, landingNavItems, legal, socials } from "@moix197/product/navigation";
 
 export default function PublicLayout({
 	children,

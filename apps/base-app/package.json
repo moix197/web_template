@@ -39,6 +39,7 @@
         "@moix197/observability": "*",
         "@moix197/payments": "*",
         "@moix197/pdf_handler": "*",
+        "@moix197/product": "*",
         "@moix197/queue": "*",
         "@moix197/rate-limit": "*",
         "@moix197/server-helpers": "*",

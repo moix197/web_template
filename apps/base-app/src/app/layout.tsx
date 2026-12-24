@@ -1,13 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { metaData } from "@/data/general";
+import { brand } from "@moix197/product";
 import { ThemeProvider } from "@moix197/base-ui";
 export const revalidate = 14400; // 1 hour cache
 
 const isProduction = process.env.NODE_ENV === "production";
 
 export const metadata: Metadata = {
-	...metaData,
+	title: brand.title,
+	description: brand.description,
+	icons: {
+		apple: "/icons/apple-touch-icon.png",
+	},
+	other: {
+		"apple-mobile-web-app-capable": "yes",
+		"apple-mobile-web-app-status-bar-style": "black-translucent",
+		"apple-mobile-web-app-title": brand.name,
+	},
 	...(isProduction ? {} : { robots: { index: false, follow: false } }),
 };
 
@@ -15,8 +24,8 @@ export const viewport: Viewport = {
 	width: "device-width",
 	initialScale: 1,
 	themeColor: [
-		{ media: "(prefers-color-scheme: light)", color: "#1EE5C2" },
-		{ media: "(prefers-color-scheme: dark)", color: "#1EE5C2" },
+		{ media: "(prefers-color-scheme: light)", color: brand.themeColor },
+		{ media: "(prefers-color-scheme: dark)", color: brand.themeColor },
 	],
 };
 

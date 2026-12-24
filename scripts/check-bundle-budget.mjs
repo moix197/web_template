@@ -9,7 +9,7 @@ const NEXT_DIR = path.join(import.meta.dirname, "../apps/base-app/.next");
 
 // Gzipped KB, about 8% above the size when last set. Raise one only on purpose.
 const BUDGETS_KB = {
-    "/(public)/page": 230,
+    "/(product)/page": 230,
     "/login/page": 270,
     "/dashboard/page": 350,
     "/dashboard/[tenantSlug]/page": 385,

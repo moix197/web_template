@@ -35,6 +35,7 @@ vi.mock("@moix197/web_auth/src/server/sessionUser", () => ({
 }));
 
 import "../app/api/getFilteredConfigs/route";
+import { brand } from "@moix197/product";
 import { DEFAULT_BRANDING } from "../industries/_core/branding";
 import { requireUserWithRole } from "@moix197/web_auth/src/server/guard";
 import type { AuthenticatedUserTenant } from "@moix197/web_auth/src/types";
@@ -168,7 +169,7 @@ describe("GET /api/getFilteredConfigs branding", () => {
         expect(result).toEqual(
             expect.objectContaining({ value: expect.objectContaining({ branding: DEFAULT_BRANDING }) }),
         );
-        expect((result as { value: { branding: unknown } }).value.branding).toEqual({ appName: "Timioo" });
+        expect((result as { value: { branding: unknown } }).value.branding).toEqual({ appName: brand.name });
     });
 
     it("refuses a non-member without any branding in the error", async () => {

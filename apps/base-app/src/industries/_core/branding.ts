@@ -1,10 +1,11 @@
 /**
- * Per-industry dashboard branding: pure and client-safe (imports nothing).
+ * Per-industry dashboard branding: pure and client-safe.
  *
  * Every field falls back to the default on its own, and unsafe values are
  * dropped here so they never reach the DOM (`document.title` aside, the colour
  * ends up in a CSS variable and the logo in an `<img src>`).
  */
+import { brand } from "@moix197/product";
 
 /** What an industry entry may declare (`IndustryDefinition.branding`). */
 export interface IndustryBranding {
@@ -21,7 +22,8 @@ export interface ResolvedBranding {
     readonly primaryColor?: string;
 }
 
-export const DEFAULT_BRANDING: ResolvedBranding = { appName: "Timioo" };
+/** The app-wide brand, for industries that declare none. */
+export const DEFAULT_BRANDING: ResolvedBranding = { appName: brand.name };
 
 const MAX_APP_NAME_LENGTH = 60;
 

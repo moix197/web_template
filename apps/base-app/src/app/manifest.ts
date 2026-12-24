@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { brand } from "@moix197/product";
 
 // scope is "/" (whole origin). Per-tenant manifest scopes are not viable
 // with path-based tenants on a shared origin — each tenant path is not
@@ -7,15 +8,15 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
 	return {
 		id: "/",
-		name: "Timioo",
-		short_name: "Timioo",
-		description: "Wedding Video Project Management",
+		name: brand.name,
+		short_name: brand.name,
+		description: brand.tagline,
 		start_url: "/",
 		scope: "/",
 		display: "standalone",
 		orientation: "portrait-primary",
-		background_color: "#0a0a0a",
-		theme_color: "#1EE5C2",
+		background_color: brand.backgroundColor,
+		theme_color: brand.themeColor,
 		icons: [
 			{
 				src: "/icons/icon-192.png",

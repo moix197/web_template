@@ -578,11 +578,11 @@ const billingAdmin = {
 // Namespace: pwa — PWA install banner strings
 // ---------------------------------------------------------------------------
 const pwa = {
-    installTitle:       { en: "Install Timioo",                                                                         es: "Instalar Timioo" },
+    installTitle:       { en: "Install {{appName}}",                                                                         es: "Instalar {{appName}}" },
     installAction:      { en: "Install",                                                                                es: "Instalar" },
-    installDescBrowser: { en: "Add Timioo to your home screen for quick access — no browser bar, launches like a native app.", es: "Agrega Timioo a tu pantalla de inicio para acceso rápido — sin barra del navegador, se abre como app nativa." },
-    installDescIos:     { en: "To install Timioo, tap the Share icon and choose 'Add to Home Screen'.",                 es: "Para instalar Timioo, toca el ícono de Compartir y elige 'Agregar a pantalla de inicio'." },
-    installedSuccess:   { en: "Timioo installed!",                                                                      es: "¡Timioo instalado!" },
+    installDescBrowser: { en: "Add {{appName}} to your home screen for quick access — no browser bar, launches like a native app.", es: "Agrega {{appName}} a tu pantalla de inicio para acceso rápido — sin barra del navegador, se abre como app nativa." },
+    installDescIos:     { en: "To install {{appName}}, tap the Share icon and choose 'Add to Home Screen'.",                 es: "Para instalar {{appName}}, toca el ícono de Compartir y elige 'Agregar a pantalla de inicio'." },
+    installedSuccess:   { en: "{{appName}} installed!",                                                                      es: "¡{{appName}} instalado!" },
     installCancelled:   { en: "Installation cancelled.",                                                                es: "Instalación cancelada." },
 };
 

@@ -1,5 +1,5 @@
 import { SectionLayout } from "@moix197/base-ui";
-import { teamRolesData } from "@/data/landing";
+import { teamRolesData } from "@moix197/product/landing";
 
 function TeamRolesSection() {
 	return (

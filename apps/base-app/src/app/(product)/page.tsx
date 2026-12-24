@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { HeroSection } from "@/components/landing/HeroSection";
-import { ProblemSection } from "@/components/landing/GenericToolsSection";
-import { WorkflowSection, TimelineSection } from "@/components/landing/WorkflowSection";
-import { FeaturesSection } from "@/components/landing/FeaturesSection";
-import { TeamRolesSection } from "@/components/landing/TeamRolesSection";
-import { FinalCtaSection } from "@/components/landing/FinalCtaSection";
-import { FAQSection } from "@/components/landing/FAQSection";
+import { HeroSection } from "./_landing/HeroSection";
+import { ProblemSection } from "./_landing/GenericToolsSection";
+import { WorkflowSection, TimelineSection } from "./_landing/WorkflowSection";
+import { FeaturesSection } from "./_landing/FeaturesSection";
+import { TeamRolesSection } from "./_landing/TeamRolesSection";
+import { FinalCtaSection } from "./_landing/FinalCtaSection";
+import { FAQSection } from "./_landing/FAQSection";
 import { getSiteUrl } from "@/lib/siteUrl";
 
 const siteUrl = getSiteUrl();

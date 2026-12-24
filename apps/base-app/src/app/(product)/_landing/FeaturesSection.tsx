@@ -1,5 +1,5 @@
 import { SectionLayout, SolidButton } from "@moix197/base-ui";
-import { featuresData } from "@/data/landing";
+import { featuresData } from "@moix197/product/landing";
 
 function FeaturesSection() {
 	return (

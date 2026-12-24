@@ -1,5 +1,5 @@
 import { SectionLayout } from "@moix197/base-ui";
-import { statsData } from "@/data/landing";
+import { statsData } from "@moix197/product/landing";
 
 function StatsSection() {
 	return (

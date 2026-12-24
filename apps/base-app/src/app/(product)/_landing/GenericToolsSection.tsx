@@ -1,5 +1,5 @@
 import { SectionLayout, SolidButton } from "@moix197/base-ui";
-import { problemData } from "@/data/landing";
+import { problemData } from "@moix197/product/landing";
 
 function ProblemSection() {
 	return (

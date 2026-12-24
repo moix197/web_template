@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { brand } from "@moix197/product";
 import {
     DEFAULT_BRANDING,
     isSafeBrandColor,
@@ -10,7 +11,7 @@ describe("resolveBranding", () => {
     it("returns the default for no entry or no branding", () => {
         expect(resolveBranding(undefined)).toBe(DEFAULT_BRANDING);
         expect(resolveBranding({ key: "x" })).toBe(DEFAULT_BRANDING);
-        expect(DEFAULT_BRANDING).toEqual({ appName: "Timioo" });
+        expect(DEFAULT_BRANDING).toEqual({ appName: brand.name });
     });
 
     it("keeps valid values as given", () => {
@@ -22,7 +23,7 @@ describe("resolveBranding", () => {
 
     it("drops an unsafe colour and falls back to the default name", () => {
         const resolved = resolveBranding({ key: "x", branding: { primaryColor: "red;}body{x" } });
-        expect(resolved).toEqual({ appName: "Timioo" });
+        expect(resolved).toEqual({ appName: brand.name });
         expect(resolved.primaryColor).toBeUndefined();
     });
 
@@ -45,8 +46,8 @@ describe("resolveBranding", () => {
     });
 
     it("rejects an empty or oversized name", () => {
-        expect(resolveBranding({ key: "x", branding: { appName: "   " } }).appName).toBe("Timioo");
-        expect(resolveBranding({ key: "x", branding: { appName: "x".repeat(61) } }).appName).toBe("Timioo");
+        expect(resolveBranding({ key: "x", branding: { appName: "   " } }).appName).toBe(brand.name);
+        expect(resolveBranding({ key: "x", branding: { appName: "x".repeat(61) } }).appName).toBe(brand.name);
     });
 });
 

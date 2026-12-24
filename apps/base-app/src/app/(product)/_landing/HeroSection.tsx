@@ -1,6 +1,6 @@
 import { SectionLayout } from "@moix197/base-ui";
 import { SolidButton } from "@moix197/base-ui";
-import { heroData } from "@/data/landing";
+import { heroData } from "@moix197/product/landing";
 
 function HeroSection() {
 	return (

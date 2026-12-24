@@ -1,5 +1,5 @@
 import { SectionLayout, SolidButton } from "@moix197/base-ui";
-import { finalCtaData } from "@/data/landing";
+import { finalCtaData } from "@moix197/product/landing";
 
 function FinalCtaSection() {
 	return (

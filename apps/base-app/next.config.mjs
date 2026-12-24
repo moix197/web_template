@@ -67,6 +67,13 @@ const nextConfig = {
     async headers() {
         return [{ source: "/:path*", headers: securityHeaders }];
     },
+    // The app's icons live in its own `public/product/`; their public addresses stay the usual ones.
+    async rewrites() {
+        return [
+            { source: "/favicon.ico", destination: "/product/favicon.ico" },
+            { source: "/icons/:path*", destination: "/product/icons/:path*" },
+        ];
+    },
     //reactStrictMode: false,
     outputFileTracingRoot: path.join(__dirname, "../../"),
 

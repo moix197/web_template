@@ -1,5 +1,5 @@
 import { SectionLayout, SolidButton } from "@moix197/base-ui";
-import { workflowData, statsData } from "@/data/landing";
+import { workflowData, statsData } from "@moix197/product/landing";
 
 function WorkflowSection() {
 	return (

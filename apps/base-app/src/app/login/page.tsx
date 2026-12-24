@@ -25,7 +25,7 @@ import {
     NotificationContainer,
     useNotificationActions,
 } from "@moix197/notifications";
-import { heroData, featuresData } from "@/data/landing";
+import { brand, signInPanel } from "@moix197/product";
 import { PwaOAuthButton } from "@/components/auth/PwaOAuthButton";
 import { OtpInput } from "@/components/auth/OtpInput";
 
@@ -214,7 +214,7 @@ function LoginContent() {
                         <CardTitle className="text-2xl font-bold leading-tight">
                             {uiStrings.auth.welcomeBackTo[locale]}
                             <span className="block text-third text-3xl font-bold tracking-wide uppercase">
-                                TIMIOO
+                                {brand.name}
                             </span>
                         </CardTitle>
                         <CardDescription>
@@ -270,13 +270,13 @@ function LoginContent() {
             <div className="hidden md:flex items-center justify-center bg-primary px-8 py-12">
                 <div className="max-w-xl mx-auto w-full">
                     <h2 className="text-3xl lg:text-4xl font-bold text-secondary mb-4">
-                        {heroData.title}
+                        {signInPanel.title}
                     </h2>
                     <p className="text-secondary/60 text-base mb-8">
-                        {heroData.subtitle}
+                        {signInPanel.subtitle}
                     </p>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        {featuresData.features.map((feature, i) => {
+                        {signInPanel.features.map((feature, i) => {
                             const Icon = feature.icon;
                             return (
                                 <div
