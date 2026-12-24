@@ -139,6 +139,7 @@ function TenantLayoutInner({ children }: { children: React.ReactNode }) {
                     activeTenantId={activeTenant?._id}
                     tenantSlug={activeTenant?.slug}
                     notifications={notifications || []}
+                    canDeleteNotifications={dashboardContext?.config?.notifications?.perm?.notifications?.delete === true}
                     onCommandPaletteOpen={() => setIsPaletteOpen(true)}
                     user={session?.user ? {
                         name: session.user.name,

@@ -33,6 +33,8 @@ interface NotificationCenterProps {
     activeTenantId: string;
     tenantSlug?: string;
     onRefresh?: () => void;
+    /** Whether the person's role may delete notifications; without it the button is not shown. Default: true. */
+    canDelete?: boolean;
 }
 
 export function NotificationCenter({
@@ -40,6 +42,7 @@ export function NotificationCenter({
     activeTenantId,
     tenantSlug,
     onRefresh,
+    canDelete,
 }: NotificationCenterProps) {
     return (
         <Popover>
@@ -56,6 +59,7 @@ export function NotificationCenter({
                     activeTenantId={activeTenantId}
                     tenantSlug={tenantSlug}
                     onRefresh={onRefresh}
+                    canDelete={canDelete}
                 />
             </PopoverContent>
         </Popover>

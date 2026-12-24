@@ -39,6 +39,8 @@ interface NotificationDropdownProps {
     activeTenantId: string;
     tenantSlug?: string;
     onRefresh?: () => void;
+    /** Whether the person's role may delete notifications; without it the button is not shown. Default: true. */
+    canDelete?: boolean;
 }
 
 type BadgeColor = NonNullable<React.ComponentProps<typeof Badge>["color"]>;
@@ -68,6 +70,7 @@ export function NotificationDropdown({
     activeTenantId,
     tenantSlug,
     onRefresh,
+    canDelete = true,
 }: NotificationDropdownProps) {
     const [isLoading, setIsLoading] = useState(false);
     const router = useRouter();
@@ -295,17 +298,19 @@ export function NotificationDropdown({
                                             )}
                                         </div>
                                     </div>
-                                    <div>
-                                        <CloseButton
-                                            onClick={(e) =>
-                                                deleteNotification(
-                                                    notification._id,
-                                                    e,
-                                                )
-                                            }
-                                            label={interpolate(uiStrings.notifications.deleteNotificationLabel[locale], { title: notification.title })}
-                                        />
-                                    </div>
+                                    {canDelete && (
+                                        <div>
+                                            <CloseButton
+                                                onClick={(e) =>
+                                                    deleteNotification(
+                                                        notification._id,
+                                                        e,
+                                                    )
+                                                }
+                                                label={interpolate(uiStrings.notifications.deleteNotificationLabel[locale], { title: notification.title })}
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                                 {index < notifications.length - 1 && (
                                     <Separator />

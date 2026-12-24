@@ -2,7 +2,25 @@
 
 What each template version brings to the apps built on it. Newest first. The version rules and how to make a release: [docs/template-updates.md](docs/template-updates.md).
 
-An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
+An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **Check in your app**, **New settings** and **Migrations**.
+
+## Unreleased (1.2.0)
+
+### New
+
+- **Everybody sees their own notifications.** The bell now works for every role, not only for the owner: each person reads their own notifications and marks them as read. Nobody reads or changes another person's, and no role can create one. It counts for the standard roles and for every role an app wrote itself, also in a role set; there is nothing to add to a role. A role without any right stays without. Only the owner, and a role that lists `notifications:delete`, can still delete their own; the others do not see that button.
+- **The daily summary email reaches these people too**, because it goes to everyone who may read notifications: members, viewers and the app's own roles, when they have unread ones. The first one looks back 24 hours. Each person can switch it off in their settings or with the link in the email.
+
+### Repaired
+
+- **The home page no longer logs refused requests** (403) for members, viewers and other roles without the right to notifications.
+
+**Check in your app**
+
+- **Should the daily summary not go to members, viewers or your own roles?** `ENABLE_NOTIFICATION_DIGEST=false` switches it off for everybody. There is no switch per role.
+- **Do your notifications say something a member may not know?** They were stored for that person before, but the bell did not show them. Look at whom your `sendNotification` hooks name as `recipients`.
+- **Do you have a role with `fieldPermissions` for `notifications`?** The limit stays. To mark as read it needs `read` and `readAt` under `update`.
+- The list in `__tests__/product/` of what each role can read gains `notifications` for every role that did not have it. Look at the difference, then accept it with `npx vitest run --root apps/base-app src/__tests__/product -u`. A test of your own that expects a role to be refused its notifications has to change too.
 
 ## 1.1.0 (24 December 2026)
 
