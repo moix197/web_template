@@ -41,6 +41,7 @@ export * from "./src/helpers/paymentIndexGate";
 // One capture at a time per invoice
 export * from "./src/helpers/captureInvoice";
 export * from "./src/helpers/captureLookup";
+export * from "./src/helpers/captureAccount";
 export * from "./src/helpers/captureErrors";
 export * from "./src/helpers/recordClaim";
 

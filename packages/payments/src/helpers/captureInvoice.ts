@@ -62,6 +62,8 @@ function claimTarget({ tenantId, invoice }: Attempt): ClaimTarget {
 }
 
 export async function captureInvoicePayment(attempt: Attempt): Promise<CaptureOutcome> {
+    // Before the claim: an account that is gone must not leave one behind.
+    const provider = await attempt.deps.resolveProvider(attempt.order);
     const claim: CaptureClaim = { ...newClaim(), ...attempt.order };
     const refused = await takeClaim(attempt, claim);
     if (refused) return refused;
@@ -73,7 +75,7 @@ export async function captureInvoicePayment(attempt: Attempt): Promise<CaptureOu
         await releaseClaim(target, claim, attempt.deps);
         return earlier;
     }
-    const outcome = await captureOrder(attempt);
+    const outcome = await captureOrder(attempt, provider);
     // Recorded or refused: done. Anything else keeps the claim for the next attempt to resolve.
     if (outcome.state !== "unconfirmed") await releaseClaim(target, claim, attempt.deps);
     return outcome;
@@ -113,9 +115,8 @@ async function recordEarlierCapture(attempt: Attempt, earlier: CaptureOrder, cap
     return { state: result.invoiceStatus === "paid" ? "settled" : "busy" };
 }
 
-async function captureOrder(attempt: Attempt): Promise<CaptureOutcome> {
-    const { order, deps } = attempt;
-    const provider = await deps.resolveProvider(order);
+async function captureOrder(attempt: Attempt, provider: CaptureProvider): Promise<CaptureOutcome> {
+    const { order } = attempt;
     let capture: CaptureResponse | null;
     try {
         capture = await provider.capturePayment(order.orderId);

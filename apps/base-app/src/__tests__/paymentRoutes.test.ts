@@ -78,6 +78,8 @@ vi.mock("@moix197/payments/server", async () => {
         PaymentIndexesUnavailableError: indexGate.PaymentIndexesUnavailableError,
         assertWriteMatched: writeMatched.assertWriteMatched,
         assertInvoiceChargeable: status.assertInvoiceChargeable,
+        providerAppOf: () => "app-1",
+        resolveCaptureProvider: async () => provider,
         resolveCheckoutParent: checkoutParent.resolveCheckoutParent,
         providerRegistry: { resolve: () => () => provider },
     };
@@ -168,7 +170,7 @@ describe("POST /api/payments/capture", () => {
         expect(payments.captureInvoicePayment).toHaveBeenCalledWith(expect.objectContaining({
             tenantId: TENANT,
             invoice: expect.objectContaining({ _id: INVOICE_ID }),
-            order: { orderId: "ORDER-1", provider: "paypal", merchantAccountId: MA_ID },
+            order: { orderId: "ORDER-1", provider: "paypal", merchantAccountId: MA_ID, providerApp: "app-1" },
         }));
         expect(db.updateItemFromDb).not.toHaveBeenCalled();
     });

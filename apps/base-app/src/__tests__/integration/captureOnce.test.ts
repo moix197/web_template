@@ -289,6 +289,60 @@ describe("a crash between the lock and PayPal's answer", () => {
     });
 });
 
+describe("the workspace changes to another PayPal app during an unfinished payment", () => {
+    // Orders belong to the app that made them: for another one they do not exist (404).
+    const orderApp = new Map<string, string>();
+    const useApp = (pp_client_id: string) =>
+        mongoose.connection.collection("merchantaccounts").updateOne({ _id: accountId }, { $set: { credentials: { pp_client_id } } });
+    beforeEach(async () => {
+        orderApp.clear();
+        for (const order of ["A", "B"]) orderApp.set(order, "app-1");
+        await useApp("app-1");
+        vi.spyOn(providerRegistry, "resolve").mockReturnValue(({ merchantAccount }) => {
+            const visible = (orderId: string) => orderApp.get(orderId) === merchantAccount.credentials?.pp_client_id;
+            const provider: Pick<PaymentProvider, "capturePayment" | "findCapture"> = {
+                capturePayment,
+                findCapture: async (orderId) => (visible(orderId) ? findCapture(orderId) : null),
+            };
+            return provider as PaymentProvider;
+        });
+        // The answer never arrives and PayPal cannot be asked at that moment.
+        beforeAnswer = () => {
+            throw new Error("Request timed out");
+        };
+        findCapture.mockRejectedValueOnce(new Error("timeout"));
+        await capture("A");
+        beforeAnswer = () => {};
+        capturePayment.mockClear();
+        await ageClaim(10 * MINUTE);
+    });
+
+    it("'not found' from the new app is no proof: nothing is charged, and the old app still tells", async () => {
+        await useApp("app-2");
+        orderApp.set("B", "app-2");
+        expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("could not confirm") });
+        expect(capturePayment).not.toHaveBeenCalled();
+
+        await useApp("app-1");
+        expect(await capture("B")).toMatchObject({ err: true, message: expect.stringContaining("not charged again") });
+        expect((await readInvoice()).status).toBe("paid");
+    });
+
+    it("the old app never comes back: not blocked for ever", async () => {
+        await useApp("app-2");
+        orderApp.set("B", "app-2");
+        await ageClaim(8 * DAY);
+        expect(await capture("B")).toMatchObject({ data: { invoiceStatus: "paid" } });
+    });
+
+    it("the app's id is not stored in the clear", async () => {
+        await capture("B");
+        const stored = JSON.stringify([await readInvoice(), await Transactions.find().lean()]);
+        expect(stored).not.toContain("app-1");
+        expect((await Transactions.findOne().lean())?.meta).toMatchObject({ providerApp: expect.stringMatching(/^[0-9a-f]{16}$/) });
+    });
+});
+
 describe("no clear answer from PayPal", () => {
     it("the answer is lost but the money moved: found at once and recorded", async () => {
         beforeAnswer = () => {

@@ -233,6 +233,8 @@ export interface CaptureClaim {
     orderId: string;
     provider: PaymentProviderName;
     merchantAccountId: string;
+    /** See `CaptureOrder` (captureLookup.ts). */
+    providerApp?: string;
 }
 
 /** `transactions` (Transactions.model.ts). `provider: "manual"` = audited operator payment. */

@@ -91,6 +91,7 @@ const invoiceSchema = new Schema(
                     orderId: { type: String, required: true },
                     provider: { type: String, enum: ["paypal", "mercadopago"], required: true },
                     merchantAccountId: { type: Types.ObjectId, ref: "MerchantAccount", required: true },
+                    providerApp: { type: String },
                 },
                 { _id: false, id: false },
             ),

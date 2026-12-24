@@ -24,6 +24,8 @@ export interface CaptureOrder {
     orderId: string;
     provider: PaymentProviderName;
     merchantAccountId: string;
+    /** The provider app that made the order (`providerAppOf`); absent on records of version 1.0.0. */
+    providerApp?: string;
 }
 
 /** Where an order lives: what it takes to talk to its provider. */
@@ -74,7 +76,12 @@ export function recordCapture({ tenantId, invoice, deps }: CaptureLookup, order:
             provider: order.provider,
             payerCustomerId: invoice.payerCustomerId?.toString(),
             payerEmail: invoice.billToEmail,
-            meta: { source: "capture", orderId: order.orderId, merchantAccountId: String(order.merchantAccountId) },
+            meta: {
+                source: "capture",
+                orderId: order.orderId,
+                merchantAccountId: String(order.merchantAccountId),
+                ...(order.providerApp ? { providerApp: order.providerApp } : {}),
+            },
             models: deps.models,
         },
         deps
@@ -86,5 +93,5 @@ export function orderOfPayment(payment: TransactionDoc): CaptureOrder | null {
     const orderId = readStringField(payment.meta, "orderId");
     const merchantAccountId = readStringField(payment.meta, "merchantAccountId");
     if (!orderId || !merchantAccountId || payment.provider === "manual") return null;
-    return { orderId, provider: payment.provider, merchantAccountId };
+    return { orderId, provider: payment.provider, merchantAccountId, providerApp: readStringField(payment.meta, "providerApp") };
 }
