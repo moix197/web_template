@@ -818,10 +818,11 @@ describe("BILLING.SUBSCRIPTION.CANCELLED", () => {
         );
     });
 
-    it("is idempotent — no update when cancelAt already set", async () => {
+    it("is idempotent — no update when a prior run already recorded it", async () => {
         const sub = makeMockSubscription({
             status: "active",
             cancelAt: new Date("2026-05-11T00:00:00Z"), // already set from prior run
+            paypalCancelledAt: new Date("2026-05-01T00:00:00Z"),
             currentPeriodEnd: new Date("2026-05-11T00:00:00Z"),
         });
         const cs = makeMockSubCheckoutSession();

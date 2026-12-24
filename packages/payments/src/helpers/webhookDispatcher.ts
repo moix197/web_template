@@ -815,7 +815,10 @@ async function dispatchSubscriptionCancelled(
         { getDataFromDb, updateItemFromDb }
     );
 
-    const updateData: { cancelAt?: SubscriptionDoc["currentPeriodEnd"] } = {};
+    const updateData: Pick<SubscriptionDoc, "paypalCancelledAt"> & { cancelAt?: SubscriptionDoc["currentPeriodEnd"] } = {};
+    // Kept apart from the end date: cancelling a scheduled downgrade clears
+    // that, and nobody would bill the plan any more.
+    if (!result.subscription.paypalCancelledAt) updateData.paypalCancelledAt = new Date();
     if (
         !result.subscription.cancelAt &&
         result.subscription.currentPeriodEnd
@@ -832,7 +835,7 @@ async function dispatchSubscriptionCancelled(
             filterValues: { tenantId: systemTenantId },
         });
         console.log(
-            `Set cancelAt to ${updateData.cancelAt} for subscription ${result.subscription._id} - user keeps access until then`
+            `Subscription ${result.subscription._id} was cancelled at the provider; it ends at ${updateData.cancelAt ?? result.subscription.cancelAt}`
         );
         await secureBroadcast({
             event: "category:itemUpdated",

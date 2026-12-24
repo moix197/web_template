@@ -7,6 +7,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose, { type Types } from "mongoose";
 import { clearCollections, setupTestDb, teardownTestDb, type TestDbHandle } from "@moix197/test-utils/src/db";
+import { providerRegistry, type PaymentProvider } from "@moix197/payments/server";
 import Subscription from "@/data/models/Subscription.model";
 
 const ctx = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
@@ -27,7 +28,12 @@ vi.mock("@moix197/db/server", async (original) => {
         await beforeWrite.run();
         return write(...args);
     };
-    return { ...real, updateItemFromDb: held(real.updateItemFromDb), deleteItemFromDb: held(real.deleteItemFromDb) };
+    return {
+        ...real,
+        addItemToDb: held(real.addItemToDb),
+        updateItemFromDb: held(real.updateItemFromDb),
+        deleteItemFromDb: held(real.deleteItemFromDb),
+    };
 });
 
 import { POST as subscribeRoute } from "@/app/api/payments/subscription/route";
@@ -128,6 +134,14 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
         await expectConsistent();
     });
 
+    it("a plan also cancelled at the provider still ends: nobody bills it any more", async () => {
+        await downgrade(cheap);
+        await Subscription.updateOne({ status: "active" }, { $set: { paypalCancelledAt: new Date() } });
+        expect((await cancelScheduled((await scheduledRow())?._id)).err).toBeFalsy();
+        expect(await scheduledRow()).toBeNull();
+        expect((await activeRow())?.cancelAt).toBeInstanceOf(Date);
+    });
+
     it("both orders work again afterwards: nothing stays locked", async () => {
         await downgrade(cheap);
         await cancelScheduled((await scheduledRow())?._id);
@@ -147,6 +161,36 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
 
         await Subscription.updateOne({ status: "active" }, { $set: claim(10 * 60_000) });
         expect((await downgrade(cheap)).err).toBeFalsy();
+        await expectConsistent();
+    });
+});
+
+describe("an upgrade and a downgrade at the same instant", () => {
+    it.each([1, 2, 3, 4, 5, 6])("a downgrade at write %i of an upgrade: only one of them goes on", async (at) => {
+        vi.stubEnv("PAYMENTS_PUBLIC_BASE_URL", "https://app.example.com");
+        const accountId = newId();
+        await mongoose.connection.collection("merchantaccounts").insertOne({
+            _id: accountId, tenantId: systemTenantId, provider: "paypal", status: "connected", credentials: {},
+        });
+        const provider: Pick<PaymentProvider, "createSubscriptionPlan" | "createSubscription"> = {
+            createSubscriptionPlan: async () => ({ billingPlanId: "P-1", productId: "PROD-1" }),
+            createSubscription: async () => ({ subscriptionId: "I-1", approvalUrl: "https://example.com/approve" }),
+        };
+        vi.spyOn(providerRegistry, "resolve").mockReturnValue(() => provider as PaymentProvider);
+        const dearer = await seedPlan(200);
+        let writes = 0;
+        beforeWrite.run = async () => {
+            writes += 1;
+            if (writes !== at) return;
+            const previous = ctx.current;
+            await downgrade(cheap);
+            ctx.current = previous;
+        };
+        await call(subscribeRoute, { newPlanId: String(dearer), merchantAccountId: String(accountId) });
+        beforeWrite.run = async () => {};
+
+        const [scheduled, upgrade] = [await scheduledRow(), await Subscription.findOne({ status: "payment_session_pending" }).lean()];
+        expect([Boolean(scheduled), Boolean(upgrade)].filter(Boolean)).toHaveLength(1);
         await expectConsistent();
     });
 });

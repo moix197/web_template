@@ -105,7 +105,8 @@ async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantI
     });
 
     const activeSubscription = activeSubscriptions?.[0];
-    if (activeSubscription) {
+    // Cancelled at the provider as well: nobody bills it any more, so it still ends.
+    if (activeSubscription && !activeSubscription.paypalCancelledAt) {
         await updateItemFromDb({
             category: "subscriptions",
             id: activeSubscription._id.toString(),

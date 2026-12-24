@@ -580,7 +580,7 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
             ? currentSubscription.currentPeriodEnd // Keep same billing date for upgrades
             : calculatePeriodEnd(plan.interval, plan.intervalCount || 1);
 
-    const subscription = await addItemToDb<SubscriptionDoc>({
+    const createSubscriptionRow = () => addItemToDb<SubscriptionDoc>({
         category: "subscriptions",
         data: {
             tenantId: systemTenantId,
@@ -606,6 +606,14 @@ async function manageSubscription(req: Request): Promise<SubscriptionResponse> {
         },
         models: basicModels,
     });
+    // An upgrade and a scheduled downgrade exclude each other: checked again
+    // under the lock, where the downgrade looks for this row.
+    const subscription = isUpgrade
+        ? await withPlanChangeLock(currentSubscription._id.toString(), systemTenantId, async () =>
+              (await findTenantSubscription("scheduled", systemTenantId, userTenantId)) ? null : createSubscriptionRow(),
+          )
+        : await createSubscriptionRow();
+    if (!subscription) throw new UserFacingError({ key: "errors.planChangeInProgress", statusCode: 409 });
 
     // CREATE: Payment session via the resolved provider.
     // On failure, roll back the subscription record.
