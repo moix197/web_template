@@ -97,7 +97,7 @@ export const weddingsExtras: ProductExtras = {
         {
             list: "includedDeliverables",
             category: "applied_deliverables",
-            staticValues: { status: "draft", currentVersion: 1 },
+            staticValues: { status: "draft", currentVersion: 1, versions: [{ version: 1, status: "draft" }] },
             entryValues: { deliverableId: "deliverableId", deliverableName: "name" },
             keepAppliedBy: true,
         },

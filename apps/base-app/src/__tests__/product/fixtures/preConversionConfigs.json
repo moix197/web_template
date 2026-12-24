@@ -1661,7 +1661,13 @@
     "staticValues": {
      "status": "draft",
      "scope": "projects",
-     "currentVersion": 1
+     "currentVersion": 1,
+     "versions": [
+      {
+       "version": 1,
+       "status": "draft"
+      }
+     ]
     },
     "modifiedValues": [
      {
@@ -1705,21 +1711,6 @@
    }
   ],
   "afterNew": [
-   {
-    "type": "updateItem",
-    "category": "applied_deliverables",
-    "filter": {
-     "_id": "_id"
-    },
-    "staticValues": {
-     "$push": {
-      "versions": {
-       "version": 1,
-       "status": "draft"
-      }
-     }
-    }
-   },
    {
     "type": "newItem",
     "category": "wedding_videography_tasks",
@@ -6498,7 +6489,13 @@
     "staticValues": {
      "status": "draft",
      "scope": "projects",
-     "currentVersion": 1
+     "currentVersion": 1,
+     "versions": [
+      {
+       "version": 1,
+       "status": "draft"
+      }
+     ]
     },
     "insertedItemValues": {
      "scopeId": "scopeId",

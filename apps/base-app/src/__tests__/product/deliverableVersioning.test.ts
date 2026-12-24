@@ -3,6 +3,7 @@ import type { HookDbModels } from "@moix197/server-helpers/src/hookEngineTypes";
 import { makeFakeModel } from "@moix197/server-helpers/src/__tests__/testFakes";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { runConfigActions } from "@moix197/server-helpers/addValuesFromConfig";
+import applied_deliverables from "../../../../../packages/product/weddings/config/applied_deliverables";
 
 // Mock @moix197/queue/server dynamic import
 vi.mock("@moix197/queue/server", () => ({
@@ -84,21 +85,6 @@ const atomicVersionCreateConfig: LifecycleHookAction[] = [
     },
 ];
 
-const afterNewV1Config: LifecycleHookAction[] = [
-    {
-        type: "updateItem",
-        category: "applied_deliverables",
-        filter: {
-            _id: "_id",
-        },
-        staticValues: {
-            $push: {
-                versions: { version: 1, status: "draft" },
-            },
-        },
-    },
-];
-
 // --- Tests ---
 
 describe("deliverable versioning — beforeNew sets currentVersion: 1", () => {
@@ -132,46 +118,12 @@ describe("deliverable versioning — beforeNew sets currentVersion: 1", () => {
     });
 });
 
-describe("deliverable versioning — afterNew pushes v1 entry", () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it("creates an updateItem operation to push v1 into versions", async () => {
-        const deliverableId = "del_v1_test";
-        const cb = vi.fn().mockResolvedValue({ _id: deliverableId });
-
-        const values = {
-            _id: deliverableId,
-            tenantId: makeTenantId(),
-            currentVersion: 1,
-        };
-
-        await runConfigActions({
-            config: afterNewV1Config,
-            values,
-            getCb: vi.fn(),
-            cb,
-            models: fakeModels,
-        });
-
-        // cb called once for the updateItem
-        expect(cb).toHaveBeenCalledTimes(1);
-
-        const updateCall = cb.mock.calls[0]![0];
-        expect(updateCall).toEqual(
-            expect.objectContaining({
-                isUpdate: true,
-                category: "applied_deliverables",
-            }),
-        );
-        expect(updateCall.data).toEqual(
-            expect.objectContaining({
-                $push: {
-                    versions: { version: 1, status: "draft" },
-                },
-            }),
-        );
+describe("deliverable versioning — the first version", () => {
+    // Written with the item: a hook update cannot carry `$push`. By a plan: `weddingExtras.test.ts`.
+    it("comes with the values of the item itself", () => {
+        const [hook] = applied_deliverables.beforeNew;
+        expect(hook!.staticValues).toMatchObject({ currentVersion: 1, versions: [{ version: 1, status: "draft" }] });
+        expect(applied_deliverables.afterNew.map(({ type }) => type)).not.toContain("updateItem");
     });
 });
 

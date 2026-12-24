@@ -10,9 +10,9 @@ type NewItemsFromArrayHook = HookActionOfType<"newItemsFromArray">;
 type TransactionInputOperation = Parameters<HookTransactionWrite>[0][number];
 type InsertOperation = Extract<TransactionInputOperation, { type: "insert" }>;
 
-/** `$push.versions` of an update hook's data. */
-function pushedVersions(args: HookWriteArgs): unknown {
-    return getByPathStrict(args.data, "$push.versions");
+/** `versions` of an update hook's data. */
+function writtenVersions(args: HookWriteArgs): unknown {
+    return getByPathStrict(args.data, "versions");
 }
 
 function isInsertOp(op: TransactionInputOperation): op is InsertOperation {
@@ -727,7 +727,7 @@ const appliedDeliverablesAfterNew: LifecycleHookAction[] = [
         category: "applied_deliverables",
         filter: { _id: "_id" },
         staticValues: {
-            $push: { versions: { version: 1, status: "draft" } },
+            versions: [{ version: 1, status: "draft" }],
         },
     },
     {
@@ -1036,17 +1036,17 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
 
         // The updateItem in applied_deliverables.afterNew uses filter: { _id: "_id" }
         // which should resolve to the deliverable's _id, not the applied_plan's
-        // Find the update call for applied_deliverables (the $push versions call)
+        // Find the update call for applied_deliverables (the versions call)
         expect(cb).toHaveBeenCalled();
-        const versionPush = cb.mock.calls.find(
-            ([args]) => args.category === "applied_deliverables" && getByPathStrict(args.data, "$push"),
+        const versionUpdate = cb.mock.calls.find(
+            ([args]) => args.category === "applied_deliverables" && writtenVersions(args),
         );
-        const pushArgs = versionPush?.[0];
-        expect(pushArgs).toBeDefined();
+        const updateArgs = versionUpdate?.[0];
+        expect(updateArgs).toBeDefined();
 
         // The filter _id should be the deliverable's _id (starts with "applied_deliverables_"),
         // NOT "ap_001" (the parent applied_plan)
-        const filterIdUsed = pushArgs?.data._id || (pushArgs?.isUpdate ? pushArgs.filter._id : undefined);
+        const filterIdUsed = updateArgs?.data._id || (updateArgs?.isUpdate ? updateArgs.filter._id : undefined);
         expect(filterIdUsed).not.toBe("ap_001");
         expect(String(filterIdUsed)).toContain("applied_deliverables");
     });
@@ -1149,7 +1149,7 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
     });
 
     // Test 17: Versions push on auto-created deliverables
-    it("pushes version entry via updateItem in deliverable afterNew", async () => {
+    it("runs the updateItem of a created deliverable's afterNew", async () => {
         const plan = makeFullPlan({
             includedSessions: [],
             includedDeliverables: [
@@ -1190,14 +1190,12 @@ describe("Phase 5.4: Full afterNew Hook Chain", () => {
             getConfigByCategoryCb,
         });
 
-        // cb is called for the updateItem (versions $push)
-        const versionPush = cb.mock.calls.find(([args]) => pushedVersions(args));
-        const pushArgs = versionPush?.[0];
-        expect(pushArgs).toBeDefined();
-        expect(pushArgs ? pushedVersions(pushArgs) : undefined).toEqual(
-            expect.objectContaining({ version: 1, status: "draft" }),
-        );
-        expect(pushArgs?.category).toBe("applied_deliverables");
+        // cb is called for the updateItem (versions)
+        const versionUpdate = cb.mock.calls.find(([args]) => writtenVersions(args));
+        const updateArgs = versionUpdate?.[0];
+        expect(updateArgs).toBeDefined();
+        expect(updateArgs ? writtenVersions(updateArgs) : undefined).toEqual([{ version: 1, status: "draft" }]);
+        expect(updateArgs?.category).toBe("applied_deliverables");
     });
 
     // Test 18: All-or-nothing on failure — mid-chain throw aborts everything

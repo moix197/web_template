@@ -58,6 +58,7 @@ const applied_deliverables = defineCategoryConfig({
         status: "draft",
         scope: "projects",
         currentVersion: 1,
+        versions: [{ version: 1, status: "draft" }],
       },
       modifiedValues: [{ name: "appliedAt", rule: "now" }],
       fromDbValues: [
@@ -92,19 +93,6 @@ const applied_deliverables = defineCategoryConfig({
   ],
 
   afterNew: [
-    // Push v1 version entry into versions array
-    {
-      type: "updateItem",
-      category: "applied_deliverables",
-      filter: {
-        _id: "_id",
-      },
-      staticValues: {
-        $push: {
-          versions: { version: 1, status: "draft" },
-        },
-      },
-    },
     // Auto-create linked edit task
     {
       type: "newItem",

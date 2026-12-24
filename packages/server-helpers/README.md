@@ -93,7 +93,7 @@ Each hook in a config array has a `type` field that determines its behavior:
 ```
 When `triggerAfterHooks: true`, the created items' own `afterNew` hooks fire recursively (e.g., shoot session creates a filming task). The entire tree runs atomically via session threading.
 
-**`updateItem`** — Update a related item matching a filter.
+**`updateItem`** — Update a related item matching a filter. Its values are plain fields: a database operator (`$push`, `$inc`) is refused and the save fails.
 ```typescript
 {
     type: "updateItem",
