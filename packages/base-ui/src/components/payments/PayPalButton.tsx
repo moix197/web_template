@@ -187,9 +187,10 @@ export function PayPalButton({
 
                 // Strict read: a null body throws here, as before.
                 const failed = readPropertyStrict(data, "err");
+                // PayPal only knows its own id, not the one of our record.
                 const subscriptionId = readProperty(
                     readProperty(data, "data"),
-                    "subscriptionId",
+                    "paypalSubscriptionId",
                 );
 
                 if (failed || typeof subscriptionId !== "string" || !subscriptionId) {

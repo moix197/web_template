@@ -545,14 +545,15 @@ describe("a paused (read-only) tenant can still check out and pay", () => {
         expect(json.err).toBeFalsy();
         expect(provider.createSubscription).toHaveBeenCalledTimes(1);
         expect(json.data).toEqual(expect.objectContaining({ approvalUrl: "https://p.test" }));
-        // The provider's id is stored on the row before the checkout session, and never answered.
+        // The provider's id is stored on the row before the checkout session.
         expect(payments.saveProviderSubscription).toHaveBeenCalledWith(
             NEW_SUB,
             { provider: "paypal", id: "I-1", merchantAccountId: MA_ID },
             expect.objectContaining({ systemTenantId: SYSTEM_TENANT }),
         );
         expect(json.data.subscriptionId).toBe(NEW_SUB);
-        expect(JSON.stringify(json)).not.toContain("I-1");
+        // PayPal's button cannot open the approval without PayPal's id.
+        expect(json.data.paypalSubscriptionId).toBe("I-1");
     });
 
     it.each([
