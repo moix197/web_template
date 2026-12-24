@@ -528,6 +528,10 @@ When the parent config opts in via `displayConfig.currencyField` **and** the fet
 - The free plan (`price === 0`) always appears in every tab regardless of its own `currency` field.
 - When only one currency is present, or when `displayConfig.currencyField` is absent, the tab bar is not rendered and all plans are shown as before (full backward compatibility).
 
+### After an approval at PayPal
+
+PayPal activates a subscription with a message of its own, some seconds after the customer approved it. The picker calls `reloadData` every 5 seconds until the active subscription is another one, for at most 3 minutes (`useAwaitActivation`). A grid of your own asks for it with `awaitsActivation: true` in the result it gives to `actionConfig.onSuccess`.
+
 ### Backward compatibility
 
 All existing consumers of `SelectionGridRelatedWrapper` that do not set `displayConfig.currencyField` continue to render exactly as before — the currency switcher is an opt-in display enhancement.

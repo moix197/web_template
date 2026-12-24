@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getByPath } from "@moix197/helpers";
+import { interpolate, uiStrings, type Locale } from "@moix197/i18n";
 import { isPaidPeriodSwitch } from "@moix197/helpers/src/billingPeriod";
 import { toRenderableNode } from "../../../utils/pathValue";
 import type { IdLike } from "@moix197/helpers";
@@ -254,15 +255,20 @@ function getButtonState(
     context: {
         scheduledSubscription?: SubscriptionRecord | null;
         hasScheduledChange: boolean;
-    }
+    },
+    locale: Locale
 ): ButtonState {
-    const scheduledPlanName =
-        context.scheduledSubscription?.planName || "another plan";
+    const texts = uiStrings.planPicker;
+    const names = {
+        plan: title,
+        scheduled:
+            context.scheduledSubscription?.planName || texts.anotherPlan[locale],
+    };
 
     switch (state.type) {
         case "current":
             return {
-                text: actionConfig.currentLabel || "Current",
+                text: actionConfig.currentLabel || texts.current[locale],
                 disabled: true,
                 className: "",
                 requiresConfirmation: false,
@@ -270,21 +276,21 @@ function getButtonState(
 
         case "scheduled":
             return {
-                text: "Cancel Scheduled Change",
+                text: texts.cancelScheduled[locale],
                 disabled: false,
                 className: "",
                 requiresConfirmation: true,
                 confirmationData: {
-                    titleText: `Cancel scheduled change to ${title}?`,
-                    bodyText: `This will cancel your scheduled change to ${title}. Your current plan will continue without any changes.`,
-                    confirmText: "Cancel Scheduled Change",
+                    titleText: interpolate(texts.cancelScheduledTitle[locale], names),
+                    bodyText: interpolate(texts.cancelScheduledBody[locale], names),
+                    confirmText: texts.cancelScheduled[locale],
                     actionColor: "!bg-red-600",
                 },
             };
 
         case "pending_payment":
             return {
-                text: "Complete Payment",
+                text: texts.completePayment[locale],
                 disabled: false,
                 className: "!bg-orange-600 hover:!bg-orange-700",
                 requiresConfirmation: false,
@@ -292,21 +298,21 @@ function getButtonState(
 
         case "downgrade":
             return {
-                text: actionConfig.downgradeLabel || "Downgrade",
+                text: actionConfig.downgradeLabel || texts.downgrade[locale],
                 disabled: false,
                 className: "",
                 requiresConfirmation: true,
                 confirmationData: {
-                    titleText: `Downgrade to ${title}?`,
-                    bodyText: `Your current plan will remain active until the end of the billing period, then you'll be switched to ${title}.`,
-                    confirmText: "Confirm Downgrade",
+                    titleText: interpolate(texts.downgradeTitle[locale], names),
+                    bodyText: interpolate(texts.downgradeBody[locale], names),
+                    confirmText: texts.confirmDowngrade[locale],
                     actionColor: "!bg-blue-600",
                 },
             };
 
         case "upgrade_blocked":
             return {
-                text: "Cancel Scheduled Change First",
+                text: texts.cancelScheduledFirst[locale],
                 disabled: true,
                 className: "",
                 requiresConfirmation: false,
@@ -314,7 +320,7 @@ function getButtonState(
 
         case "downgrade_blocked":
             return {
-                text: "Complete Pending Payment First",
+                text: texts.completePendingFirst[locale],
                 disabled: true,
                 className: "",
                 requiresConfirmation: false,
@@ -322,8 +328,7 @@ function getButtonState(
 
         case "period_switch_blocked":
             return {
-                // The card shows the translated text (uiStrings.planPicker)
-                text: undefined,
+                text: texts.periodSwitchButton[locale],
                 disabled: true,
                 className: "",
                 requiresConfirmation: false,
@@ -338,9 +343,9 @@ function getButtonState(
                     className: "",
                     requiresConfirmation: true,
                     confirmationData: {
-                        titleText: `Change to ${title}?`,
-                        bodyText: `You currently have a scheduled change to ${scheduledPlanName}. Proceeding will cancel that scheduled change and immediately upgrade to ${title}.`,
-                        confirmText: "Proceed with Upgrade",
+                        titleText: interpolate(texts.changeTitle[locale], names),
+                        bodyText: interpolate(texts.changeBody[locale], names),
+                        confirmText: texts.proceed[locale],
                         actionColor: "!bg-blue-600",
                     },
                 };
@@ -363,7 +368,8 @@ export function computeItemState(
     item: GridItem,
     displayConfig: DisplayConfigForState,
     actionConfig: ActionConfigForState,
-    context: ItemStateContext
+    context: ItemStateContext,
+    locale: Locale = "en"
 ): SelectionGridItemUIState {
     // 1. Determine the core state type
     const state = determineItemState(item, context);
@@ -393,7 +399,7 @@ export function computeItemState(
     const button = getButtonState(state, displayValues.title, actionConfig, {
         scheduledSubscription: context.scheduledSubscription,
         hasScheduledChange,
-    });
+    }, locale);
 
     return {
         state,

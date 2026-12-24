@@ -1,5 +1,6 @@
 "use client";
 
+import { interpolate, uiStrings, useLocale } from "@moix197/i18n";
 import { AlertBanner } from "./AlertBanner";
 
 export interface PendingPaymentAlertProps {
@@ -11,6 +12,9 @@ export function PendingPaymentAlert({
     pendingSubscriptions,
     className = "",
 }: PendingPaymentAlertProps) {
+    const { locale } = useLocale();
+    const texts = uiStrings.planPicker;
+
     // Don't render if no pending subscriptions
     if (!pendingSubscriptions || pendingSubscriptions.length === 0) {
         return null;
@@ -18,15 +22,15 @@ export function PendingPaymentAlert({
 
     const count = pendingSubscriptions.length;
     const title =
-        count === 1 ? "Payment Pending" : `${count} Payments Processing`;
-
-    const description = `Please complete the payment or it will be discarded in 30 minutes.\n\nNotice that it takes a few minutes for the payment provider to process the payment after you have already completed it.`;
+        count === 1
+            ? texts.pendingOne[locale]
+            : interpolate(texts.pendingMany[locale], { count });
 
     return (
         <AlertBanner
             type="info"
             title={title}
-            description={description}
+            description={texts.pendingNote[locale]}
             className={`whitespace-pre-wrap ${className}`}
         />
     );

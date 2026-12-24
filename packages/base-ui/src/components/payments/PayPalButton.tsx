@@ -9,7 +9,10 @@ import {
 import { SolidButton } from "../buttons/GeneralButtons";
 import { readProperty, readPropertyStrict } from "@moix197/helpers";
 import type { DataRecord } from "@moix197/helpers";
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { thrownMessage } from "../../utils/thrownMessage";
+
+const texts = uiStrings.planPicker;
 
 /** The API's `message` for an error response, else `fallback`. */
 function failureMessage(body: unknown, fallback: string): string {
@@ -49,13 +52,15 @@ function PayPalButtonsWrapper({
     handleError: PayPalButtonsComponentProps["onError"];
     handleCancel: PayPalButtonsComponentProps["onCancel"];
 }) {
-    const [{ isPending, isRejected, isResolved, ...others }] =
+    const [{ isPending, isRejected, isResolved }] =
         usePayPalScriptReducer();
+    const { locale } = useLocale();
 
     if (isPending) {
         return (
-            <SolidButton disabled isLoading={true}>
-                Loading PayPal...
+            // Shows only a turning circle, so its name is for screen readers.
+            <SolidButton disabled isLoading={true} aria-label={texts.loadingPayPal[locale]}>
+                {texts.loadingPayPal[locale]}
             </SolidButton>
         );
     }
@@ -63,7 +68,7 @@ function PayPalButtonsWrapper({
     if (isRejected) {
         return (
             <SolidButton disabled className="!bg-red-600">
-                Failed to load PayPal
+                {texts.payPalNotLoaded[locale]}
             </SolidButton>
         );
     }
@@ -85,7 +90,7 @@ function PayPalButtonsWrapper({
         );
     }
 
-    return <div>okaaaaaaaaaaa</div>;
+    return null;
 }
 
 /**
@@ -109,6 +114,7 @@ export function PayPalButton({
     onCancel,
     className = "",
 }: PayPalButtonProps) {
+    const { locale } = useLocale();
     const [error, setError] = useState<string | null>(null);
 
     // createOrder handler for PayPal (one-time payments)
@@ -146,12 +152,12 @@ export function PayPalButton({
                 const orderId = readProperty(readProperty(data, "data"), "orderId");
 
                 if (failed || typeof orderId !== "string" || !orderId) {
-                    throw new Error(failureMessage(data, "Failed to create order"));
+                    throw new Error(failureMessage(data, texts.orderFailed[locale]));
                 }
 
                 return orderId;
             } catch (err) {
-                const errorMsg = thrownMessage(err) || "Unexpected error occurred";
+                const errorMsg = thrownMessage(err) || texts.unexpected[locale];
                 setError(errorMsg);
                 onError(err);
                 throw err;
@@ -163,11 +169,6 @@ export function PayPalButton({
         async () => {
             setError(null);
             try {
-                console.log("Creating subscription...");
-                console.log("planId (newPlanId):", planId);
-                console.log("merchantAccountId:", merchantAccountId);
-                console.log("activeTenant:", activeTenant);
-
                 const response = await fetch(
                     "/api/payments/subscription",
                     {
@@ -183,8 +184,6 @@ export function PayPalButton({
 
                 const data: unknown = await response.json();
 
-                console.log("✅ API Response:", data);
-
                 // Strict read: a null body throws here, as before.
                 const failed = readPropertyStrict(data, "err");
                 // PayPal only knows its own id, not the one of our record.
@@ -196,32 +195,15 @@ export function PayPalButton({
                 if (failed || typeof subscriptionId !== "string" || !subscriptionId) {
                     const errorMessage = failureMessage(
                         data,
-                        "Failed to create subscription",
-                    );
-                    console.error(
-                        "❌ Subscription creation failed:",
-                        errorMessage,
+                        texts.subscriptionFailed[locale],
                     );
                     throw new Error(errorMessage);
                 }
 
-                console.log(
-                    "✅ Subscription ID to return to PayPal:",
-                    subscriptionId,
-                );
-                console.log(
-                    "Subscription ID type:",
-                    typeof subscriptionId,
-                );
-                console.log(
-                    "Subscription ID length:",
-                    subscriptionId.length,
-                );
-
                 // Return the subscription ID - PayPal SDK will handle approval URL
                 return subscriptionId;
             } catch (err) {
-                const errorMsg = thrownMessage(err) || "Unexpected error occurred";
+                const errorMsg = thrownMessage(err) || texts.unexpected[locale];
                 setError(errorMsg);
                 onError(err);
                 throw err;
@@ -238,7 +220,6 @@ export function PayPalButton({
             if (mode === "subscription") {
                 // For subscriptions, approval happens via webhook
                 // No capture needed - just notify success
-                console.log("Subscription approved:", data.subscriptionID);
                 onSuccess(data.subscriptionID || "");
             } else {
                 // For one-time payments, capture the payment
@@ -260,11 +241,11 @@ export function PayPalButton({
                 ) {
                     // Declined: PayPal lets the buyer choose another way to pay for this order.
                     if (readProperty(readProperty(result, "data"), "retry") === "same_order") {
-                        setError(failureMessage(result, "Failed to capture payment"));
+                        setError(failureMessage(result, texts.captureFailed[locale]));
                         return actions.restart();
                     }
                     throw new Error(
-                        failureMessage(result, "Failed to capture payment"),
+                        failureMessage(result, texts.captureFailed[locale]),
                     );
                 }
 
@@ -275,8 +256,8 @@ export function PayPalButton({
             const errorMsg =
                 thrownMessage(err) ||
                 (mode === "subscription"
-                    ? "Subscription approval failed"
-                    : "Payment capture failed");
+                    ? texts.subscriptionFailed[locale]
+                    : texts.captureFailed[locale]);
             setError(errorMsg);
             onError(err);
         }
@@ -287,7 +268,7 @@ export function PayPalButton({
         const errorMessage =
             typeof err === "object" && err !== null && "message" in err
                 ? String(err.message)
-                : "Payment failed";
+                : texts.paymentFailed[locale];
         setError(errorMessage);
         onError(err);
     };

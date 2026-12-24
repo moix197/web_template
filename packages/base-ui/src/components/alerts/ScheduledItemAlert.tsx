@@ -1,5 +1,6 @@
 "use client";
 
+import { uiStrings, useLocale } from "@moix197/i18n";
 import { AlertBanner } from "./AlertBanner";
 import { SolidButton } from "../buttons/GeneralButtons";
 
@@ -33,24 +34,27 @@ export function ScheduledItemAlert<TSession = unknown>({
     labels = {},
     className = "",
 }: ScheduledItemAlertProps<TSession>) {
+    const { locale } = useLocale();
+    const texts = uiStrings.planPicker;
+
     // Don't render if no item or no scheduledActivationDate
     if (!item || !item.scheduledActivationDate) {
         return null;
     }
 
     const {
-        title = "Scheduled Change",
+        title = texts.scheduledTitle[locale],
         prefix = "",
-        suffix = "will activate on",
-        buttonLabel = "Complete Payment",
+        suffix = texts.activatesOn[locale],
+        buttonLabel = texts.completePayment[locale],
     } = labels;
 
     // Get item name from the specified field
-    const itemName = item[String(itemNameField)] || "Item";
+    const itemName = item[String(itemNameField)] || texts.item[locale];
 
     // Format scheduled date
     const activationDate = new Date(item.scheduledActivationDate);
-    const formattedDate = activationDate.toLocaleDateString(undefined, {
+    const formattedDate = activationDate.toLocaleDateString(locale, {
         year: "numeric",
         month: "long",
         day: "numeric",

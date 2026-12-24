@@ -66,7 +66,7 @@ test("subscribing to a plan with PayPal", async ({ newPerson }) => {
     const id = await subscribe(owner, workspace, pro);
 
     expect(await listPlans(owner, workspace, "active")).toEqual([expect.objectContaining({ price: pro.price })]);
-    await openPlans(owner, workspace);
+    // The open page shows it by itself.
     await expect(cardOf(owner, pro).getByRole("button")).toHaveText(CURRENT);
     expect(await askPayPal(`/tests/subscription?id=${id}`)).toMatchObject({ status: "ACTIVE" });
 });

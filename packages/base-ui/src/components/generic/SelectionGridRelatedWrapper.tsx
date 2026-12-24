@@ -8,6 +8,7 @@ import type {
     GridItem,
     MerchantAccountRecord,
     PlanItem,
+    SelectionActionResult,
     SelectionExtra,
     SubscriptionRecord,
 } from "./types/selectionGridTypes";
@@ -29,6 +30,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "../ui/tabs";
 import { SectionBorder } from "../borders/SectionBorder";
 import { Alert, AlertDescription } from "../ui/alert";
 import { PayPalScriptProvider } from "@paypal/react-paypal-js";
+import { uiStrings, useLocale } from "@moix197/i18n";
+import { useAwaitActivation } from "./utils/useAwaitActivation";
 
 /**
  * `componentProps` of a SelectionGrid related section as the wrapper reads them.
@@ -59,6 +62,7 @@ export function SelectionGridRelatedWrapper({
 }: SelectionGridRelatedWrapperProps) {
     const componentProps = relatedItem.componentProps || {};
     const { bulkFetch } = useContext(DashboardDataContext);
+    const { locale } = useLocale();
 
     // Dev-only contract warning. `optionsCategory` is required for this
     // component to be usable — without it the options fetch never dispatches,
@@ -108,6 +112,11 @@ export function SelectionGridRelatedWrapper({
     const activeSubscription = useMemo(() => {
         return relatedItemData?.find((sub) => sub.status === "active") || null;
     }, [relatedItemData]);
+
+    const awaitActivation = useAwaitActivation(
+        `${activeSubscription?._id}:${activeSubscription?.planId}`,
+        () => reloadData?.(),
+    );
 
     // Pre-warm all four sibling fetches in a single POST. Individual
     // useDashboardData calls below read from the same cache slots and hit the
@@ -331,10 +340,9 @@ export function SelectionGridRelatedWrapper({
         actionConfig: {
             ...componentProps.actionConfig,
             payload: componentProps.buildPayload || defaultPayloadBuilder,
-            onSuccess: () => {
-                if (reloadData) {
-                    reloadData();
-                }
+            onSuccess: ({ awaitsActivation }: SelectionActionResult) => {
+                reloadData?.();
+                if (awaitsActivation) awaitActivation();
             },
         },
         extraData: extraData || [],
@@ -350,13 +358,14 @@ export function SelectionGridRelatedWrapper({
 
     // Polished currency switcher — shared between both render branches so the
     // PayPal and non-PayPal paths are visually identical. Factored out here to
-    // keep both return statements below the 30-line guideline.
-    function CurrencyTabs() {
+    // keep both return statements below the 30-line guideline. Called, not used
+    // as a component: as one it would be new, and mounted again, at every render.
+    function renderCurrencyTabs() {
         return (
             <Tabs value={activeCurrency} onValueChange={setActiveCurrency}>
                 <div className="flex flex-col items-center gap-1 mb-6">
                     <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                        Currency
+                        {uiStrings.planPicker.currency[locale]}
                     </span>
                     <TabsList className="h-auto bg-muted/60 border border-border p-1 gap-1 rounded-full">
                         {currencyKeys.map((currency) => (
@@ -395,7 +404,7 @@ export function SelectionGridRelatedWrapper({
                     }}
                 >
                     {showCurrencyTabs ? (
-                        <CurrencyTabs />
+                        renderCurrencyTabs()
                     ) : (
                         <SelectionGrid
                             items={options ?? []}
@@ -410,7 +419,7 @@ export function SelectionGridRelatedWrapper({
     return (
         <SectionBorder className="w-full">
             {showCurrencyTabs ? (
-                <CurrencyTabs />
+                renderCurrencyTabs()
             ) : (
                 <SelectionGrid items={options ?? []} {...sharedGridProps} />
             )}
