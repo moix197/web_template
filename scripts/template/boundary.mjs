@@ -9,14 +9,14 @@ export const PATCHES_FILE = "packages/product/core-patches.json";
 
 /** The app's own places. The template never changes them after v1, and an update never does either. */
 const APP_OWNED = [
-    /^packages\/product\//,
-    /^apps\/base-app\/src\/app\/\(product\)\//,
-    /^apps\/base-app\/src\/app\/api\/product\//,
-    /^apps\/base-app\/public\/product\//,
-    /^apps\/base-app\/src\/__tests__\/(integration\/)?product\//,
+    /^packages\/product\//i,
+    /^apps\/base-app\/src\/app\/\(product\)\//i,
+    /^apps\/base-app\/src\/app\/api\/product\//i,
+    /^apps\/base-app\/public\/product\//i,
+    /^apps\/base-app\/src\/__tests__\/(integration\/)?product\//i,
     // Names kept free for apps: their front page on GitHub and their own workflows.
-    /^\.github\/README\.md$/,
-    /^\.github\/workflows\/app-[^/]+\.ya?ml$/,
+    /^\.github\/README\.md$/i,
+    /^\.github\/workflows\/app-[^/]+\.ya?ml$/i,
 ];
 
 /** Files both sides change: an update merges them, and the check does not look at them. */
@@ -32,6 +32,7 @@ const SHARED = [
 /** Template files an app may delete. An update does not bring them back. */
 const REMOVABLE = [".github/dependabot.yml", ".github/workflows/codeql.yml"];
 
+/** Upper and lower case count as the same name: on Windows and Mac they are the same file. */
 export const isAppOwned = (file) => APP_OWNED.some((rule) => rule.test(file));
 const isShared = (file) => SHARED.some((rule) => rule.test(file));
 export const isRemovable = (file) => REMOVABLE.includes(file);
@@ -101,6 +102,27 @@ export function listVersions(root, mergedInto) {
         .sort(compareVersions);
 }
 
+/**
+ * The template version an app undid with `git revert`, if it did not take it back
+ * since. The content alone does not always show it: an update may have changed only
+ * the lockfile or a recorded file.
+ */
+export function findUndoneVersion(root, commit, baseline) {
+    const log = git(root, ["log", "--format=%H%x00%B%x01", commit, `^${baseline}`]);
+    const reverts = log.split("\x01").flatMap((entry) => {
+        const [id, message = ""] = entry.trim().split("\0");
+        return [...message.matchAll(/^This reverts commit ([0-9a-f]{40})\b/gm)].map(([, undone]) => ({ id, undone }));
+    });
+    const isUndone = (id) => reverts.some((revert) => revert.undone === id && !isUndone(revert.id));
+    for (const { undone, id } of reverts) {
+        if (!gitSays(root, ["rev-parse", "--verify", "--quiet", `${undone}^2`])) continue;
+        const brought = listVersions(root, undone).at(-1);
+        const before = listVersions(root, `${undone}^1`).at(-1);
+        if (brought && brought.name !== before?.name && !isUndone(id)) return { revert: id, version: before ?? { name: "an unreleased version" } };
+    }
+    return undefined;
+}
+
 /** The newest template commit an app has merged: what its core files must equal. */
 export function findBaseline(root, commit) {
     const refs = git(root, ["for-each-ref", "--format=%(refname)", "refs/template/"]).split("\n").filter(Boolean);
@@ -114,7 +136,7 @@ export function findBaseline(root, commit) {
     return commitOf(root, versionRef(version));
 }
 
-export const changedFiles = (root, from, to) => splitNul(git(root, ["diff", "--name-only", "--no-renames", "-z", from, to]));
+export const changedFiles = (root, from, to) => splitNul(git(root, ["diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", from, to]));
 export const listFiles = (root, commit) => splitNul(git(root, ["ls-tree", "-r", "--name-only", "-z", commit]));
 
 const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);

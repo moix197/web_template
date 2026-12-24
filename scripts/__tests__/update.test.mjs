@@ -54,7 +54,16 @@ describe("an update", () => {
         git(repos.app, ["merge", "--quiet", "-X", "theirs", "-m", "m", "refs/template/tags/v1.0.0"]);
         commit(repos.app, { [BRAND]: lines([5, "Acme"]) });
         release(repos.template, "v1.1.0", { [BRAND]: null, "packages/helpers/brand.ts": lines([25, "moved"]) });
-        expect(next(repos)).toMatchObject({ outcome: "conflict", files: ["packages/helpers/brand.ts"] });
+        accept(repos.app, next(repos));
+        expect([read(repos.app, BRAND), read(repos.app, "packages/helpers/brand.ts")]).toEqual([lines([5, "Acme"]), lines([25, "moved"])]);
+        expect(isGreen(repos.app)).toBe(true);
+    });
+
+    it("asks when the template fixes a core file the app moved into its own folder", () => {
+        const repos = setUp();
+        commit(repos.app, { [CORE]: null, "packages/product/a.ts": lines(), [PATCHES]: JSON.stringify({ edits: { [CORE]: "moved" } }) });
+        release(repos.template, "v1.1.0", { [CORE]: lines([2, "fix"]) });
+        expect(next(repos)).toMatchObject({ outcome: "conflict", files: [CORE] });
     });
 
     it("keeps a recorded core edit and names it when the version changed the same file", () => {

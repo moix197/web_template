@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { findRange, toLogOptions } from "../secret-scan.mjs";
+import { findRange, toRevisions } from "../secret-scan.mjs";
 import { commitOf, git } from "../template/boundary.mjs";
 import { commit, setUp } from "./gitRepos.mjs";
 
@@ -17,7 +17,7 @@ describe("the range of the secret scan", () => {
         const clone = path.join(base, "clone");
         return { work, push: (...args) => git(work, ["push", "--quiet", "--force", "origin", ...args]), fresh: () => (fs.rmSync(clone, { recursive: true, force: true }), git(base, ["clone", "--quiet", "--no-local", origin, clone]), clone) };
     }
-    const scanned = (dir, event) => git(dir, ["log", "--format=%H", ...toLogOptions(findRange(dir, event)).split(" ")]).split("\n").filter((line) => /^[0-9a-f]{40}$/.test(line)).toSorted();
+    const scanned = (dir, event) => git(dir, ["log", "--format=%H", ...toRevisions(findRange(dir, event))]).split("\n").filter((line) => /^[0-9a-f]{40}$/.test(line)).toSorted();
 
     it("covers commits that arrive through a merge", () => {
         const { work, push, fresh } = checkOut();
@@ -51,5 +51,6 @@ describe("the range of the secret scan", () => {
         const all = git(work, ["rev-list", "HEAD"]).trim().split("\n").length;
         expect(scanned(fresh(), { before: "1".repeat(40), after, ref: "refs/heads/main" })).toHaveLength(all);
     });
-    it("takes commit ids only", () => expect(() => toLogOptions({ to: "--output=x", known: [] })).toThrow("Not a commit id"));
+    it("scans every branch once a week", () => expect(toRevisions(findRange(".", { schedule: "40 5 * * 1" }))).toEqual(["--all"]));
+    it("takes commit ids only", () => expect(() => toRevisions({ to: "--output=x", known: [] })).toThrow("Not a commit id"));
 });

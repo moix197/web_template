@@ -52,6 +52,43 @@ describe("an update after something unusual", () => {
         expect([read(app, CORE), read(app, "packages/helpers/b.ts")]).toEqual([lines([2, "one"]), "two\n"]);
     });
 
+    it("after a squash, asks to record only what is surely there", () => {
+        const repos = setUp();
+        const { app, template } = repos;
+        release(template, "v1.1.0", { [CORE]: lines([2, "one"]) });
+        git(app, ["merge", "--quiet", "--squash", next(repos).commit]);
+        git(app, ["commit", "--quiet", "-m", "squashed"]);
+        // The check does not look at the lockfile, so by its files this could be v1.2.0 too.
+        release(template, "v1.2.0", { "package-lock.json": lines([2, "security fix"]) });
+        expect(next(repos).blocker).toMatchObject({ reason: "squashed", version: { name: "v1.1.0" } });
+        git(app, ["merge", "--quiet", "--no-ff", "-s", "ours", "-m", "record", "refs/template/tags/v1.1.0"]);
+        accept(app, next(repos));
+        expect(read(app, "package-lock.json")).toBe(lines([2, "security fix"]));
+    });
+
+    it.each([["the lockfile", "package-lock.json", {}], ["a recorded file", CORE, { [CORE]: lines([20, "Acme"]), [PATCHES]: JSON.stringify({ edits: { [CORE]: "why" } }) }]])("notices an undone update that changed only %s", (_name, file, own) => {
+        const repos = setUp();
+        const { app, template } = repos;
+        commit(app, own);
+        release(template, "v1.1.0", { [file]: lines([2, "fix"]) });
+        accept(app, next(repos));
+        git(app, ["revert", "--no-edit", "-m", "1", "HEAD"]);
+        const revert = commitOf(app, "HEAD");
+        release(template, "v1.2.0", { "packages/helpers/b.ts": "two\n" });
+        const result = next(repos);
+        expect(result).toMatchObject({ outcome: "blocked", blocker: { reason: "rolled-back", revert, version: { name: "v1.0.0" } } });
+        expect(describeProblem(result, "main").body).toContain(`git revert ${revert}`);
+        git(app, ["revert", "--no-edit", revert]);
+        accept(app, next(repos));
+        expect(read(app, file)).toContain("fix");
+        // Undone a second time counts again; said to be settled, it does not.
+        git(app, ["revert", "--no-edit", commitOf(app, "HEAD^1")]);
+        release(template, "v1.3.0", { "packages/helpers/b.ts": "three\n" });
+        expect(next(repos).outcome).toBe("blocked");
+        git(app, ["commit", "--quiet", "--allow-empty", "-m", `This reverts commit ${commitOf(app, "HEAD")}.`]);
+        expect(next(repos).outcome).toBe("ready");
+    });
+
     it("can be done by hand, with only the real conflicts left", () => {
         const repos = setUp();
         const { app, template } = repos;

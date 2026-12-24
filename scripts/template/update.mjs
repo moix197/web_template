@@ -7,8 +7,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { commitOf, fetchTemplate, findBaseline, git, isMain, listVersions } from "./boundary.mjs";
-import { mergeWithoutCommit, pickTarget, prepareUpdate } from "./merge.mjs";
+import { commitOf, fetchTemplate, findBaseline, git, isMain, listVersions, parseVersion } from "./boundary.mjs";
+import { mergeWithoutCommit, pickTarget, prepareUpdate, verifyMerge } from "./merge.mjs";
 import { HELP_TITLE, branchName, describeProblem, describeUpdate, readFacts } from "./messages.mjs";
 
 /** Result and texts of one run, for the publishing step. */
@@ -16,7 +16,7 @@ export function writeResult(root, folder, baseBranch) {
     const result = prepareUpdate(root);
     const text = result.outcome === "ready" ? describeUpdate(result, readFacts(root, result)) : result.outcome === "current" ? undefined : describeProblem(result, baseBranch);
     fs.mkdirSync(folder, { recursive: true });
-    fs.writeFileSync(path.join(folder, "result.json"), JSON.stringify({ outcome: result.outcome, commit: result.commit, branch: result.target && branchName(result.target), baseBranch, title: text?.title }));
+    fs.writeFileSync(path.join(folder, "result.json"), JSON.stringify({ outcome: result.outcome, commit: result.commit, target: result.target?.name, branch: result.target && branchName(result.target), baseBranch, title: text?.title }));
     if (text) fs.writeFileSync(path.join(folder, "body.md"), text.body);
     return result;
 }
@@ -24,13 +24,25 @@ export function writeResult(root, folder, baseBranch) {
 const runGh = (args) => execFileSync("gh", args, { encoding: "utf8" });
 const PUSH_WITH_GH = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
 
-function openPullRequest(root, { commit, branch, baseBranch, title }, bodyFile, gh, log) {
-    const known = JSON.parse(gh(["pr", "list", "--head", branch, "--state", "all", "--json", "state,url,isCrossRepository"])).filter((pull) => !pull.isCrossRepository);
+/** A branch from an earlier run that broke off. Anything else is someone's work, which this text would not describe. */
+function checkExistingBranch(root, url, { branch, target }) {
+    git(root, [...PUSH_WITH_GH, "fetch", "--quiet", "--no-tags", url, `refs/heads/${branch}`]);
+    const commit = commitOf(root, "FETCH_HEAD");
+    try {
+        verifyMerge(root, commitOf(root, `${commit}^1`), commit, parseVersion(target));
+    } catch (error) {
+        throw new Error(`The branch ${branch} exists and holds something else. Open its pull request yourself, or delete it and run this again.`, { cause: error });
+    }
+}
+
+function openPullRequest(root, { commit, branch, target, baseBranch, title }, bodyFile, gh, log) {
+    const known = JSON.parse(gh(["pr", "list", "--head", branch, "--state", "all", "--json", "state,url,baseRefName,isCrossRepository"])).filter((pull) => !pull.isCrossRepository && pull.baseRefName === baseBranch);
     if (known.length > 0) return log(`${known[0].url} is ${known[0].state.toLowerCase()}: nothing to do. To take a version you closed after all, reopen its pull request.`);
     const url = git(root, ["remote", "get-url", "origin"]).trim();
     const pushed = git(root, [...PUSH_WITH_GH, "ls-remote", "--heads", url, `refs/heads/${branch}`]).trim();
-    // Never forced: a branch that is there may hold someone's work.
-    if (!pushed) git(root, [...PUSH_WITH_GH, "push", "--quiet", url, `${commit}:refs/heads/${branch}`]);
+    // Never forced.
+    if (pushed) checkExistingBranch(root, url, { branch, target });
+    else git(root, [...PUSH_WITH_GH, "push", "--quiet", url, `${commit}:refs/heads/${branch}`]);
     log(gh(["pr", "create", "--base", baseBranch, "--head", branch, "--title", title, "--body-file", bodyFile]).trim());
 }
 
@@ -70,7 +82,9 @@ export function updateHere(root, log = console.log) {
     if (!target) return log("This app has the newest template version.");
     const result = prepareUpdate(root, base);
     if (result.outcome === "blocked") return log(describeProblem(result, "main").body);
-    const conflicts = mergeWithoutCommit(root, base, findBaseline(root, base), target);
+    const unmerged = mergeWithoutCommit(root, base, findBaseline(root, base), target);
+    // Git may find no conflict where the result still differs from the template without a record.
+    const conflicts = unmerged.length === 0 && result.outcome === "conflict" ? result.files : unmerged;
     if (conflicts.length === 0) git(root, ["commit", "--quiet", "--no-edit"]);
     log(conflicts.length === 0 ? `Merged template ${target.name}. Now run: npm ci, npm run check:template, npm run typecheck, npm test` : `Settle these files, then "git add" them and "git commit":\n  ${conflicts.join("\n  ")}`);
 }

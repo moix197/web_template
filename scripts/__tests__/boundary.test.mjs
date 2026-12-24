@@ -72,6 +72,13 @@ describe("the boundary check of the template", () => {
         commit(template, { "packages/product/new.ts": "new\n" });
         expect(check(template)).toMatchObject({ ok: false, text: expect.stringContaining("packages/product/new.ts") });
     });
+    it("refuses a name that differs only in upper and lower case: on Windows it is the app's file", () => {
+        const { template } = setUp();
+        const blob = git(template, ["rev-parse", `HEAD:${BRAND}`]).trim();
+        git(template, ["update-index", "--add", "--cacheinfo", `100644,${blob},packages/Product/brand.ts`]);
+        git(template, ["commit", "--quiet", "-m", "case"]);
+        expect(check(template)).toMatchObject({ ok: false, text: expect.stringContaining("packages/Product/brand.ts") });
+    });
     it("also on a branch that does not contain the version", () => {
         const { template } = setUp();
         git(template, ["checkout", "--quiet", "--orphan", "develop"]);

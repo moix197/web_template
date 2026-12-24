@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-    changedFiles, checkApp, commitOf, compareCore, compareVersions, findBaseline, git, gitSays, isAppOwned, isRemovable, listFiles, listVersions, splitNul, versionRef,
+    changedFiles, checkApp, commitOf, compareCore, compareVersions, findBaseline, findUndoneVersion, git, gitSays, isAppOwned, isRemovable, listFiles, listVersions, splitNul, versionRef,
 } from "./boundary.mjs";
 
 /**
@@ -47,7 +47,8 @@ function keepRemovals(dir, base, baseline) {
 /** Merges without committing. Returns the files a person has to settle. */
 export function mergeWithoutCommit(dir, base, baseline, target) {
     try {
-        git(dir, ["-c", "merge.directoryRenames=conflict", "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-commit", "-m", mergeMessage(target), versionRef(target)]);
+        // Without rename detection: it would carry a change of core into a similar file of the app, or back.
+        git(dir, ["-c", "merge.renames=false", "-c", "rerere.enabled=false", "merge", "--no-ff", "--no-commit", "-m", mergeMessage(target), versionRef(target)]);
     } catch (error) {
         // Exit code 1 is a conflict, or a merge git refused to start.
         if (error.status !== 1 || !gitSays(dir, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"])) throw error;
@@ -79,7 +80,8 @@ function mergeAside(root, base, baseline, target) {
 /** Why the core of `base` differs from its template version, when git can tell. */
 function explainDifference(root, base, versions, current) {
     const equal = versions.filter((version) => compareCore(root, base, commitOf(root, versionRef(version))).unrecorded.length === 0);
-    const newer = equal.findLast((version) => !current || compareVersions(version, current) > 0);
+    // The oldest that fits: a later one may bring something this comparison leaves out, such as the lockfile.
+    const newer = equal.find((version) => !current || compareVersions(version, current) > 0);
     if (newer) return { reason: "squashed", version: newer };
     const older = equal.findLast((version) => current && compareVersions(version, current) < 0);
     return older ? { reason: "rolled-back", version: older } : { reason: "core-edited" };
@@ -89,12 +91,14 @@ function explainDifference(root, base, versions, current) {
 function findBlocker(root, base, versions) {
     const state = checkApp(root, base);
     if (state.rolledBackTo) return { reason: "rolled-back", version: { name: state.rolledBackTo } };
+    const undone = findUndoneVersion(root, base, state.baseline);
+    if (undone) return { reason: "rolled-back", ...undone };
     if (state.unrecorded.length === 0) return undefined;
     return { ...explainDifference(root, base, versions, state.version), files: state.unrecorded };
 }
 
 /** The last word before anything is published: what must be true of every update. */
-function verifyMerge(root, base, commit, target) {
+export function verifyMerge(root, base, commit, target) {
     const parents = git(root, ["show", "--no-patch", "--format=%P", commit]).trim().split(" ");
     const expected = [base, commitOf(root, versionRef(target))];
     if (parents.join() !== expected.join()) throw new Error("The update is not a merge of the app and the template version");

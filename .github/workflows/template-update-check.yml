@@ -16,7 +16,10 @@ concurrency:
 jobs:
   update:
     name: Template update
-    if: github.repository != 'moix197/web_template' && vars.TEMPLATE_UPDATE_CLIENT_ID != ''
+    # Started by hand, only from the default branch: from another one the update would go there.
+    if: >-
+      github.repository != 'moix197/web_template' && vars.TEMPLATE_UPDATE_CLIENT_ID != '' &&
+      (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
     permissions:
       contents: read
       issues: write

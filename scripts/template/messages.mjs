@@ -3,14 +3,18 @@ import { PATCHES_FILE, TEMPLATE_REPO, TEMPLATE_URL, changedFiles, commitOf, comp
 
 /** GitHub refuses a text over 65,536 characters. */
 const CHANGELOG_LIMIT = 40_000;
+const LIST_LIMIT = 50;
 
 export const branchName = (target) => `template-update/${target.name}`;
 
 /** Text of another repository: its `#12` and `@name` must not close issues or call people here. */
-export const defuse = (text) => text.replace(/([#@])(?=\w)/g, "$1\u200B").replace(/\b(GH-)(?=\d)/gi, "$1\u200B").replace(/<!--|-->/g, "");
+export const defuse = (text) => text.replace(/([#@]|\bGH-|\/(?:issues|pull)\/)(?=\w)/gi, "$1\u200B").replace(/<(?=[!/?a-z])/gi, "<\u200B");
 
 const code = (text) => `\`${text.replace(/[`\r\n]/g, "")}\``;
-const bullets = (items) => items.map((item) => `- ${code(item)}`).join("\n");
+function bullets(items) {
+    const rest = items.length - LIST_LIMIT;
+    return items.slice(0, LIST_LIMIT).map((item) => `- ${code(item)}`).join("\n") + (rest > 0 ? `\n- and ${rest} more` : "");
+}
 const shell = (lines) => `\`\`\`bash\n${lines.join("\n")}\n\`\`\``;
 
 /** The entries of CHANGELOG.md after `current`, up to `target`, newest first. */
@@ -71,27 +75,29 @@ export function readFacts(root, { base, baseline, target }) {
 
 function describeMajor(current, target) {
     if (!current || current.parts[0] === target.parts[0]) return "";
-    return `**This is a major version: the app has to change something.** Follow the upgrade notes below. Before you merge it, ${code(current.name)} must have run in production, because this version may remove what that one still kept.\n\n`;
+    return `**This is a major version: the app has to change something.** Follow "Your app must" below. Before you merge it, ${code(current.name)} must have run in production, because this version may remove what that one still kept.\n\n`;
 }
 
 const section = (title, body) => (body ? `### ${title}\n\n${body}\n\n` : "");
 const listOrNone = (items) => (items.length > 0 ? bullets(items) : "None found.");
 
 export function describeUpdate({ current, target, stale }, facts) {
-    const all = defuse(readChangelog(facts.changelog, current, target));
+    // Its headings go below the ones of this text.
+    const all = defuse(readChangelog(facts.changelog, current, target)).replace(/^#+ /gm, "##$&");
     const changelog = all.length > CHANGELOG_LIMIT ? `${all.slice(0, CHANGELOG_LIMIT)}\n\n(shortened)` : all;
     const title = `Update the template to ${target.name}`;
     const body =
         `Brings this app from ${current ? code(current.name) : "an unreleased template"} to ${code(target.name)} of [the template](https://github.com/${TEMPLATE_REPO}/tree/${target.name}). The app's own places are exactly as they were.\n\n` +
         describeMajor(current, target) +
         `> **Merge this with "Create a merge commit", never with squash or rebase.** Otherwise git forgets this update and the next one conflicts everywhere.\n\n` +
-        section("What is new", changelog || "The template's CHANGELOG.md has no entry for this version.") +
-        section("New settings the code reads", `${listOrNone(facts.settings)}\n\nThe text above says which ones this app needs.`) +
+        section("New settings the code reads", `${listOrNone(facts.settings)}\n\n"What is new" below says which ones this app needs.`) +
         section("Database migrations", facts.migrations.length > 0 ? `${bullets(facts.migrations)}\n\nThey run once, when the new version first starts, and do not run backwards. **Back up the database first**, and never point a preview at the live database.` : "None.") +
         section("Your recorded core edits that this version also changed", facts.editedByBoth.length > 0 ? `${bullets(facts.editedByBoth)}\n\nGit combined both without a conflict. Read these files before you merge.` : "") +
         section("Recorded edits you can drop", stale.length > 0 ? `${bullets(stale)}\n\nThe template now has the same content. Remove them from ${code(PATCHES_FILE)} on this branch; until then the boundary check fails.` : "") +
         section("Workflow files that changed", facts.workflows.length > 0 ? `${bullets(facts.workflows)}\n\nA new workflow file starts switched on. Switch it off if this app does not use it.` : "") +
-        section("Changed only in the template's example", facts.examples.length > 0 ? `${bullets(facts.examples)}\n\nYour own versions were kept.` : "");
+        section("Changed only in the template's example", facts.examples.length > 0 ? `${bullets(facts.examples)}\n\nYour own versions were kept.` : "") +
+        // Last, so nothing in it can hide what stands above.
+        section("What is new", changelog || "The template's CHANGELOG.md has no entry for this version.");
     return { title, body };
 }
 
@@ -112,10 +118,10 @@ const BLOCKERS = {
         `The files of template ${code(version.name)} are here, but git does not know they came from it: that update was merged with squash or rebase. The next update would conflict everywhere.\n\nRecord it as merged. This changes no file:\n\n` +
         shell([FETCH, `git merge --no-ff -s ours -m "Record template ${version.name} as merged" refs/template/tags/${version.name}`]) +
         `\n\nBring that to the main branches with a merge commit, and switch squash and rebase merging off in the repository settings.`,
-    "rolled-back": ({ version }) =>
+    "rolled-back": ({ version, revert }) =>
         `This app went back to template ${code(version.name)}. Git still counts the newer version as merged, so an update now would leave out everything that was undone, without a word.\n\nFirst take the undone version back:\n\n` +
-        shell(["git log --oneline --grep='^This reverts commit'   # find the commit that undid the update", "git revert <that commit>", `# remove "rolledBackTo" from ${PATCHES_FILE}, if it is there, and commit`, "npm run check:template"]) +
-        `\n\nMerge that with a merge commit. The next run then offers the new version. To go live with both at once, run ${code("npm run template:update")} on the same branch before you merge it.`,
+        shell([...(revert ? [`git revert ${revert}`] : ["git log --oneline --grep='^This reverts commit'   # find the commit that undid the update", "git revert <that commit>"]), `# remove "rolledBackTo" from ${PATCHES_FILE}, if it is there, and commit`, "npm run check:template"]) +
+        `\n\n${revert ? `If its changes are back already, say so instead: ${code(`git commit --allow-empty -m "This reverts commit ${revert}."`)}.\n\n` : ""}Merge that with a merge commit. The next run then offers the new version. To go live with both at once, run ${code("npm run template:update")} on the same branch before you merge it.`,
     "core-edited": ({ files }) =>
         `These core files differ from the template version this app has, and nobody recorded why:\n\n${bullets(files)}\n\nMove each change to the product folder, or record it with its reason in ${code(PATCHES_FILE)}. If an update was undone here, take it back first ("Going back" in docs/template-updates.md). ${code("npm run check:template")} shows when all is well.`,
 };

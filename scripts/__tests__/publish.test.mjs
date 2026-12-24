@@ -4,7 +4,7 @@ import path from "node:path";
 import { commitOf, fetchTemplate, git, parseVersion } from "../template/boundary.mjs";
 import { HELP_TITLE, defuse, describeUpdate, readChangelog, readFacts } from "../template/messages.mjs";
 import { publishIssue, publishPullRequest, writeResult } from "../template/update.mjs";
-import { CORE, commit, next, release, setUp } from "./gitRepos.mjs";
+import { BRAND, CORE, commit, next, release, setUp } from "./gitRepos.mjs";
 
 describe("what the owner reads", () => {
     const CHANGELOG = "# Changelog\n\n## 1.2.0 (2027-01-02)\n\nTwo.\n\n## [1.1.0]\n\nOne, closes #12, thanks @someone.\n\n## 1.0.0\n\nFirst.\n";
@@ -13,7 +13,7 @@ describe("what the owner reads", () => {
         expect([text.includes("Two."), text.includes("One,"), text.includes("First.")]).toEqual([true, true, false]);
         expect(readChangelog(CHANGELOG, parseVersion("v1.0.0"), parseVersion("v1.1.0"))).not.toContain("Two.");
     });
-    it("cannot close an issue or call a person", () => expect(defuse("closes #12, @someone, GH-3")).not.toMatch(/#1|@s|GH-3/));
+    it("cannot close an issue or call a person", () => expect(defuse("closes #12, @someone, GH-3, github.com/a/b/issues/4 <!-<!--- x <details>")).not.toMatch(/#1|@s|GH-3|issues\/4|<!|<d/));
     it("lists new settings, migrations and workflows, read from the code", () => {
         const repos = setUp();
         const migrations = "apps/base-app/src/migrations/x.ts";
@@ -28,6 +28,8 @@ describe("what the owner reads", () => {
         expect(title).toBe("Update the template to v1.1.0");
         for (const text of ["One,", "NEW_THING", "2027-01-01-add-x", "never with squash"]) expect(body).toContain(text);
         expect(body).not.toContain("major version");
+        // Nothing in the changelog can hide the warnings.
+        expect(body.indexOf("Back up the database")).toBeLessThan(body.indexOf("One,"));
     });
 });
 
@@ -54,15 +56,33 @@ describe("publishing", () => {
     });
     it.each(["OPEN", "CLOSED"])("leaves a pull request alone that is %s", (state) => {
         const { app, folder, origin } = prepared({ [CORE]: "new\n" });
-        const gh = fakeGh({ "pr list": [{ state, url: "u", isCrossRepository: false }] });
+        const gh = fakeGh({ "pr list": [{ state, url: "u", baseRefName: "main", isCrossRepository: false }] });
         publishPullRequest(app, folder, { gh, log: vi.fn() });
         expect(commands(gh)).toEqual(["pr list"]);
         expect(git(origin, ["branch", "--list", "template-update/*"])).toBe("");
     });
-    it("never overwrites a branch that is already there", () => {
+    it("is not held up by a pull request to another branch", () => {
+        const { app, folder } = prepared({ [CORE]: "new\n" });
+        const gh = fakeGh({ "pr list": [{ state: "CLOSED", url: "u", baseRefName: "feature", isCrossRepository: false }] });
+        publishPullRequest(app, folder, { gh, log: vi.fn() });
+        expect(commands(gh)).toEqual(["pr list", "pr create"]);
+    });
+    it("uses a branch an earlier run left behind", () => {
+        const { app, folder, result, origin } = prepared({ [CORE]: "new\n" });
+        git(app, ["push", "--quiet", "origin", `${result.commit}:refs/heads/template-update/v1.1.0`]);
+        commit(app, { [BRAND]: "later\n" });
+        writeResult(app, folder, "main");
+        const gh = fakeGh({});
+        publishPullRequest(app, folder, { gh, log: vi.fn() });
+        expect(commands(gh)).toEqual(["pr list", "pr create"]);
+        expect(commitOf(origin, "template-update/v1.1.0")).toBe(result.commit);
+    });
+    it("stops at a branch that holds something else, and leaves it as it is", () => {
         const { app, folder, origin } = prepared({ [CORE]: "new\n" });
         git(origin, ["branch", "template-update/v1.1.0", "main"]);
-        publishPullRequest(app, folder, { gh: fakeGh({}), log: vi.fn() });
+        const gh = fakeGh({});
+        expect(() => publishPullRequest(app, folder, { gh, log: vi.fn() })).toThrow("holds something else");
+        expect(commands(gh)).toEqual(["pr list"]);
         expect(commitOf(origin, "template-update/v1.1.0")).toBe(commitOf(origin, "main"));
     });
     it("asks for help once, and closes the question later", () => {

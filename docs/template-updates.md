@@ -57,7 +57,7 @@ Never move or delete a pushed tag: apps have already merged it. A mistake gets a
 
 ## How an update reaches an app
 
-`.github/workflows/template-update-check.yml` looks for a new version every morning; "Run workflow" in the Actions tab looks right away. When there is one, `template-update.yml` merges it on the branch `template-update/<version>` and opens a pull request. It shows the changelog, new settings, migrations, changed workflow files and your recorded edits that the version also changed.
+`.github/workflows/template-update-check.yml` looks for a new version every morning; "Run workflow" in the Actions tab, on the default branch, looks right away. When there is one, `template-update.yml` merges it on the branch `template-update/<version>` and opens a pull request. It shows the changelog, new settings, migrations, changed workflow files and your recorded edits that the version also changed.
 
 What you do: read it, let the checks finish, back up the database when it has migrations, and press **"Create a merge commit"**.
 
@@ -71,10 +71,11 @@ What you do: read it, let the checks finish, back up the database when it has mi
 
 ### Switching it on
 
-Create one GitHub App of your own (GitHub settings, Developer settings, GitHub Apps). It is needed because the built-in token may not push workflow files, and pull requests it opens start no checks.
+Create a GitHub App **for each app repository** (GitHub settings, Developer settings, GitHub Apps). One App for all would work too, but then its key, copied into every repository, opens all of them. An App is needed because the built-in token may not push workflow files, and pull requests it opens start no checks.
 
 - Repository permissions: **Contents**, **Pull requests** and **Workflows**, all "Read and write". Nothing else. No webhook. "Only on this account".
-- Install it on the app repositories only ("Only select repositories"), never on the template.
+- Install it on that one repository only ("Only select repositories"), never on the template.
+- In the template, protect the tags `v*` (Settings, Rules, Rulesets: restrict creating, updating and deleting, with yourself as the only exception), and keep two-factor sign-in on.
 
 In each app repository, under Settings, Secrets and variables, Actions:
 
@@ -84,15 +85,17 @@ In each app repository, under Settings, Secrets and variables, Actions:
 | `TEMPLATE_UPDATE_PRIVATE_KEY` | secret | a private key made on the App's page |
 | `TEMPLATE_UPDATE_BRANCH` | variable, optional | the branch that receives updates, e.g. `develop`; else the default branch |
 
+**What you trust.** GitHub runs the checks of an update as soon as its branch is pushed, before you read the pull request, and with the workflow files of that branch. A changed workflow file can use every secret of the repository. So whoever can publish a template version can reach the secrets of every app: that is why the tags need protecting. An app with secrets that must not depend on this keeps them in a GitHub Environment limited to its main branch (private repositories need a paid plan for that).
+
 The template must stay public, or the job cannot read it. The job runs the app's own copy of these scripts, so a change to them takes effect only after you merged it.
 
 ## Going back
 
 - **Fast:** redeploy the previous build. This works when the version only added to the database.
-- **In git:** revert the merge commit of the update, and in the same pull request record the version you went back to in `packages/product/core-patches.json`: `"rolledBackTo": "v1.0.0"`. The boundary check then compares with that version.
+- **In git:** revert the merge commit of the update, and in the same pull request record the version you went back to in `packages/product/core-patches.json`: `"rolledBackTo": "v1.0.0"`. The boundary check then compares with that version. Do not skip the record: the job recognises a `git revert` or GitHub's "Revert" button by its commit message, but not an update you undid in another way.
 - **Data:** migrations do not run backwards. Restore the backup if the old version cannot read the new data.
 
-Git still counts the undone version as merged, so the next update would silently leave it out. The job notices and waits. To go forward again: revert the revert, remove `rolledBackTo`, and merge that with a merge commit.
+Git still counts the undone version as merged, so the next update would silently leave it out. The job notices and waits. To go forward again, follow the issue it opens: revert the revert, remove `rolledBackTo`, and merge that with a merge commit.
 
 ## A new startup
 
@@ -105,4 +108,4 @@ You need git, Node, and the GitHub command line signed in (`gh auth login`), wit
 5. Set up its own database and hosting. Never share a database between apps.
 6. Only when the server and its secrets exist: `gh workflow enable deploy-staging.yml --repo <owner/name>`, and the same for `deploy-production.yml`. They use fixed folders, container names and ports, so two apps cannot share one server as they are. For another way to deploy, write `.github/workflows/app-deploy.yml` and leave the two switched off.
 
-**On a free GitHub plan** a private repository cannot block a merge, so look at the checks yourself. CodeQL needs a paid plan there: it is skipped, unless the variable `CODEQL_ENABLED` is `true`. Library updates come only through the template. Dependabot alerts may stay on in the app; its automatic security pull requests should stay off.
+**On a free GitHub plan** a private repository cannot block a merge, so look at the checks yourself. CodeQL needs a paid plan there: it is skipped, unless the variable `CODEQL_ENABLED` is `true`. Library updates come only through the template. The secret scan runs on every push and once a week over the whole history. Dependabot alerts may stay on in the app; its automatic security pull requests should stay off.

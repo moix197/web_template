@@ -12,7 +12,7 @@ The first version that apps can start from and be updated from.
 - **A boundary check.** `npm run check:template` and CI say when an app changed core without recording it.
 - **Updates as pull requests.** New versions arrive by themselves with their changelog, new settings and migrations.
 - **A script for a new startup**, `npm run new:startup`.
-- **The secret scan** covers every new commit of every push, also those that arrive through a merge, a force push or a new branch.
+- **The secret scan** covers every new commit of every push, also those that arrive through a merge, a force push or a new branch, and once a week the whole history.
 
 **New settings**
 
