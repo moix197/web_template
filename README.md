@@ -4466,15 +4466,19 @@ Core tests must pass in an app that replaced the example product. One that needs
 
 ```ts
 // apps/e2e/tests/product/weddings.spec.ts
+import { choose } from "../../support/screens";
 import { expect, test } from "../../support/test";
 
-test("a planner adds a wedding", async ({ newPerson }) => {
+test("a planner adds a project for a client", async ({ newPerson }) => {
     const planner = await newPerson(); // new, signed in, in a browser of their own
     const workspace = await planner.createWorkspace();
-    await planner.open(workspace, "/weddings/new");
-    await planner.page.getByRole("textbox", { name: "Title", exact: true }).fill("Ada and Grace");
-    await planner.page.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(planner.page).toHaveURL(/\/weddings\/\d+$/);
+    await planner.create("contacts", workspace, { displayName: "Ada", email: "ada@example.com", kind: "person", defaultCurrency: "USD", roles: ["customer"] });
+    const { page } = planner;
+    await planner.open(workspace, "/projects/new");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Ada and Grace");
+    await choose(page, "Customer", "ada@example.com");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page).toHaveURL(/\/projects\/(?!new)/);
 });
 ```
 
