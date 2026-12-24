@@ -61,12 +61,13 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it("opens the new item after the countdown", async () => {
+// Regression: contact rows have no seqId, so `/contacts/7` found nothing and went back to the list.
+it("opens the new item by its _id after the countdown", async () => {
     render(<App onCreatePage />);
     await act(() => form.submit!({}));
     await passSeconds(6);
     expect(push).toHaveBeenCalledTimes(1);
-    expect(push).toHaveBeenCalledWith("/dashboard/studio/contacts/7");
+    expect(push).toHaveBeenCalledWith("/dashboard/studio/contacts/i1");
 });
 
 it("does not pull the user back once they opened another page", async () => {

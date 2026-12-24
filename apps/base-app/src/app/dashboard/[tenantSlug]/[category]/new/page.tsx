@@ -52,8 +52,9 @@ function Dashboard() {
             // Left while saving: report the item, but don't pull the user away
             showNotification(notificationFromResponse(result));
         } else if (!failed && createdId) {
-            const itemId = readProperty(created, "seqId") || createdId;
-            const redirectUrl = `/dashboard/${tenantSlug}/${category}/${itemId}`;
+            // By _id, not seqId: not every category's rows carry the seqId, and the item
+            // page would not find the item. It moves on to the seqId URL when they do.
+            const redirectUrl = `/dashboard/${tenantSlug}/${category}/${createdId}`;
 
             // Get post-creation behavior from config
             const postCreationBehavior = config[category]?.postCreationBehavior;
