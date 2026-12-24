@@ -135,6 +135,7 @@ async function writeScheduledDowngrade(args: ScheduledDowngradeWrite): Promise<{
                   billingAccountCustomerId: userTenantId,
                   status: "scheduled",
                   ownerType: "tenant",
+                  meta: { planEndBefore: { cancelAt: current.cancelAt ?? null, providerCancelled: Boolean(current.paypalCancelledAt) } },
               },
           };
     // The provider subscription is NOT cancelled here (grace period): a job

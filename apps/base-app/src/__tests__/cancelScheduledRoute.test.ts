@@ -127,9 +127,13 @@ describe("POST /api/subscriptions/cancel-scheduled", () => {
         await expect((m.handler as () => Promise<{ message: string }>)()).resolves.toEqual(
             expect.objectContaining({ message: "success.scheduledSubscriptionCanceled" }),
         );
-        expect(m.deleteItemFromDb).toHaveBeenCalledWith(
-            expect.objectContaining({ category: "subscriptions", id: SCHEDULED_ID }),
-        );
+        expect(m.addItemsWithTransaction).toHaveBeenCalledWith(expect.objectContaining({
+            operations: [expect.objectContaining({
+                type: "delete",
+                category: "subscriptions",
+                filter: { _id: SCHEDULED_ID, tenantId: SYSTEM_TENANT, status: "scheduled" },
+            })],
+        }));
     });
 
     it("keeping the plan drops the retry flag of a failed provider cancellation", async () => {

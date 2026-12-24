@@ -3,7 +3,7 @@ import { customApiHandler as apiHandler } from "@/lib/customApiHandler";
 import { serverT } from "@moix197/i18n/server";
 import { UserFacingError, getRequestContext } from "@moix197/next-server";
 import { basicModels } from "@/data/models/models";
-import { addItemsWithTransaction, getDataFromDb, deleteItemFromDb } from "@moix197/db/server";
+import { addItemsWithTransaction, getDataFromDb, deleteItemFromDb, type TransactionInputOperation } from "@moix197/db/server";
 import { secureBroadcast } from "@moix197/helpers/src/secureBroadcast";
 import { isObjectIdString } from "@moix197/helpers";
 import type { CheckoutSessionDoc, SubscriptionDoc } from "@moix197/payments/server";
@@ -127,7 +127,7 @@ async function cancelScheduledPlan({ subscriptionId, systemTenantId, userTenantI
     }
 
     // 6. RESTORE the active plan and DELETE the scheduled one
-    const { active, planKept } = await dropScheduledPlan(subscription._id.toString(), systemTenantId, userTenantId);
+    const { active, planKept } = await dropScheduledPlan(subscription, systemTenantId, userTenantId);
     if (active && planKept) {
         await secureBroadcast({
             event: "category:itemUpdated",
@@ -178,45 +178,61 @@ async function findEndingPlan(systemTenantId: string, userTenantId: string): Pro
 }
 
 /**
- * Deletes the scheduled plan and clears the end date of the active one, both or
- * neither. An active plan cancelled at the provider as well (also at this very
- * moment) keeps its end date: nobody bills it any more.
+ * When the active plan ends once its downgrade is cancelled; null: it goes on.
+ * Cancelled at the provider as well, nobody bills it any more, so it ends:
+ * never before the time already paid, nor before the date it had of its own.
+ * One without an end although the provider had already stopped is renewed by hand.
  */
+function planEndWithoutDowngrade(active: SubscriptionDoc, scheduled: Pick<SubscriptionDoc, "meta">): Date | null {
+    if (!active.paypalCancelledAt) return null;
+    const before = scheduled.meta?.planEndBefore;
+    if (before?.providerCancelled && !before.cancelAt) return null;
+    const ends = [active.cancelAt, active.currentPeriodEnd, before?.cancelAt].flatMap((end) => (end ? [new Date(end).getTime()] : []));
+    return new Date(Math.max(...ends));
+}
+
+/** Deletes the scheduled plan and sets the end of the active one (`planEndWithoutDowngrade`), both or neither. */
 async function dropScheduledPlan(
-    scheduledId: string,
+    scheduled: ScheduledSubscriptionRow,
     systemTenantId: string,
     userTenantId: string,
 ): Promise<{ active: SubscriptionDoc | undefined; planKept: boolean }> {
-    const active = await findEndingPlan(systemTenantId, userTenantId);
     // Never delete one that was activated in the meantime
-    const scheduledFilter = { tenantId: systemTenantId, status: "scheduled" };
-    if (!active || active.paypalCancelledAt) {
-        await deleteItemFromDb({ category: "subscriptions", id: scheduledId, models: basicModels, filterValues: scheduledFilter });
-        return { active, planKept: false };
-    }
-    try {
-        await addItemsWithTransaction({
-            models: basicModels,
-            operations: [
-                {
-                    type: "update",
-                    category: "subscriptions",
-                    filter: { _id: active._id.toString(), tenantId: systemTenantId, status: "active", paypalCancelledAt: null },
-                    rawUpdate: {
-                        $set: { cancelAt: null },
-                        // The plan stays: a failed pre-expiry provider cancellation is no longer owed.
-                        ...(active.meta?.pendingProviderCancel ? { $unset: { "meta.pendingProviderCancel": "" } } : {}),
-                    },
-                },
-                { type: "delete", category: "subscriptions", filter: { _id: scheduledId, ...scheduledFilter }, single: true },
-            ],
-        });
-    } catch (error) {
-        const now = await findEndingPlan(systemTenantId, userTenantId);
-        if (now && !now.paypalCancelledAt) throw error;
-        return dropScheduledPlan(scheduledId, systemTenantId, userTenantId);
-    }
-    return { active, planKept: true };
+    const operations: TransactionInputOperation[] = [
+        {
+            type: "delete",
+            category: "subscriptions",
+            filter: { _id: scheduled._id.toString(), tenantId: systemTenantId, status: "scheduled" },
+            single: true,
+        },
+    ];
+    const drop = async () => {
+        const active = await findEndingPlan(systemTenantId, userTenantId);
+        if (!active) {
+            await addItemsWithTransaction({ models: basicModels, operations });
+            return { active, planKept: false };
+        }
+        const cancelAt = planEndWithoutDowngrade(active, scheduled);
+        const restore: TransactionInputOperation = {
+            type: "update",
+            category: "subscriptions",
+            filter: {
+                _id: active._id.toString(),
+                tenantId: systemTenantId,
+                status: "active",
+                paypalCancelledAt: active.paypalCancelledAt ?? null,
+            },
+            rawUpdate: {
+                $set: { cancelAt },
+                // The plan stays: a failed pre-expiry provider cancellation is no longer owed.
+                ...(!cancelAt && active.meta?.pendingProviderCancel ? { $unset: { "meta.pendingProviderCancel": "" } } : {}),
+            },
+        };
+        await addItemsWithTransaction({ models: basicModels, operations: [restore, ...operations] });
+        return { active, planKept: !cancelAt };
+    };
+    // Changed in between, for example cancelled at the provider at this very moment: nothing was written, read it again once.
+    return drop().catch(drop);
 }
 
 export const POST = apiHandler(

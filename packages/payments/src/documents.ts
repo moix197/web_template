@@ -156,6 +156,8 @@ export interface SubscriptionMeta {
         auditLogId?: string;
         at?: DbDate;
     } | null;
+    /** Of a `scheduled` downgrade: how the active plan was to end before it, restored when the downgrade is cancelled. */
+    planEndBefore?: { cancelAt: DbDate | null; providerCancelled: boolean };
     /** Prorated first-cycle amount of an upgrade. */
     proratedAmount?: number;
     [key: string]: unknown;

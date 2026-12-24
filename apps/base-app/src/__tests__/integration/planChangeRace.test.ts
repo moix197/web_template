@@ -158,6 +158,36 @@ describe("cancelling a scheduled downgrade while a new one is made", () => {
         expect((await activeRow())?.cancelAt).toBeInstanceOf(Date);
     });
 
+    describe("a plan the provider no longer bills, renewed by hand", () => {
+        const at = (days: number) => new Date(Math.floor(Date.now() / 1000) * 1000 + days * DAY);
+        const setActive = (fields: Record<string, unknown>) => Subscription.updateOne({ status: "active" }, { $set: fields });
+        const cancelIt = async () => cancelScheduled((await scheduledRow())?._id);
+
+        it("without an end date before the downgrade: it has none after cancelling it", async () => {
+            await setActive({ paypalCancelledAt: at(-30) });
+            await downgrade(cheap);
+            await downgrade(cheaper); // changing the choice does not forget it
+            const answer = await cancelIt();
+            expect(answer.err).toBeFalsy();
+            expect(answer.message).not.toContain("still ends");
+            await expectConsistent();
+        });
+
+        it("renewed after the downgrade was scheduled: it ends no earlier than what is paid", async () => {
+            await downgrade(cheap);
+            await setActive({ paypalCancelledAt: at(-1), currentPeriodEnd: at(45) });
+            expect((await cancelIt()).message).toContain("still ends");
+            expect((await activeRow())?.cancelAt).toEqual(at(45));
+        });
+
+        it("ending later than the downgrade: it gets its own end date back", async () => {
+            await setActive({ paypalCancelledAt: at(-1), cancelAt: at(60) });
+            await downgrade(cheap);
+            await cancelIt();
+            expect((await activeRow())?.cancelAt).toEqual(at(60));
+        });
+    });
+
     it("one past its date can be cancelled only while the active plan runs on without an end", async () => {
         await downgrade(cheap);
         await Subscription.updateOne({ status: "scheduled" }, { $set: { scheduledActivationDate: new Date(Date.now() - DAY) } });
