@@ -3,15 +3,8 @@ import { FaCalendarCheck } from "@react-icons/all-files/fa/FaCalendarCheck";
 
 const title = { name: "title", label: { en: "Title", es: "Título" }, type: "text", validation: "text" } as const;
 
-const order = {
-    name: "scopeId",
-    label: { en: "Order", es: "Pedido" },
-    type: "searchableSelect",
-    validation: "objectId",
-    options: "orders",
-    keyToUseAsValue: "_id",
-    keyToDisplay: "title",
-} as const;
+/** Filled in by the order's page, the only place where a visit is added. */
+const order = { name: "scopeId", type: "hidden", validation: "objectId" } as const;
 
 const scheduledAt = { name: "scheduledAt", label: { en: "Date", es: "Fecha" }, type: "date", includeTime: true, validation: "date", required: false } as const;
 
@@ -39,6 +32,7 @@ const visits = defineCategoryConfig({
         scope: "all",
         navOrder: 2,
     },
+    preventNewItemFromCategoryPage: true,
     itemsTable: {
         values: [
             { key: "title", label: { en: "Title", es: "Título" }, value: "title" },
