@@ -90,10 +90,10 @@ function RelatedListInputGroup({
         <div className="w-full">
             <SectionBorder>
                 <SolidButton
-                    className="w-full bg-fourth"
+                    className="w-full !bg-fourth hover:!bg-gray-hover"
                     onClick={() => setOpenModal(true)}
                 >
-                    <span className="flex justify-between items-center w-full text-secondary hover:text-primary dark:hover:text-primary">
+                    <span className="flex justify-between items-center w-full">
                         <span>
                             <span className="text-[10px]">review </span>
                             {groupConfig.label}

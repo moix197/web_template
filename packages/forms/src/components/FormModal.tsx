@@ -154,7 +154,7 @@ function FormModal({
                         {sectionTitle}{" "}
                     </h4> */}
                     <SolidButton
-                        className="md:w-auto group bg-third-dark hover:bg-third h-9 px-2"
+                        className="md:w-auto group h-9 px-2"
                         onClick={handleOpen}
                         popoverText={`${uiStrings.common.add[locale]} ${itemName}`}
                     >

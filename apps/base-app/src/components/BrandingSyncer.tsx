@@ -8,8 +8,8 @@ import { DEFAULT_BRANDING, isSafeBrandColor, type ResolvedBranding } from "@/ind
  * title (default branding leaves the root metadata title alone) and the brand colour, and restores both on unmount or when the branding
  * changes (workspace switch), with no reload.
  *
- * The colour overrides `--color-third-dark`, the variable `SolidButton`'s
- * default variant uses (`bg-third-dark/80`, see `app/globals.css`). The value
+ * The colour overrides `--color-third-dark`, the variable the
+ * button colours are made from (`app/theme-defaults.css`). The value
  * is re-checked with `isSafeBrandColor` before it touches the DOM.
  * Renders nothing; mount it next to `ThemeSyncer`.
  */

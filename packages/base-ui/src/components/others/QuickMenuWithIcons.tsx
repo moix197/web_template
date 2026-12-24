@@ -335,7 +335,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                 <SolidButton
                     href={`${itemUrl}${item?.seqId ?? item?._id}`}
                     popoverText={action.popoverText}
-                    className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] hover:animate-wiggle"
                 >
                     <FaExternalLinkAlt className="h-4 w-4" />
                 </SolidButton>
@@ -368,7 +368,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                           }
                         : undefined
                 }
-                className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
+                className="py-2 px-2 h-[auto] hover:animate-wiggle"
             >
                 {action.icon && <action.icon className="h-4 w-4" />}
             </SolidButton>
@@ -387,7 +387,7 @@ function QuickMenuWithIcons<TItem extends ActionItem = ActionItem>({
                     onMouseEnter={!isTouch ? handleItemPrefetch : undefined}
                     onTouchStart={isTouch ? handleItemPrefetch : undefined}
                     popoverText={canEdit ? uiStrings.quickMenu.edit[locale] : uiStrings.quickMenu.view[locale]}
-                    className="py-2 px-2 h-[auto] bg-third-dark/80 dark:bg-third-darker hover:bg-third-dark hover:animate-wiggle"
+                    className="py-2 px-2 h-[auto] hover:animate-wiggle"
                 >
                     {canEdit ? (
                         <MdEdit className="h-4 w-4 " />

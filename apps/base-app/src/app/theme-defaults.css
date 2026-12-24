@@ -7,6 +7,14 @@
     --color-info-border: theme(colors.blue.500 / 50%);
     --color-info-foreground: theme(colors.blue.900);
     --color-info-icon: theme(colors.blue.600);
+
+    /* Buttons, for browsers that cannot work out the colours below. */
+    --color-button: var(--color-third-dark);
+    --color-button-text: #fff;
+    --color-button-hover: var(--color-third-dark);
+    --color-button-hover-text: #fff;
+    --color-third-text: var(--color-secondary);
+    --color-accent-text: var(--color-secondary);
 }
 
 .dark {
@@ -15,4 +23,28 @@
     --color-info: theme(colors.blue.900 / 20%);
     --color-info-foreground: theme(colors.blue.300);
     --color-info-icon: theme(colors.blue.400);
+    --color-third-text: var(--color-primary);
+    --color-accent-text: var(--color-primary);
+}
+
+/*
+ * Button colours made from the brand colour, so any brand colour gives a readable button:
+ * a little darker, and darker again under the mouse. In xyz-d65 `y` is the brightness;
+ * below 0.179 white text reads better than black. `clamp` turns that into 1 (white) or 0 (black).
+ */
+@supports (color: color(from red xyz-d65 x y z)) {
+    :root {
+        --color-button: color-mix(in srgb, rgb(from var(--color-third-dark) r g b / 1) 88%, black);
+        --color-button-text: color(from var(--color-button) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
+        --color-button-hover: color-mix(in srgb, rgb(from var(--color-third-dark) r g b / 1) 72%, black);
+        --color-button-hover-text: color(from var(--color-button-hover) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
+        --color-third-text: color(from var(--color-third) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
+        --color-accent-text: color(from hsl(var(--accent)) xyz-d65 calc(0.9505 * clamp(0, (0.179 - y) * 10000, 1)) clamp(0, (0.179 - y) * 10000, 1) calc(1.089 * clamp(0, (0.179 - y) * 10000, 1)) / 1);
+    }
+}
+
+/* In dark mode a resting button keeps the app's own `--color-third-darker`, which goes with white text. */
+.dark {
+    --color-button: var(--color-third-darker);
+    --color-button-text: #fff;
 }
