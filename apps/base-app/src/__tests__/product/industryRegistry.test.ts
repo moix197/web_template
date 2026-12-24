@@ -14,6 +14,7 @@ import homeWeddings from "@/data/config/home_weddings";
 import homeGyms from "@/data/config/home_gyms";
 import homeSystem from "@/data/config/home_system";
 import { FEATURE_CATEGORIES, INDUSTRY_FEATURES } from "@/industries/_core/features";
+import { getIndustryFeatures } from "@/lib/industryFeatures";
 
 // The app's own industries only, without the example app of core's tests
 vi.mock("@moix197/product", async (importActual) => ({ ...(await importActual<object>()), settings: {} }));
@@ -247,4 +248,8 @@ describe("industryRegistry (the real registration list)", () => {
         expect(homeByIndustry).toEqual({ weddings: homeWeddings, gyms: homeGyms, system: homeSystem });
         expect(homeByIndustry.gyms).toBe(homeGyms);
     });
+});
+
+it.each(["weddings", "gyms"])("%s has every feature", (key) => {
+    expect([...getIndustryFeatures(key)].sort()).toEqual([...INDUSTRY_FEATURES].sort());
 });
