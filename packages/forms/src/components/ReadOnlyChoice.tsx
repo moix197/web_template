@@ -42,17 +42,20 @@ export function ReadOnlyChoice({ field, record, config }: ReadOnlyChoiceProps) {
     const value = getNestedValue(record, name);
     const keptName = getNestedValue(record, `${name}Display.name`);
     const category = typeof options === "string" ? options : "";
+    const values: readonly unknown[] = Array.isArray(value) ? value : [value];
     // Asking for a list this person may not read would only be refused
-    const needsList = isObjectIdString(value) && !keptName && config?.[category]?.perm?.[category]?.read === true;
+    const needsList = values.some(isObjectIdString) && !keptName && config?.[category]?.perm?.[category]?.read === true;
     useDashboardData(needsList ? category : "", setRows);
 
-    function readText(): unknown {
-        if (value === undefined || value === null || value === "") return "";
-        const known = keptName || findName(typeof options === "string" ? (rows ?? []) : options, value, field as ReadOnlyChoiceField);
+    function readText(chosen: unknown): unknown {
+        if (chosen === undefined || chosen === null || chosen === "") return "";
+        const known = findName(typeof options === "string" ? (rows ?? []) : options, chosen, field as ReadOnlyChoiceField);
         if (known) return known;
-        if (!isObjectIdString(value)) return value;
+        if (!isObjectIdString(chosen)) return chosen;
         return needsList && rows === null ? "" : uiStrings.forms.notVisibleToYou[locale];
     }
+    // Several of a multiple choice that are not visible say so once.
+    const listTexts = () => (Array.isArray(value) ? [...new Set(values.map(readText))].filter(Boolean).join(", ") : readText(value));
 
-    return <InputText name={name} label={field.label} value={readText()} setValue={() => undefined} disable />;
+    return <InputText name={name} label={field.label} value={(values[0] && keptName) || listTexts()} setValue={() => undefined} disable />;
 }

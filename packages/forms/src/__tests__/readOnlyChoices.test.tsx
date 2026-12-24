@@ -78,6 +78,21 @@ describe("a choice somebody may only read", () => {
         expect(show(status, { status: "on_hold" }).value).toBe("On hold");
     });
 
+    it("names every one of a multiple choice", () => {
+        const roles = asReadOnly({ name: "roles", label: "Roles", validation: "array", options: [{ value: "customer", name: "Cliente" }, { value: "vendor", name: "Proveedor" }] });
+        expect(show(roles, { roles: ["customer", "vendor"] }).value).toBe("Cliente, Proveedor");
+    });
+
+    it("never shows the ids of a multiple choice", () => {
+        const people = { ...customer, name: "people" } as typeof customer;
+        const other = "64b0000000000000000000bb";
+        expect(show(people, { people: [ID, other] }).value).toBe("Not visible to you");
+        cleanup();
+        expect(show(people, { people: [ID, other] }, { read: true }).value).toBe("Ada, Not visible to you");
+        cleanup();
+        expect(show(people, { people: [], title: "x" }).value).toBe("");
+    });
+
     it("keeps a value that is no id, such as a role", () => {
         expect(show(asReadOnly({ name: "role", label: "Role", validation: "text", options: "roles" }), { role: "owner" }).value).toBe("owner");
     });
