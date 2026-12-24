@@ -71,6 +71,8 @@ async function uploadFileRoute(req: Request) {
         req,
         allowedSystemRoles: ["owner", "user"],
         requiredPermissions: [`fileSystem:create`],
+        // Roles that see files only under some parents (wedding videographers and editors) upload too: STEP 3 checks the item.
+        scopedGrantCovers: ["fileSystem:create"],
         category: "userTenants",
         models: basicModels,
         data: tenantId ? { tenantId } : undefined,

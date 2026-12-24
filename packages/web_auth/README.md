@@ -94,6 +94,7 @@ Key params:
 - `allowedSystemRoles?`, `allowedTenantRoles?`, `requiredPermissions?`
 - `category: string` — **always `"userTenants"`**
 - `data?: { tenantId?: string }` — pass it only together with `allowedTenantRoles` or `requiredPermissions`. A `tenantId` with neither throws a misconfiguration error: nothing would check the membership, so the call would only look tenant-scoped. Operator routes use `requireSystemOwner` (base-app `lib/billingAdmin.ts`), which checks an owner membership of the SYSTEM tenant.
+- `scopedGrantCovers?` — a role may hold a permission only under some parents (`fieldPermissions.comments.read = { tasks: ["*"] }`). That passes for exactly `comments:read` on a `read` action. List another required permission here only when the route checks the parent item itself (upload does)
 - `models`, `populate`, `checkIfItemExistsOnDb`
 - `secret?` — defaults to `config.secret`
 

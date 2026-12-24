@@ -44,6 +44,8 @@ export type RequireParams = {
   // OPTION B: config-driven (pass your per-category config and action)
   configsForCategory?: CategoryConfigRegistry; // e.g., activeTenantConfigs
   action?: Action; // "create" | "read" | "update" | "delete"
+  /** Of `requiredPermissions`: a grant of `action` limited to some parents is enough for these too. The caller must check the parent itself. */
+  scopedGrantCovers?: readonly string[];
 
   // membership lookup
   category: string; // typically "userTenants"
@@ -86,6 +88,7 @@ async function requireUserWithRole({
   requiredPermissions,
   configsForCategory = config.basicConfigs,
   action = "read",
+  scopedGrantCovers = [],
   category,
   models = config.basicModels,
   data,
@@ -166,7 +169,10 @@ async function requireUserWithRole({
 
     const missing = requiredPermissions.filter((permission) => !hasAll(permSet, [permission]));
     // Security is maintained by allowedFieldsForAction, which checks the actual scope
-    if (!missing.every((permission) => hasScopedGrant(industry, roleKey, permission, action))) {
+    const isExcused = (permission: string) =>
+      (permission.endsWith(`:${action}`) || scopedGrantCovers.includes(permission)) &&
+      hasScopedGrant(industry, roleKey, permission.split(":")[0] ?? "", action);
+    if (!missing.every(isExcused)) {
       throw new ForbiddenError(
         "You don't have the required permissions to perform that action",
       );
@@ -181,10 +187,8 @@ async function requireUserWithRole({
   };
 }
 
-/** The role holds this exact permission only under some parents, e.g. `{ tasks: ["*"], projects: [] }`. */
-function hasScopedGrant(industry: string, roleKey: unknown, permission: string, action: Action): boolean {
-  const [category = "", permissionAction] = permission.split(":");
-  if (permissionAction !== action) return false;
+/** The role holds `category:action` only under some parents, e.g. `{ tasks: ["*"], projects: [] }`. */
+function hasScopedGrant(industry: string, roleKey: unknown, category: string, action: Action): boolean {
   const grant = getIndustryRoleRegistry()[industry]?.[String(roleKey)]?.fieldPermissions?.[category]?.[action];
   return Boolean(grant) && typeof grant === "object" && !Array.isArray(grant);
 }

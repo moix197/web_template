@@ -265,6 +265,13 @@ describe("role and permission refusals are 403 ForbiddenError", () => {
         },
     );
 
+    it("a route that checks the parent itself can name what such a grant covers, and only that", async () => {
+        const covers = { scopedGrantCovers: ["comments:create"] };
+        await expect(requireUserWithRole({ ...asScopedReader(["comments:create"]), ...covers })).resolves.toMatchObject({ userTenant: { role: "scopedReader" } });
+        expectForbidden(await refusal({ ...asScopedReader(["comments:create", "comments:delete"]), ...covers }), /required permissions/);
+        expectForbidden(await refusal({ ...asScopedReader(["visits:create"]), scopedGrantCovers: ["visits:create"] }), /required permissions/);
+    });
+
     it("category delete refusal", () => {
         const error = (() => {
             try {
