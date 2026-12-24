@@ -4,7 +4,7 @@ What each template version brings to the apps built on it. Newest first. The ver
 
 An entry has the heading `## 1.2.3 (date)` and says what is new, then, where they apply: **Your app must** (major versions), **New settings** and **Migrations**.
 
-## Unreleased (1.1.0)
+## 1.1.0 (24 December 2026)
 
 ### New
 
