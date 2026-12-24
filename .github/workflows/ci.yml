@@ -103,6 +103,25 @@ jobs:
       - name: Verify no standalone output
         run: test ! -d apps/base-app/.next/standalone
 
+  template-boundary:
+    name: Template Boundary
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code with its history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22.x
+
+      - name: Core belongs to the template, the product folder to the app
+        run: npm run check:template
+
   security-check:
     name: Security Audit
     runs-on: ubuntu-latest

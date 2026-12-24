@@ -92,7 +92,7 @@ A folder is imported as `@moix197/<folder>` unless its comment gives another nam
 
 ## 🧩 Product folder
 
-Everything that makes this app a particular product lives in four reserved folders. An app built on this template edits only these; the template never edits them once apps exist, so updates merge without conflicts.
+Everything that makes this app a particular product lives in four reserved folders. An app built on this template edits only these; the template never edits them once apps exist, so updates merge without conflicts. Versions, updates and starting a new app: [docs/template-updates.md](docs/template-updates.md).
 
 | To change | Edit |
 | --- | --- |
@@ -1355,7 +1355,7 @@ These fields continue to work but new code should use the `dates` array for indu
 
 -   **Headers** (`apps/base-app/next.config.mjs` `headers()`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY` + enforced CSP `frame-ancestors 'none'` (the app is not embedded anywhere), `Permissions-Policy`, and HSTS in production only. Works in both standalone and `VERCEL` builds.
 -   **CSP rollout**: the full policy ships as `Content-Security-Policy-Report-Only` (`cspReportOnly` in `next.config.mjs`). Watch the browser console for violations on real flows (PayPal, MercadoPago, Supabase storage, video embeds), adjust the allow-lists, then promote it by changing the header key to `Content-Security-Policy` (keep `'unsafe-inline'` for scripts until the theme bootstrap script uses a nonce).
--   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. gitleaks needs a `GITLEAKS_LICENSE` secret only for organization-owned repos.
+-   **CI**: `npm audit --omit=dev --audit-level=high` is blocking: a new high/critical advisory in a production dependency fails CI, and so blocks deploys, until it is updated; the moderate report is non-blocking; CodeQL (public repos, or `CODEQL_ENABLED=true`) and gitleaks run in `.github/workflows/`; Dependabot opens weekly grouped npm and GitHub Actions updates. The secret scan covers every new commit of every push, merged ones included, and once a week the whole history (`scripts/secret-scan.mjs`); the gitleaks version and its fingerprint are pinned in `secret-scan.yml` and raised by hand. False alarms: `.gitleaks.toml` for patterns, `.gitleaksignore` for single findings.
 -   **Coverage**: `npm run test:coverage` prints a summary and writes `coverage/` (no thresholds yet).
 -   **Route boundaries**: `error.tsx`, `global-error.tsx`, `not-found.tsx` and `loading.tsx` in `apps/base-app/src/app` (plus dashboard `error.tsx`/`loading.tsx`) show a generic message with a retry button and never print the error message or stack. The manual PayPal harness at `/dashboard/[tenantSlug]/test-paypal-payment` returns 404 in production.
 
@@ -4361,6 +4361,9 @@ npm run typecheck        # tsc --noEmit, every workspace (turbo); strict + noUnc
 npm test                 # Vitest, all projects listed in vitest.config.ts
 npm run test:coverage    # Same, with v8 coverage report
 npm run check:bundle     # After a build: fails if a main page's first-load JS (gzip) is over its budget (scripts/check-bundle-budget.mjs; runs in CI)
+npm run check:template   # Core belongs to the template, the product folder to the app (docs/template-updates.md; runs in CI)
+npm run template:update  # In an app: merge the next template version into the current branch
+npm run new:startup      # A private repo for a new startup, with the shared history
 ```
 
 ### Operator scripts
@@ -4401,7 +4404,7 @@ rs.status()                         # Then, inside mongosh: replica set status
 
 ## Dependency updates
 
-Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
+The template only: apps get library updates through template versions ([docs/template-updates.md](docs/template-updates.md)). Dependabot (`.github/dependabot.yml`) runs weekly (Monday) for npm and GitHub Actions. Family groups come first because a dependency joins the first group it matches: radix, tiptap, vitest, google (`googleapis` + `google-auth-library`), tailwind, react (`react`, `react-dom`, `@types/react*`). The rest fall into `prod-minor-patch` and `dev-minor-patch`. Family groups take minor/patch only, so majors (including family majors) arrive as individual PRs. GitHub Actions minor/patch updates are one group.
 
 **Skip list** (ignored in `dependabot.yml`; revisit when the reason changes):
 
@@ -4974,7 +4977,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f
 -   Runs on all pushes/PRs to `main` and `develop`
 -   Validates: lint, build, test, security audit
 -   Does NOT deploy - validation only
--   Runs typecheck, lint (`npm run lint`: turbo, every workspace), unit and integration tests, build, Vercel-mode build and `npm audit` (blocks on high/critical advisories in production dependencies)
+-   Runs typecheck, lint (`npm run lint`: turbo, every workspace), unit and integration tests, build, Vercel-mode build and `npm audit` (blocks on high/critical advisories in production dependencies), and the template boundary (`npm run check:template`)
 -   Reusable (`workflow_call`): `deploy-staging.yml` and `deploy-production.yml` run it first (`needs: ci`) and only deploy if it passes
 -   Node 22 (`.nvmrc`, `engines`, Dockerfiles, CI)
 -   `deploy-production.yml` only runs from `main` and needs the typed confirmation `DEPLOY`. The check lives in the workflow file, so also restrict the `production` environment to `main` in the GitHub settings

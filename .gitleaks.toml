@@ -1,0 +1,9 @@
+# All default rules stay on. Only a value that is nothing but the test
+# placeholder 0123456789abcdef, once or repeated, is ignored.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test placeholder: 0123456789abcdef repeated"
+regexTarget = "secret"
+regexes = ['''^(0123456789abcdef)+$''']

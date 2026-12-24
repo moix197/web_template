@@ -1,0 +1,19 @@
+# Checked false alarms, one finding per line (commit:file:rule:line).
+# These are made-up values in old tests, and a plan that quotes one.
+2198cf91efb0356c4f22b5fad22e05dbae5e179b:apps/base-app/src/__tests__/gmailCallbackBridge.test.ts:generic-api-key:67
+2198cf91efb0356c4f22b5fad22e05dbae5e179b:apps/base-app/src/__tests__/printSecrets.test.ts:generic-api-key:62
+2198cf91efb0356c4f22b5fad22e05dbae5e179b:apps/base-app/src/__tests__/printSecrets.test.ts:generic-api-key:63
+2198cf91efb0356c4f22b5fad22e05dbae5e179b:apps/base-app/src/__tests__/printSecrets.test.ts:generic-api-key:64
+429f443e51ed00fdbeaf8146784cea6a5f01e874:packages/queue/src/__tests__/jobSchedulers.test.ts:generic-api-key:48
+89cdf2cc214c0bfd390e11f028527b7590ef311a:packages/helpers/src/__tests__/appSecrets.test.ts:generic-api-key:17
+89cdf2cc214c0bfd390e11f028527b7590ef311a:packages/helpers/src/__tests__/appSecrets.test.ts:generic-api-key:21
+971266c4f3341abbae1b6d1e719c7d108c8e08dc:apps/base-app/src/__tests__/env/placeholderSecrets.test.ts:generic-api-key:39
+971266c4f3341abbae1b6d1e719c7d108c8e08dc:apps/base-app/src/__tests__/env/placeholderSecrets.test.ts:generic-api-key:40
+9da235604e04d4799f15e1420a0e4fe93462ca4f:apps/base-app/src/__tests__/env/placeholderSecrets.test.ts:generic-api-key:22
+a0213210d999a6d6bcd0858e504b7951dc971536:plans/pending/app-secret.md:generic-api-key:293
+b4c9b325318259e94697802e9ddc985dbde9a5e1:apps/base-app/src/__tests__/customApiHandlerBootstrap.test.ts:generic-api-key:56
+be2c63f84871daca863ec769a3a0ac365a03fbb0:packages/rate-limit/src/__tests__/webhookHelper.test.ts:generic-api-key:46
+d1b5112b532d312c7f4cfe3968137c0a0fac1f4a:packages/queue/src/__tests__/jobSchedulers.test.ts:generic-api-key:55
+dbaf8af07710da7de8d8e4b96b8d907ba55e6591:apps/base-app/src/__tests__/credentialUpdateEncryption.test.ts:generic-api-key:132
+e44acd47fe6e25ee753b31ece86480a54335cf15:packages/realtime-server/src/__tests__/appSecret.test.ts:generic-api-key:12
+e44acd47fe6e25ee753b31ece86480a54335cf15:packages/realtime-server/src/__tests__/appSecret.test.ts:generic-api-key:8

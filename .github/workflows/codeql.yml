@@ -11,6 +11,9 @@ on:
 jobs:
   analyze:
     name: Analyze (javascript-typescript)
+    # GitHub offers CodeQL on private repos only with a paid plan. An app that has it sets the
+    # variable CODEQL_ENABLED to true; elsewhere this is skipped and costs no minutes.
+    if: github.repository == 'moix197/web_template' || vars.CODEQL_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read

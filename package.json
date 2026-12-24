@@ -27,7 +27,10 @@
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
         "lint": "turbo run lint",
-        "check:bundle": "node scripts/check-bundle-budget.mjs"
+        "check:bundle": "node scripts/check-bundle-budget.mjs",
+        "check:template": "node scripts/template/check-boundary.mjs",
+        "template:update": "node scripts/template/update.mjs",
+        "new:startup": "node scripts/template/new-startup.mjs"
     },
     "devDependencies": {
         "@types/react": "^19.3.4",
