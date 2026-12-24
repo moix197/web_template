@@ -96,23 +96,42 @@ Everything that makes this app a particular product lives in four reserved folde
 
 | To change | Edit |
 | --- | --- |
-| Name, tab title, description, browser bar colours | `packages/product/brand.ts` |
-| Page colours, light and dark | `packages/product/theme.css` |
+| Name, tab title, description, browser bar colours, colour of emails | `packages/product/brand.ts` |
+| Page colours, light and dark; quick menu, message box and sign-in links | `packages/product/theme.css` |
 | Menu, footer and social links of the public pages | `packages/product/navigation.ts` |
 | Landing page texts (they mention the name too) | `packages/product/landing.ts`, `faq.tsx` |
 | Text next to the sign-in form | `packages/product/signInPanel.ts` (today it repeats the landing texts) |
 | Landing page layout, its search-engine texts (they mention the name too), own pages | `apps/base-app/src/app/(product)/` |
 | Icons (keep the file names) and own images | `apps/base-app/public/product/` |
-| Own API routes | `apps/base-app/src/app/api/product/` (reserved; see its README) |
+| Industries with their categories, changes to core categories, languages and replaced texts, the feature each own API route needs | `packages/product/settings.ts` (can reach the browser) |
+| Data models, roles, recurring jobs, migrations, the paid plans of a new database, sitemap pages, environment variables | `packages/product/server.ts` (never reaches the browser) |
+| Response headers, stricter content security policy | `packages/product/headers.mjs` |
+| Own API routes | `apps/base-app/src/app/api/product/` (see its README) |
 
 Rules, checked by `apps/base-app/src/__tests__/productBoundary.test.ts`:
 
-- **Core** (only `apps/`, so no package cycles appear) reads only `@moix197/product` and `@moix197/product/theme.css`, never a file deeper inside. The shapes it expects are `ProductBrand` and `ProductSignInPanel` in `@moix197/helpers`.
-- **Product code** imports core packages by their entry points (`@moix197/base-ui`, `@moix197/i18n/server`), plus `@/lib/siteUrl` and `@/lib/customApiHandler`. Nothing else from `@/`.
-- **Nothing secret:** everything `packages/product/index.ts` exports can reach the browser.
+- **Core** (only `apps/`, so no package cycles appear) reads only `@moix197/product`, `/server`, `/headers` and `/theme.css`, never a file deeper inside. The shapes it expects are the `Product…` types in `@moix197/helpers` (`packages/helpers/src/types/productTypes.ts`), where every setting is explained.
+- **Product code** imports core packages by their entry points (`@moix197/base-ui`, `@moix197/i18n/server`), plus `@/lib/siteUrl`, `@/lib/customApiHandler` and `@/lib/workspaceItems`. Nothing else from `@/`.
+- **Nothing secret:** everything `packages/product/index.ts` exports can reach the browser; `server.ts` cannot (`productServerOnly.test.ts`). Secrets themselves stay in environment variables.
 - **New settings are optional.** When core adds a setting or a colour, it supplies a default, so an existing app keeps working untouched. For a colour: `var(--new-colour, <default>)`.
 
-`SYSTEM_TENANT_NAME`, when set, still replaces the brand name in the sign-in email and the branded email layout. An industry's own `branding` still replaces the name and colour inside its workspaces. Industries, roles, jobs, migrations and language texts are still in core.
+`SYSTEM_TENANT_NAME`, when set, still replaces the brand name in the sign-in email and the branded email layout. An industry's own `branding` still replaces the name and colour inside its workspaces.
+
+**What the settings can and cannot do.** Every setting is optional; without it the app is as core makes it. A setting that is wrong stops startup with a message naming the file and the entry.
+
+- **Industries** get their own collections and the owner, member and viewer roles. Write the options of a select as `{ value, name }`: a plain text is accepted but shows blank. Core builds each data model from the forms; list `models` in `server.ts` for fields it cannot build (lists, nested values). A key core uses is refused.
+- **Changes to a core category** rename it, hide it from the menu, change labels, make a field required, or add simple fields. They cannot remove a field, a check or a limit. When core no longer has the category or field, startup stops.
+- **Roles** are added to an industry; core's stay as they are. A role can work with the industry's categories and the everyday ones (contacts, tasks, files, expenses, packages), and read the workspace and its members (`tenants:read` and `userTenants:read` are required, the dashboard does not open without them; add `notifications:read` for the bell). It can never hold a right on billing, payment or email credentials, history, jobs, invites or accounts, change members or the workspace, or rank as the owner. What it does not list is refused.
+- **Jobs** run on their own queue with both queue drivers, in UTC. With `QUEUE_DRIVER=inline` each time slot runs once across instances. Write them so that running twice does no harm.
+- **Migrations** run once per database after core's, with ids like `product-2026-01-31-what-it-does`. See "Database migrations".
+- **Plans** replace core's example paid plan in a new database; `FREE` always exists. Existing databases change plans in the dashboard.
+- **Headers and environment rules** add to core's or tighten them; core's security headers and required variables stay.
+- **API routes** answer 404 until they are listed in `settings.ts`, and need sign-in, a workspace and a permission. A test fails when one forgets.
+- **Jobs, migrations, category hooks and direct database calls are trusted code:** nothing limits them to one workspace. Put `tenantId` in every read and write.
+
+**Still in core:** public API routes (no sign-in), demo data (`npm run seed:demo`), `npm run new:industry`, allowing something core's headers block (such as the camera), and email texts beyond English and Spanish.
+
+**Tests.** Core's tests run as if the product folder set nothing, so what an app adds does not break them. `productSettings.test.ts` loads what the app really set, and `productRoutes.test.ts` checks its API routes.
 
 ## ⚡ Core Features
 
@@ -4346,7 +4365,7 @@ A fresh database sets itself up on the first request; only `SYSTEM_OWNER_EMAIL` 
 
 -   the system tenant (`isSystem: true`, slug `SYSTEM_TENANT_SLUG` or `system`; a partial unique index allows only one),
 -   the owner user for `SYSTEM_OWNER_EMAIL` (`users.role: "owner"`) and its active `owner` membership,
--   the `FREE` and `PREMIUMT` system plans.
+-   the system plans (`apps/base-app/src/lib/systemPlans.ts`): `FREE`, and the product folder's `plans` or, when it lists none, `PREMIUMT`.
 
 Every write is a find-or-create on a unique index (index builds are awaited first), so concurrent runs converge on one set. The ids are then resolved from the database and cached in memory (`getSystemTenantId()` / `getSystemDefaultPlanId()` from `@moix197/db/server`).
 
@@ -4378,7 +4397,7 @@ A failed attempt is retried by later requests after a backoff (1 s, doubling, ca
 
 ### Database migrations
 
-Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (`export const migrations: readonly Migration[]`; `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
+Small one-time data and index migrations live in `apps/base-app/src/migrations/index.ts` (core's list, then the app's own `migrations` from `packages/product/server.ts`, whose ids need the prefix `product-`; core's: `2026-12-14-unset-comment-emails` removes stored user emails from comments; `2026-12-23-notification-dedup-index` limits the notification dedup index to rows that have a `deduplicationKey`; `2026-12-23-store-provider-subscription-ids` stores the provider's subscription id on existing subscriptions, from remaining checkout sessions and recorded PayPal charges, and never replaces one). After the system ids are cached (both bootstrap modes), the bootstrap runs them in order with `runPendingMigrations` (`@moix197/db/server`). Each one runs **exactly once per database**, on whichever instance bootstraps first, under Docker and Vercel and with either queue driver (the runner uses no queue):
 
 -   Each migration is claimed in the `migrationruns` collection (`MigrationRun` model: `tenantId` = system tenant, `migrationId`, `status` `running | completed | failed`, `leaseUntil`, `completedAt?`, `error?`; unique `{ tenantId, migrationId }`; no TTL, rows are permanent history). The claim is an upsert that only matches a `failed` row or a `running` row whose 5-minute lease expired; a concurrent claim hits the unique index.
 -   A migration held by another instance under a live lease stops the run: later migrations never run before an earlier one completes. This instance keeps serving and does not retry them until its next bootstrap (new instance, restart or redeploy).

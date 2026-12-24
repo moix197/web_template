@@ -89,7 +89,7 @@ export const PACKAGE_REGISTRY: PackageEntry[] = [
         shortName: "product",
         barrelPath: barrel("product"),
         category: "universal",
-        description: "App-owned folder: this app's brand and sign-in panel. Core imports only its index and theme.css.",
+        description: "App-owned folder: this app's brand, sign-in panel and what it adds to core (settings.ts, server.ts). Core imports only its index, server, headers and theme.css.",
     },
 
     // ---- Backend ----------------------------------------------------------

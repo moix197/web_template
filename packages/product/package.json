@@ -3,7 +3,7 @@
     "type": "module",
     "version": "0.0.1",
     "private": true,
-    "description": "App-owned folder: this app's brand, colours, navigation and landing texts",
+    "description": "App-owned folder: this app's brand, colours and texts, and what it adds to core (industries, roles, jobs, migrations)",
     "main": "index.ts",
     "sideEffects": ["**/*.css"],
     "exports": {

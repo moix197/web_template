@@ -236,6 +236,8 @@ packages/my-domain/
 - Job data types live in the consumer package, not in `@moix197/queue`. Extend `BaseJobData` from the queue package.
 - Worker concurrency is passed as an argument to `registerWorker()`, not configured centrally.
 - The app (`apps/base-app`) imports queue name constants from consumer packages — single source of truth per queue name.
+- `PRODUCT_QUEUE` (`product_jobs`) is the queue of the jobs an app lists in `packages/product/server.ts`. It is always a valid name, and the dashboard lists it only when the app has jobs.
+- `isValidCronPattern(pattern)` (`/server`) tells whether a schedule can run.
 
 ---
 
