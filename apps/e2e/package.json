@@ -15,7 +15,7 @@
         "@moix197/product": "*",
         "@moix197/test-utils": "*",
         "@playwright/test": "^1.66.1",
-        "axe-core": "^4.11.0",
+        "axe-core": "^4.14.1",
         "mongoose": "^9.13.6",
         "tsx": "^4.23.16"
     }
