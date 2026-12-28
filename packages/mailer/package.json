@@ -15,7 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1196.0",
+    "@aws-sdk/client-sesv2": "^3.1197.0",
     "@moix197/i18n": "*",
     "@moix197/observability": "*",
     "@moix197/queue": "*",
