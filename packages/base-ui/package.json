@@ -4,7 +4,9 @@
     "version": "0.0.8",
     "description": "Base UI package for different projects",
     "main": "index.ts",
-    "sideEffects": ["**/*.css"],
+    "sideEffects": [
+        "**/*.css"
+    ],
     "scripts": {
         "lint": "eslint .",
         "typecheck": "tsc --noEmit --incremental false -p .",
@@ -45,7 +47,7 @@
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",
         "date-fns": "^4.4.0",
-        "lucide-react": "^1.95.0",
+        "lucide-react": "^1.96.0",
         "next-themes": "^0.4.6",
         "react": "*",
         "react-day-picker": "^10.0.3",
